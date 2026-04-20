@@ -21,14 +21,23 @@ logger = get_logger(__name__)
 
 @dataclass
 class ChatResult:
+    """`/chat` 业务层返回对象，供 API 层统一映射。"""
+
+    # 当前会话线程 ID（LangGraph checkpointer 键）。
     thread_id: str
+    # 本轮识别出的模式，异常或空输入时可能为 None。
     mode: ReadingMode | None
+    # 统一结构化分析对象。
     analysis_object: AnalysisObject | None
+    # 本轮沉淀出的成长卡片。
     growth_card: GrowthCard | None
+    # 前端可直接渲染的 markdown 文本。
     response: str
 
 
 class ReadingService:
+    """读书助手核心服务：封装图执行、结果转换与记忆查询。"""
+
     def __init__(
         self,
         *,
@@ -39,13 +48,17 @@ class ReadingService:
         renderer: RenderService | None = None,
         checkpointer: Any | None = None,
     ) -> None:
+        # 基础依赖默认使用 InMemory，便于本地 MVP 快速运行。
         self.memory_repo = memory_repo or InMemoryMemoryRepository()
         self.card_repo = card_repo or InMemoryGrowthCardRepository()
         self.long_term_repo = long_term_repo or self.card_repo
         self.renderer = renderer or RenderService()
+        # 未注入时按环境变量构建 LLM 客户端（registry/mock）。
         self.llm = llm or create_llm_client()
+        # checkpointer 负责 thread_id 维度的图状态持久化。
         self.checkpointer = checkpointer or MemorySaver()
 
+        # 将节点依赖装配到图里，并编译出可调用的 LangGraph runnable。
         nodes = GraphNodes(
             llm=self.llm,
             memory_repo=self.memory_repo,
@@ -64,6 +77,7 @@ class ReadingService:
         author: str | None = None,
         mode: str | None = None,
     ) -> ChatResult:
+        # 入口兜底：避免空输入直接进入图造成无效调用。
         if not message or not message.strip():
             return ChatResult(
                 thread_id=thread_id,
@@ -73,6 +87,7 @@ class ReadingService:
                 response="## 输入为空\n\n请输入要分析的阅读内容或问题。",
             )
 
+        # 1) 组装图输入，messages 同步保留给 LangGraph 会话历史。
         graph_input = {
             "thread_id": thread_id,
             "user_input": message,
@@ -82,11 +97,13 @@ class ReadingService:
             "mode": mode,
             "messages": [HumanMessage(content=message)],
         }
+        # 2) 通过 configurable.thread_id 绑定 checkpointer 会话上下文。
         result = self.graph.invoke(
             graph_input,
             config={"configurable": {"thread_id": thread_id}},
         )
 
+        # 3) 将图 state 中的原始 dict 转为强类型对象，便于 API 层直接使用。
         raw_mode = result.get("mode")
         parsed_mode = ReadingMode(raw_mode) if raw_mode in {m.value for m in ReadingMode} else None
         analysis = (
@@ -110,7 +127,9 @@ class ReadingService:
         )
 
     def get_thread_memory(self, thread_id: str, limit: int | None = None) -> list[str]:
+        """查询 thread 级会话记忆摘要。"""
         return self.memory_repo.get_memories(thread_id, limit=limit)
 
     def get_thread_cards(self, thread_id: str) -> list[GrowthCard]:
+        """查询 thread 级成长卡片沉淀。"""
         return self.card_repo.list_cards(thread_id)

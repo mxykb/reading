@@ -1,0 +1,96 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>读书成长助手</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="bg-orb orb-a"></div>
+    <div class="bg-orb orb-b"></div>
+
+    <header class="hero card reveal">
+      <p class="hero-kicker">Reading Growth Assistant</p>
+      <h1>把阅读变成可执行成长</h1>
+      <p class="hero-subtitle">
+        输入摘抄、章节或追问，系统会输出结构化洞察、成长卡片和下一步微行动。
+      </p>
+    </header>
+
+    <main class="layout">
+      <section class="card reveal" style="--delay: 0.08s">
+        <h2>开始对话</h2>
+        <form id="chat-form" class="form-grid">
+          <label>
+            <span>thread_id</span>
+            <input id="thread-id" name="thread_id" type="text" placeholder="例如: my-reading-thread" />
+          </label>
+          <label>
+            <span>模式</span>
+            <select id="mode" name="mode">
+              <option value="">自动识别</option>
+              <option value="excerpt_reflection">excerpt_reflection</option>
+              <option value="chapter_deep_read">chapter_deep_read</option>
+              <option value="book_review">book_review</option>
+              <option value="history_qa">history_qa</option>
+            </select>
+          </label>
+          <label>
+            <span>书名</span>
+            <input id="book-title" name="book_title" type="text" placeholder="例如: 自控力" />
+          </label>
+          <label>
+            <span>作者</span>
+            <input id="author" name="author" type="text" placeholder="例如: 凯利" />
+          </label>
+          <label class="wide">
+            <span>输入内容</span>
+            <textarea
+              id="message"
+              name="message"
+              rows="7"
+              placeholder="例如: 摘抄：真正的自由来自自律。"
+              required
+            ></textarea>
+          </label>
+          <div class="form-actions wide">
+            <button id="submit-btn" type="submit">生成成长卡片</button>
+            <button id="sample-btn" type="button" class="secondary">填入示例</button>
+            <button id="refresh-btn" type="button" class="secondary">刷新记忆</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card reveal" style="--delay: 0.16s">
+        <div class="result-header">
+          <h2>结果</h2>
+          <span id="mode-badge" class="badge">mode: -</span>
+        </div>
+        <article id="response-markdown" class="markdown-panel">等待请求...</article>
+      </section>
+
+      <section class="card reveal" style="--delay: 0.24s">
+        <h2>成长卡片</h2>
+        <div id="growth-card-panel" class="kv-panel">暂无卡片</div>
+      </section>
+
+      <section class="card reveal" style="--delay: 0.32s">
+        <h2>会话记忆</h2>
+        <ul id="memory-list" class="list-panel"></ul>
+      </section>
+
+      <section class="card reveal" style="--delay: 0.40s">
+        <h2>卡片沉淀</h2>
+        <ul id="cards-list" class="list-panel"></ul>
+      </section>
+
+      <section class="card reveal" style="--delay: 0.48s">
+        <h2>结构化分析（JSON）</h2>
+        <pre id="analysis-json" class="json-panel">{}</pre>
+      </section>
+    </main>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>

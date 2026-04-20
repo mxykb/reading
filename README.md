@@ -29,6 +29,10 @@ src/
   app/
     main.py
     config_utils.py
+    web/
+      index.html
+      styles.css
+      app.js
     registry/
       __init__.py
       registrable.py
@@ -72,6 +76,7 @@ tests/
   test_excerpt_flow.py
   test_history_qa_flow.py
   test_api.py
+  test_frontend.py
 .env.example
 pyproject.toml
 README.md
@@ -143,6 +148,14 @@ LLM_BACKEND=mock
 uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
+### 4) 打开前端页面
+
+服务启动后直接访问：
+
+```text
+http://127.0.0.1:8000/
+```
+
 ## API 示例
 
 ### 1) POST `/chat`
@@ -189,6 +202,7 @@ pytest -q
 - 摘抄反思流程
 - 历史问答读取会话记忆
 - API 基础调用
+- 前端静态页面与资源可访问
 
 ## 后续扩展建议
 

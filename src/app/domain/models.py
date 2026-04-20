@@ -8,24 +8,36 @@ from app.domain.enums import ReadingMode
 
 
 class KeyConcept(BaseModel):
+    """关键概念条目。"""
+
     term: str = Field(..., description="概念术语")
     explanation: str = Field(..., description="概念解释")
 
 
 class AnalysisObject(BaseModel):
+    """统一分析输出结构，供所有模式复用。"""
+
+    # 当前分析模式。
     mode: ReadingMode
+    # 成长卡片标题与摘要（用于沉淀层）。
     card_title: str
     card_summary: str
+    # 面向用户展示的整体摘要。
     summary: str
+    # 关键观点与概念。
     core_points: list[str] = Field(default_factory=list)
     key_concepts: list[KeyConcept] = Field(default_factory=list)
+    # 关键引文。
     key_quotes: list[str] = Field(default_factory=list)
+    # 成长主题、反思问题与微行动。
     growth_themes: list[str] = Field(default_factory=list)
     reflection_questions: list[str] = Field(default_factory=list)
     micro_action: str
 
 
 class GrowthCard(BaseModel):
+    """会话沉淀对象：可持久化的成长卡片。"""
+
     id: str
     thread_id: str
     mode: ReadingMode

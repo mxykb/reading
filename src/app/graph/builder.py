@@ -8,8 +8,11 @@ from app.graph.state import ReadingGraphState
 
 
 def build_reading_graph(nodes: GraphNodes, *, checkpointer: object):
+    """构建并编译读书助手主图。"""
+
     graph = StateGraph(ReadingGraphState)
 
+    # 注册节点：输入、路由、模式分析、沉淀、渲染、错误出口。
     graph.add_node("normalize_input", nodes.normalize_input)
     graph.add_node("classify_mode", nodes.classify_mode)
     graph.add_node("excerpt_reflection_node", nodes.excerpt_reflection_node)
@@ -24,6 +27,7 @@ def build_reading_graph(nodes: GraphNodes, *, checkpointer: object):
     graph.set_entry_point("normalize_input")
     graph.add_edge("normalize_input", "classify_mode")
 
+    # 模式分发：根据 classify_mode 的结果路由到对应分析节点。
     graph.add_conditional_edges(
         "classify_mode",
         route_by_mode,
@@ -36,6 +40,7 @@ def build_reading_graph(nodes: GraphNodes, *, checkpointer: object):
         },
     )
 
+    # 所有分析节点统一流向：成功 -> build_growth_card，失败 -> error。
     for node_name in (
         "excerpt_reflection_node",
         "chapter_deep_read_node",
@@ -48,6 +53,7 @@ def build_reading_graph(nodes: GraphNodes, *, checkpointer: object):
             {"ok": "build_growth_card_node", "error": "error_handler_node"},
         )
 
+    # 后处理链路：建卡 -> 记忆写入 -> 渲染。
     graph.add_conditional_edges(
         "build_growth_card_node",
         route_on_error,
@@ -66,4 +72,5 @@ def build_reading_graph(nodes: GraphNodes, *, checkpointer: object):
 
     graph.add_edge("error_handler_node", END)
 
+    # 使用 checkpointer 编译，支持 thread_id 维度状态延续。
     return graph.compile(checkpointer=checkpointer)

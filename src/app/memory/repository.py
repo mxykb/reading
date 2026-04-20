@@ -6,6 +6,8 @@ from app.domain.models import GrowthCard
 
 
 class MemoryRepository(ABC):
+    """会话记忆仓储接口。"""
+
     @abstractmethod
     def append_memory(self, thread_id: str, memory_item: str) -> None:
         raise NotImplementedError
@@ -16,6 +18,8 @@ class MemoryRepository(ABC):
 
 
 class GrowthCardRepository(ABC):
+    """成长卡片仓储接口。"""
+
     @abstractmethod
     def add_card(self, card: GrowthCard) -> None:
         raise NotImplementedError

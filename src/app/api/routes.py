@@ -18,6 +18,7 @@ router = APIRouter()
 
 
 def get_service(request: Request) -> ReadingService:
+    """从 FastAPI app state 中读取 ReadingService 单例。"""
     service: ReadingService | None = getattr(request.app.state, "reading_service", None)
     if service is None:
         raise HTTPException(status_code=500, detail="ReadingService not initialized")
@@ -26,7 +27,9 @@ def get_service(request: Request) -> ReadingService:
 
 @router.post("/chat", response_model=ChatResponse)
 def chat(payload: ChatRequest, service: ReadingService = Depends(get_service)) -> ChatResponse:
+    """主对话接口：调用图流程并返回结构化结果 + markdown。"""
     try:
+        # 关键步骤：把请求参数原样下传到业务层，由业务层驱动 LangGraph。
         result = service.chat(
             thread_id=payload.thread_id,
             message=payload.message,
@@ -48,16 +51,19 @@ def chat(payload: ChatRequest, service: ReadingService = Depends(get_service)) -
 
 @router.get("/threads/{thread_id}/memory", response_model=ThreadMemoryResponse)
 def get_memory(thread_id: str, service: ReadingService = Depends(get_service)) -> ThreadMemoryResponse:
+    """读取会话记忆摘要。"""
     memory = service.get_thread_memory(thread_id)
     return ThreadMemoryResponse(thread_id=thread_id, memory=memory)
 
 
 @router.get("/threads/{thread_id}/cards", response_model=ThreadCardsResponse)
 def get_cards(thread_id: str, service: ReadingService = Depends(get_service)) -> ThreadCardsResponse:
+    """读取会话沉淀的成长卡片。"""
     cards = service.get_thread_cards(thread_id)
     return ThreadCardsResponse(thread_id=thread_id, cards=cards)
 
 
 @router.get("/health", response_model=HealthResponse)
 def health() -> HealthResponse:
+    """健康检查接口。"""
     return HealthResponse(status="ok")

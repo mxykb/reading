@@ -4,7 +4,10 @@ from app.domain.models import AnalysisObject, GrowthCard
 
 
 class RenderService:
+    """将结构化分析结果渲染为前端可展示的 markdown。"""
+
     def render_markdown(self, analysis: AnalysisObject, card: GrowthCard | None = None) -> str:
+        # 优先使用成长卡片标题；无卡片时回退到分析标题。
         title = card.title if card else analysis.card_title
         lines: list[str] = [
             f"## {title}",
@@ -15,6 +18,7 @@ class RenderService:
             "### 核心观点",
         ]
 
+        # 关键步骤：按固定 section 顺序输出，保证前端展示结构稳定。
         if analysis.core_points:
             lines.extend([f"- {point}" for point in analysis.core_points])
         else:
