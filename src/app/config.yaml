@@ -1,0 +1,26 @@
+llm:
+  provider:
+    - type: qwen
+      base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
+      api_key: sk-d294499f4dca42f798022b05af7a3b03
+      model: qwen3.5-flash
+      temperature: 0.2
+      max_tokens: 512
+      timeout: 60
+    
+    - type: deepseek
+      base_url: https://api.deepseek.com
+      api_key: sk-6f2627d7b9b8497abca84cc663efd4ad
+      model: deepseek-chat
+      temperature: 0.7
+      max_tokens: 1024
+      timeout: 60
+
+    - type: crrc
+      base_url: https://172.30.121.70/dockerService/vllm-014600002008-ffe3d2c8-e19e-4961-870d-11cff6284788/v1
+      api_key: 0df570efa05046fdb59e61b8bd42dc29
+      model: deepseek-chat
+      temperature: 0.7
+      max_tokens: 1024
+      timeout: 60
+

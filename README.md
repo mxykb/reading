@@ -1,0 +1,199 @@
+﻿# 读书成长助手（LangGraph MVP）
+
+一个可运行、可扩展、可测试的读书成长助手最小版本。目标不是只做总结，而是把阅读转化为：
+
+1. 理解
+2. 自我联系
+3. 个人观点
+4. 一个微行动
+
+## 功能概览
+
+- LangGraph `StateGraph` 工作流
+- 四种模式：
+  - `excerpt_reflection`（摘抄反思）
+  - `chapter_deep_read`（章节精读）
+  - `book_review`（整书复盘）
+  - `history_qa`（会话历史问答）
+- 基于 `thread_id` 的多轮会话记忆（LangGraph checkpointer + InMemory 仓储）
+- 统一结构化输出：`AnalysisObject` + `GrowthCard`
+- FastAPI HTTP API
+- pytest 核心流程测试
+- LLM 可替换（`registry` / `mock`）
+- 使用 `registry` + `config.yaml` 管理模型提供方，默认 `qwen`
+
+## 项目结构
+
+```text
+src/
+  app/
+    main.py
+    config_utils.py
+    registry/
+      __init__.py
+      registrable.py
+      functor.py
+      lazy.py
+      utils.py
+    api/
+      routes.py
+      schemas.py
+    graph/
+      state.py
+      builder.py
+      nodes.py
+      routing.py
+    domain/
+      models.py
+      enums.py
+    llm/
+      client.py
+      factory.py
+      prompts.py
+      parser.py
+      templates/
+        classify_mode_prompt.txt
+        excerpt_reflection_prompt.txt
+        chapter_deep_read_prompt.txt
+        book_review_prompt.txt
+        history_qa_prompt.txt
+    memory/
+      repository.py
+      inmemory.py
+    services/
+      reading_service.py
+      render_service.py
+    utils/
+      logging.py
+      ids.py
+      time.py
+tests/
+  test_graph_routing.py
+  test_excerpt_flow.py
+  test_history_qa_flow.py
+  test_api.py
+.env.example
+pyproject.toml
+README.md
+```
+
+## 架构说明
+
+### 1) 主图流程（LangGraph）
+
+`输入 -> normalize_input -> classify_mode -> 各模式分析节点 -> build_growth_card -> update_memory -> render_response`
+
+异常分支统一进入 `error_handler_node`。
+
+### 2) 会话记忆
+
+- LangGraph checkpointer 通过 `thread_id` 保证图状态可持续。
+- `update_memory_node` 将成长卡片摘要写入 `MemoryRepository`。
+- `history_qa_node` 会真实读取 `session_memory_log`，基于历史沉淀回答问题。
+
+### 3) 长期沉淀扩展
+
+- 通过接口抽象预留扩展点：
+  - `MemoryRepository`
+  - `GrowthCardRepository`
+  - `LongTermRepository`
+- 当前实现为 InMemory，后续可无缝替换 SQLite/Postgres/向量库。
+
+### 4) LLM 设计
+
+- 统一封装在 `llm/client.py`，节点不直接依赖具体模型。
+- 模型实例由 `llm/factory.py`（`LLMFactory`）+ `config_utils.py` 通过 `registry` 机制构建。
+- 使用结构化输出 `AnalysisObject`。
+- Prompt 模板独立文件存放于 `llm/templates/`。
+- 默认走 `config.yaml` 中的 `qwen` 配置；测试使用 `mock` 注入避免真实调用。
+
+## 快速开始
+
+### 1) 安装依赖
+
+使用 uv：
+
+```bash
+uv sync --extra dev
+```
+
+或使用 pip：
+
+```bash
+pip install -e .[dev]
+```
+
+### 2) 配置环境变量
+
+```bash
+cp .env.example .env
+```
+
+默认 `LLM_BACKEND=registry` + `LLM_PROVIDER=qwen`。
+
+如果只想本地演示不调用真实模型，可在 `.env` 中设置：
+
+```bash
+LLM_BACKEND=mock
+```
+
+### 3) 启动服务
+
+```bash
+uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+## API 示例
+
+### 1) POST `/chat`
+
+```bash
+curl -X POST "http://127.0.0.1:8000/chat" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "thread_id": "t-001",
+    "message": "摘抄：真正的自由来自自律。",
+    "book_title": "自控力",
+    "author": "凯利",
+    "mode": null
+  }'
+```
+
+### 2) GET `/threads/{thread_id}/memory`
+
+```bash
+curl "http://127.0.0.1:8000/threads/t-001/memory"
+```
+
+### 3) GET `/threads/{thread_id}/cards`
+
+```bash
+curl "http://127.0.0.1:8000/threads/t-001/cards"
+```
+
+### 4) GET `/health`
+
+```bash
+curl "http://127.0.0.1:8000/health"
+```
+
+## 测试
+
+```bash
+pytest -q
+```
+
+覆盖内容：
+
+- 模式路由
+- 摘抄反思流程
+- 历史问答读取会话记忆
+- API 基础调用
+
+## 后续扩展建议
+
+1. 引入 SQLite/Postgres 持久化 `GrowthCard` 和 `session_memory`。
+2. 为 `history_qa` 增加检索排序（时间衰减、主题匹配）。
+3. 增加用户维度和鉴权（多用户隔离）。
+4. 增加异步任务与可观测性（Tracing / Metrics）。
+5. 前端可视化成长卡片时间线与行动跟踪看板。
