@@ -1,17 +1,43 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import logging
+import os
+
+DEFAULT_LOG_FORMAT = "%(asctime)s | %(levelname)s | %(name)s | %(message)s"
+DEFAULT_LOG_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
+
+
+def _resolve_level(level: str | int | None) -> int:
+    """将字符串/数字日志级别统一解析为 logging level。"""
+    if isinstance(level, int):
+        return level
+    if isinstance(level, str) and level.strip():
+        normalized = level.strip().upper()
+        return getattr(logging, normalized, logging.INFO)
+
+    env_level = os.getenv("LOG_LEVEL", "INFO").strip().upper()
+    return getattr(logging, env_level, logging.INFO)
+
+
+def configure_logging(level: str | int | None = None) -> None:
+    """初始化全局日志配置（幂等）。"""
+    root_logger = logging.getLogger()
+    root_logger.setLevel(_resolve_level(level))
+
+    # 运行在 uvicorn 等环境时 root 可能已存在 handler，避免重复添加。
+    if root_logger.handlers:
+        return
+
+    handler = logging.StreamHandler()
+    formatter = logging.Formatter(
+        fmt=DEFAULT_LOG_FORMAT,
+        datefmt=DEFAULT_LOG_DATE_FORMAT,
+    )
+    handler.setFormatter(formatter)
+    root_logger.addHandler(handler)
 
 
 def get_logger(name: str) -> logging.Logger:
-    logger = logging.getLogger(name)
-    if not logger.handlers:
-        handler = logging.StreamHandler()
-        formatter = logging.Formatter(
-            fmt="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
-            datefmt="%Y-%m-%d %H:%M:%S",
-        )
-        handler.setFormatter(formatter)
-        logger.addHandler(handler)
-        logger.setLevel(logging.INFO)
-    return logger
+    """获取模块 logger，确保日志系统已完成初始化。"""
+    configure_logging()
+    return logging.getLogger(name)

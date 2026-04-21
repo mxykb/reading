@@ -23,6 +23,11 @@
 - 使用 `registry` + `config.yaml` 管理模型提供方，默认 `qwen`
 - 支持密码登录（单密码，无用户体系），登录后才能进入主页和调用核心接口
 
+## 文档导航
+
+- 后端文档：`docs/backend.md`
+- 前端文档：`docs/frontend.md`
+
 ## 项目结构
 
 ```text
@@ -86,6 +91,9 @@ tests/
   test_api.py
   test_frontend.py
   test_auth_login.py
+docs/
+  backend.md
+  frontend.md
 .env.example
 pyproject.toml
 README.md

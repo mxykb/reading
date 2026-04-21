@@ -6,7 +6,9 @@ from typing import Any, TypeVar
 import yaml
 
 from app.registry import Registrable
+from app.utils.logging import get_logger
 
+logger = get_logger(__name__)
 
 RegistrableType = TypeVar("RegistrableType", bound=Registrable)
 
@@ -24,10 +26,13 @@ def get_project_config_path(config_path: str | Path | None = None) -> Path:
 def load_project_config(config_path: str | Path | None = None) -> dict[str, Any]:
     path = get_project_config_path(config_path)
     if not path.exists():
+        logger.error("config.load.missing path=%s", path)
         raise FileNotFoundError(f"Config file not found: {path}")
 
     with open(path, "r", encoding="utf-8") as file:
-        return yaml.safe_load(file) or {}
+        config = yaml.safe_load(file) or {}
+    logger.info("config.load.success path=%s keys=%s", path, sorted(config.keys()))
+    return config
 
 
 def list_llm_provider_configs(
@@ -54,6 +59,7 @@ def list_llm_provider_configs(
             provider_copy.setdefault("type", provider_type)
         normalized.append(provider_copy)
 
+    logger.info("config.providers.count=%d", len(normalized))
     return normalized
 
 
@@ -64,19 +70,23 @@ def get_llm_provider_config(
 ) -> dict[str, Any]:
     providers = list_llm_provider_configs(config=config, config_path=config_path)
     if not providers:
-        raise RuntimeError(
-            f"No llm.provider configuration found in {get_project_config_path(config_path)}"
-        )
+        path = get_project_config_path(config_path)
+        logger.error("config.provider.none path=%s", path)
+        raise RuntimeError(f"No llm.provider configuration found in {path}")
 
     if provider_name is None:
-        return providers[0]
+        selected = providers[0]
+        logger.info("config.provider.default type=%s", selected.get("type") or selected.get("provider"))
+        return selected
 
     for provider in providers:
         provider_type = provider.get("type") or provider.get("provider")
         if provider_type == provider_name:
+            logger.info("config.provider.selected type=%s", provider_name)
             return provider
 
     available = [item.get("type") or item.get("provider") for item in providers]
+    logger.error("config.provider.not_found requested=%s available=%s", provider_name, available)
     raise ValueError(
         f"Provider '{provider_name}' not found in config.yaml. Available providers: {available}"
     )
@@ -98,6 +108,7 @@ def build_registrable_config(
         ),
     }
     component_config.update(kwargs)
+    logger.info("config.build_registrable type=%s", register_type)
     return component_config
 
 
@@ -115,5 +126,10 @@ def build_from_project_config(
         config=config,
         config_path=config_path,
         **kwargs,
+    )
+    logger.info(
+        "config.build_from_project class=%s register_type=%s",
+        base_cls.__name__,
+        register_type,
     )
     return base_cls.from_config(component_config)

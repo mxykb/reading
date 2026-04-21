@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
@@ -68,6 +68,15 @@ class ReadingService:
         )
         self.graph = build_reading_graph(nodes, checkpointer=self.checkpointer)
 
+        logger.info(
+            "service.init llm=%s memory_repo=%s card_repo=%s long_term_repo=%s checkpointer=%s",
+            type(self.llm).__name__,
+            type(self.memory_repo).__name__,
+            type(self.card_repo).__name__,
+            type(self.long_term_repo).__name__,
+            type(self.checkpointer).__name__,
+        )
+
     def chat(
         self,
         *,
@@ -77,8 +86,16 @@ class ReadingService:
         author: str | None = None,
         mode: str | None = None,
     ) -> ChatResult:
+        logger.info(
+            "service.chat.start thread_id=%s mode_hint=%s message_len=%d",
+            thread_id,
+            mode,
+            len(message or ""),
+        )
+
         # 入口兜底：避免空输入直接进入图造成无效调用。
         if not message or not message.strip():
+            logger.warning("service.chat.empty_input thread_id=%s", thread_id)
             return ChatResult(
                 thread_id=thread_id,
                 mode=None,
@@ -87,49 +104,92 @@ class ReadingService:
                 response="## 输入为空\n\n请输入要分析的阅读内容或问题。",
             )
 
-        # 1) 组装图输入，messages 同步保留给 LangGraph 会话历史。
-        graph_input = {
-            "thread_id": thread_id,
-            "user_input": message,
-            "source_text": message,
-            "book_title": book_title,
-            "author": author,
-            "mode": mode,
-            "messages": [HumanMessage(content=message)],
-        }
-        # 2) 通过 configurable.thread_id 绑定 checkpointer 会话上下文。
-        result = self.graph.invoke(
-            graph_input,
-            config={"configurable": {"thread_id": thread_id}},
-        )
+        try:
+            # 1) 组装图输入，messages 同步保留给 LangGraph 会话历史。
+            graph_input = {
+                "thread_id": thread_id,
+                "user_input": message,
+                "source_text": message,
+                "book_title": book_title,
+                "author": author,
+                "mode": mode,
+                "messages": [HumanMessage(content=message)],
+            }
 
-        # 3) 将图 state 中的原始 dict 转为强类型对象，便于 API 层直接使用。
-        raw_mode = result.get("mode")
-        parsed_mode = ReadingMode(raw_mode) if raw_mode in {m.value for m in ReadingMode} else None
-        analysis = (
-            AnalysisObject.model_validate(result.get("analysis_object"))
-            if result.get("analysis_object")
-            else None
-        )
-        growth_card = (
-            GrowthCard.model_validate(result.get("current_growth_card"))
-            if result.get("current_growth_card")
-            else None
-        )
-        response = result.get("final_response") or "系统未返回结果。"
+            logger.info(
+                "service.chat.invoke_graph thread_id=%s has_book=%s has_author=%s",
+                thread_id,
+                bool(book_title),
+                bool(author),
+            )
+            # 2) 通过 configurable.thread_id 绑定 checkpointer 会话上下文。
+            result = self.graph.invoke(
+                graph_input,
+                config={"configurable": {"thread_id": thread_id}},
+            )
 
-        return ChatResult(
-            thread_id=thread_id,
-            mode=parsed_mode,
-            analysis_object=analysis,
-            growth_card=growth_card,
-            response=response,
-        )
+            logger.info(
+                "service.chat.graph_done thread_id=%s state_keys=%s",
+                thread_id,
+                sorted(result.keys()),
+            )
+
+            # 3) 将图 state 中的原始 dict 转为强类型对象，便于 API 层直接使用。
+            raw_mode = result.get("mode")
+            parsed_mode = (
+                ReadingMode(raw_mode)
+                if raw_mode in {item.value for item in ReadingMode}
+                else None
+            )
+            analysis = (
+                AnalysisObject.model_validate(result.get("analysis_object"))
+                if result.get("analysis_object")
+                else None
+            )
+            growth_card = (
+                GrowthCard.model_validate(result.get("current_growth_card"))
+                if result.get("current_growth_card")
+                else None
+            )
+            response = result.get("final_response") or "系统未返回结果。"
+
+            logger.info(
+                "service.chat.done thread_id=%s mode=%s has_analysis=%s has_card=%s response_len=%d",
+                thread_id,
+                parsed_mode.value if parsed_mode else None,
+                analysis is not None,
+                growth_card is not None,
+                len(response),
+            )
+            return ChatResult(
+                thread_id=thread_id,
+                mode=parsed_mode,
+                analysis_object=analysis,
+                growth_card=growth_card,
+                response=response,
+            )
+        except Exception as exc:
+            logger.exception(
+                "service.chat.failed thread_id=%s mode_hint=%s error=%s",
+                thread_id,
+                mode,
+                exc,
+            )
+            raise
 
     def get_thread_memory(self, thread_id: str, limit: int | None = None) -> list[str]:
         """查询 thread 级会话记忆摘要。"""
-        return self.memory_repo.get_memories(thread_id, limit=limit)
+        memory = self.memory_repo.get_memories(thread_id, limit=limit)
+        logger.info(
+            "service.memory.fetch thread_id=%s limit=%s count=%d",
+            thread_id,
+            limit,
+            len(memory),
+        )
+        return memory
 
     def get_thread_cards(self, thread_id: str) -> list[GrowthCard]:
         """查询 thread 级成长卡片沉淀。"""
-        return self.card_repo.list_cards(thread_id)
+        cards = self.card_repo.list_cards(thread_id)
+        logger.info("service.cards.fetch thread_id=%s count=%d", thread_id, len(cards))
+        return cards

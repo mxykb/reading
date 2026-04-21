@@ -1,0 +1,293 @@
+﻿# 后端开发文档
+
+## 1. 总览
+
+读书成长助手后端基于 `FastAPI + LangGraph`，核心职责是：
+
+- 接收阅读输入并识别模式
+- 执行状态化分析流程
+- 生成结构化分析结果与成长卡片
+- 在 `thread_id` 维度保留会话记忆
+- 提供登录保护与会话管理
+
+代码主入口：`src/app/main.py`
+
+## 2. 技术栈
+
+- Python 3.11+
+- FastAPI
+- LangGraph / LangChain
+- Pydantic
+- SessionMiddleware（基于 cookie 会话）
+
+## 3. 目录与职责
+
+- `src/app/main.py`
+  - 应用装配、路由挂载、会话中间件
+- `src/app/api/routes.py`
+  - HTTP 路由定义、认证拦截、页面入口
+- `src/app/api/schemas.py`
+  - API 请求/响应模型
+- `src/app/services/reading_service.py`
+  - 图调用入口与结果聚合
+- `src/app/graph/*`
+  - LangGraph 状态、节点、路由与图构建
+- `src/app/llm/*`
+  - 模型工厂、prompt 渲染、结构化解析
+- `src/app/memory/*`
+  - 记忆与成长卡片仓储接口和 InMemory 实现
+- `src/app/auth/*`
+  - 密码哈希、验证、认证配置
+- `src/app/config.yaml`
+  - LLM 与认证配置
+
+## 4. 请求处理流程
+
+1. 客户端发起 `/chat` 请求。
+2. `require_auth` 检查会话认证状态。
+3. `ReadingService.chat()` 调用 LangGraph。
+4. 图流程执行：
+   - `normalize_input`
+   - `classify_mode`
+   - 模式节点（摘抄/章节/整书/历史问答）
+   - `build_growth_card_node`
+   - `update_memory_node`
+   - `render_response_node`
+5. 返回 `ChatResponse`。
+
+## 5. API 清单
+
+### 页面与认证
+
+- `GET /`
+  - 已登录：返回主页
+  - 未登录：重定向到 `/login`
+- `GET /login`
+  - 返回登录页
+- `POST /auth/login`
+  - 请求：`{"password": "..."}`
+  - 成功后写入 session
+- `POST /auth/logout`
+  - 清除 session
+- `GET /auth/status`
+  - 查询当前认证状态
+
+### 业务接口
+
+- `POST /chat`
+- `GET /threads/{thread_id}/memory`
+- `GET /threads/{thread_id}/cards`
+- `GET /health`
+
+说明：当认证启用时，以上业务接口需先登录。
+
+## 6. 接口字段逐项说明
+
+### 6.1 `POST /auth/login`
+
+请求体：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---:|---|
+| `password` | `string` | 是 | 登录密码明文（仅传输，服务端不落库明文） |
+
+成功响应（200）：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `success` | `boolean` | 是否登录成功 |
+| `message` | `string` | 结果提示文本 |
+
+### 6.2 `POST /chat`
+
+请求体：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---:|---|
+| `thread_id` | `string` | 是 | 会话线程 ID，同一 ID 共享历史记忆 |
+| `message` | `string` | 是 | 本轮输入（摘抄/章节/追问） |
+| `book_title` | `string \| null` | 否 | 书名 |
+| `author` | `string \| null` | 否 | 作者 |
+| `mode` | `string \| null` | 否 | 显式模式，空则自动识别 |
+
+`mode` 可选值：
+
+- `excerpt_reflection`
+- `chapter_deep_read`
+- `book_review`
+- `history_qa`
+
+响应体：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `thread_id` | `string` | 当前会话线程 ID |
+| `mode` | `string \| null` | 本轮最终模式 |
+| `analysis_object` | `object \| null` | 结构化分析结果 |
+| `growth_card` | `object \| null` | 成长卡片沉淀 |
+| `response` | `string` | 面向前端展示的 markdown 文本 |
+
+`analysis_object` 字段：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `mode` | `string` | 分析模式 |
+| `card_title` | `string` | 建卡标题 |
+| `card_summary` | `string` | 建卡摘要 |
+| `summary` | `string` | 内容摘要 |
+| `core_points` | `string[]` | 核心观点 |
+| `key_concepts` | `object[]` | 关键概念（`term` / `explanation`） |
+| `key_quotes` | `string[]` | 关键引文 |
+| `growth_themes` | `string[]` | 成长主题 |
+| `reflection_questions` | `string[]` | 反思问题 |
+| `micro_action` | `string` | 微行动 |
+
+`growth_card` 字段：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | `string` | 卡片 ID |
+| `thread_id` | `string` | 所属会话 |
+| `mode` | `string` | 模式 |
+| `book_title` | `string \| null` | 书名 |
+| `author` | `string \| null` | 作者 |
+| `title` | `string` | 卡片标题 |
+| `summary` | `string` | 卡片摘要 |
+| `core_points` | `string[]` | 核心观点 |
+| `growth_themes` | `string[]` | 成长主题 |
+| `reflection_questions` | `string[]` | 反思问题 |
+| `micro_action` | `string` | 微行动 |
+| `created_at` | `string` | 创建时间（ISO 格式） |
+
+### 6.3 `GET /threads/{thread_id}/memory`
+
+响应体：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `thread_id` | `string` | 会话 ID |
+| `memory` | `string[]` | 会话记忆摘要列表 |
+
+### 6.4 `GET /threads/{thread_id}/cards`
+
+响应体：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `thread_id` | `string` | 会话 ID |
+| `cards` | `object[]` | 成长卡片数组（结构同 `growth_card`） |
+
+### 6.5 `GET /health`
+
+响应体：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `status` | `string` | 健康状态，固定 `ok` |
+
+## 7. 状态码与错误码语义
+
+### 7.1 常见状态码
+
+| 状态码 | 场景 |
+|---:|---|
+| `200` | 请求成功 |
+| `303` | 页面重定向（未登录访问 `/` 跳到 `/login`） |
+| `401` | 未登录访问受保护接口，或登录密码错误 |
+| `422` | 请求体字段缺失/类型不匹配 |
+| `500` | 服务内部异常 |
+
+### 7.2 常见错误响应
+
+`401` 未登录：
+
+```json
+{ "detail": "Unauthorized" }
+```
+
+`401` 密码错误：
+
+```json
+{ "detail": "密码错误" }
+```
+
+`422` 参数校验失败（示例）：
+
+```json
+{
+  "detail": [
+    {
+      "loc": ["body", "message"],
+      "msg": "Field required",
+      "type": "missing"
+    }
+  ]
+}
+```
+
+`500` 业务异常（示例）：
+
+```json
+{ "detail": "chat failed: ..." }
+```
+
+## 8. 认证机制
+
+- 只做单密码认证，不做用户体系。
+- 密码不存明文，存 `PBKDF2-SHA256` 哈希。
+- 哈希格式：
+  - `pbkdf2_sha256$<iterations>$<salt_b64>$<digest_b64>`
+- 登录成功后，`SessionMiddleware` 在 cookie 中维护会话签名状态。
+
+## 9. 配置说明
+
+配置文件：`src/app/config.yaml`
+
+### LLM
+
+- `llm.provider[]`
+  - `type`：`qwen`/`deepseek`/`crrc`
+  - `base_url` / `api_key` / `model` / `temperature` 等
+
+### Auth
+
+- `auth.enabled`
+  - `true` 时启用登录保护
+- `auth.password_hash`
+  - 密码哈希
+- `auth.session_secret`
+  - session 签名密钥
+
+## 10. 生成新密码哈希
+
+```bash
+python -m app.auth.generate_hash "your-new-password"
+```
+
+把输出替换到 `config.yaml -> auth.password_hash`。
+
+## 11. 本地运行
+
+```bash
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+## 12. 测试
+
+```bash
+pytest -q
+```
+
+重点测试项：
+
+- 图路由与核心流程
+- API 基础调用
+- 前端资源可访问
+- 登录门禁与会话行为
+
+## 13. 扩展建议
+
+- 将 `InMemory` 仓储替换为 SQLite/Postgres。
+- 登录从“单密码”升级为“用户 + 角色 + token/refresh”。
+- 为 `/chat` 增加限流与审计日志。
+- 增加 tracing（LangSmith / OpenTelemetry）和指标监控。

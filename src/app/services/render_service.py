@@ -1,12 +1,20 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from app.domain.models import AnalysisObject, GrowthCard
+from app.utils.logging import get_logger
+
+logger = get_logger(__name__)
 
 
 class RenderService:
     """将结构化分析结果渲染为前端可展示的 markdown。"""
 
     def render_markdown(self, analysis: AnalysisObject, card: GrowthCard | None = None) -> str:
+        logger.info(
+            "render.markdown.start mode=%s has_card=%s",
+            analysis.mode.value,
+            card is not None,
+        )
         # 优先使用成长卡片标题；无卡片时回退到分析标题。
         title = card.title if card else analysis.card_title
         lines: list[str] = [
@@ -43,4 +51,6 @@ class RenderService:
             lines.append("- 暂无")
 
         lines.extend(["", "### 一个微行动", analysis.micro_action])
-        return "\n".join(lines)
+        result = "\n".join(lines)
+        logger.info("render.markdown.done mode=%s response_len=%d", analysis.mode.value, len(result))
+        return result

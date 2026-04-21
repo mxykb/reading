@@ -1,8 +1,9 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import os
 from dataclasses import dataclass
 from typing import Any, Protocol
+
 from pydantic import BaseModel
 
 from app.config_utils import get_llm_provider_config
@@ -11,6 +12,9 @@ from app.domain.models import AnalysisObject, KeyConcept
 from app.llm.factory import LLMFactory
 from app.llm.parser import parse_analysis_object
 from app.llm.prompts import PromptManager
+from app.utils.logging import get_logger
+
+logger = get_logger(__name__)
 
 
 class ClassificationResult(BaseModel):
@@ -52,7 +56,19 @@ class RegistryReadingCoachLLM:
         # model 为具体的 LangChain ChatModel 实例（如 qwen/deepseek）。
         self.model = llm
 
+        model_name = getattr(llm, "model_name", None) or getattr(llm, "model", None)
+        logger.info(
+            "llm.registry.init model_class=%s model_name=%s",
+            type(llm).__name__,
+            model_name,
+        )
+
     def classify_mode(self, *, user_input: str, source_text: str) -> ReadingMode:
+        logger.info(
+            "llm.classify.start user_len=%d source_len=%d",
+            len(user_input),
+            len(source_text),
+        )
         # 1) 渲染分类 Prompt。
         prompt = self.prompt_manager.render(
             "classify_mode_prompt",
@@ -66,9 +82,9 @@ class RegistryReadingCoachLLM:
         classifier = self.model.with_structured_output(ClassificationResult)
         result = classifier.invoke(prompt)
         # 3) 兼容模型返回对象或 dict 两种形式。
-        if isinstance(result, ClassificationResult):
-            return result.mode
-        return ClassificationResult.model_validate(result).mode
+        mode = result.mode if isinstance(result, ClassificationResult) else ClassificationResult.model_validate(result).mode
+        logger.info("llm.classify.done mode=%s", mode.value)
+        return mode
 
     def analyze(
         self,
@@ -80,6 +96,13 @@ class RegistryReadingCoachLLM:
         author: str | None,
         memory_log: list[str],
     ) -> AnalysisObject:
+        logger.info(
+            "llm.analyze.start mode=%s user_len=%d source_len=%d memory_count=%d",
+            mode.value,
+            len(user_input),
+            len(source_text),
+            len(memory_log),
+        )
         # 1) 拼接历史记忆作为上下文，让 history_qa 能引用会话沉淀。
         memory_context = "\n".join(memory_log) if memory_log else "暂无历史记录"
         # 2) 按模式渲染对应 Prompt 模板。
@@ -94,7 +117,14 @@ class RegistryReadingCoachLLM:
         # 3) 结构化输出后再统一校验，确保下游节点使用稳定 schema。
         analyzer = self.model.with_structured_output(AnalysisObject)
         result = analyzer.invoke(prompt)
-        return parse_analysis_object(result, mode)
+        parsed = parse_analysis_object(result, mode)
+        logger.info(
+            "llm.analyze.done mode=%s card_title=%s core_points=%d",
+            mode.value,
+            parsed.card_title,
+            len(parsed.core_points),
+        )
+        return parsed
 
 
 @dataclass
@@ -107,11 +137,15 @@ class MockReadingCoachLLM:
         # 用启发式规则模拟分类，保证测试稳定且无需外部模型。
         text = (user_input or source_text or "").strip()
         if any(keyword in text for keyword in ("整本书", "复盘", "读后")):
+            logger.info("llm.mock.classify mode=%s", ReadingMode.book_review.value)
             return ReadingMode.book_review
         if any(keyword in text for keyword in ("之前", "刚才", "前面", "上次")):
+            logger.info("llm.mock.classify mode=%s", ReadingMode.history_qa.value)
             return ReadingMode.history_qa
         if len(text) > 320:
+            logger.info("llm.mock.classify mode=%s", ReadingMode.chapter_deep_read.value)
             return ReadingMode.chapter_deep_read
+        logger.info("llm.mock.classify mode=%s", ReadingMode.excerpt_reflection.value)
         return ReadingMode.excerpt_reflection
 
     def analyze(
@@ -124,6 +158,12 @@ class MockReadingCoachLLM:
         author: str | None,
         memory_log: list[str],
     ) -> AnalysisObject:
+        logger.info(
+            "llm.mock.analyze mode=%s source_len=%d memory_count=%d",
+            mode.value,
+            len(source_text),
+            len(memory_log),
+        )
         # 构造一个固定结构的 AnalysisObject，便于流程与 API 测试断言。
         memory_hint = memory_log[-1] if memory_log else "暂无历史记录"
         base_summary = source_text.strip()[:120] if source_text.strip() else user_input.strip()[:120]
@@ -167,7 +207,9 @@ def create_llm_client() -> ReadingCoachLLM:
     """
 
     backend = os.getenv("LLM_BACKEND", "registry").strip().lower()
+    logger.info("llm.client.create backend=%s", backend)
     if backend == "mock":
+        logger.info("llm.client.use_mock")
         return MockReadingCoachLLM()
 
     # 默认 provider 为 qwen，可通过 LLM_PROVIDER 覆盖。
@@ -178,6 +220,12 @@ def create_llm_client() -> ReadingCoachLLM:
         config_path=config_path,
     )
 
+    logger.info(
+        "llm.client.use_registry provider=%s model=%s base_url=%s",
+        provider_name,
+        provider_config.get("model"),
+        provider_config.get("base_url"),
+    )
     # registry 负责根据 `type` 选择具体工厂并实例化真实模型对象。
     llm_factory = LLMFactory.from_config(provider_config)
     llm_model = llm_factory.build()

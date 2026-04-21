@@ -1,15 +1,22 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from langgraph.graph import END, StateGraph
 
 from app.graph.nodes import GraphNodes
 from app.graph.routing import route_by_mode, route_on_error
 from app.graph.state import ReadingGraphState
+from app.utils.logging import get_logger
+
+logger = get_logger(__name__)
 
 
 def build_reading_graph(nodes: GraphNodes, *, checkpointer: object):
     """构建并编译读书助手主图。"""
-
+    logger.info(
+        "graph.builder.start nodes=%s checkpointer=%s",
+        type(nodes).__name__,
+        type(checkpointer).__name__,
+    )
     graph = StateGraph(ReadingGraphState)
 
     # 注册节点：输入、路由、模式分析、沉淀、渲染、错误出口。
@@ -73,4 +80,6 @@ def build_reading_graph(nodes: GraphNodes, *, checkpointer: object):
     graph.add_edge("error_handler_node", END)
 
     # 使用 checkpointer 编译，支持 thread_id 维度状态延续。
-    return graph.compile(checkpointer=checkpointer)
+    compiled = graph.compile(checkpointer=checkpointer)
+    logger.info("graph.builder.done")
+    return compiled
