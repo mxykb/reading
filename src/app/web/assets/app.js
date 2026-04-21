@@ -1,4 +1,4 @@
-﻿const form = document.getElementById("chat-form");
+const form = document.getElementById("chat-form");
 const submitBtn = document.getElementById("submit-btn");
 const sampleBtn = document.getElementById("sample-btn");
 const refreshBtn = document.getElementById("refresh-btn");
@@ -9,6 +9,7 @@ const modeSelect = document.getElementById("mode");
 const bookTitleInput = document.getElementById("book-title");
 const authorInput = document.getElementById("author");
 const messageInput = document.getElementById("message");
+const apiBaseInput = document.getElementById("api-base");
 
 const modeBadge = document.getElementById("mode-badge");
 const responsePanel = document.getElementById("response-markdown");
@@ -16,6 +17,10 @@ const analysisPanel = document.getElementById("analysis-json");
 const growthCardPanel = document.getElementById("growth-card-panel");
 const memoryList = document.getElementById("memory-list");
 const cardsList = document.getElementById("cards-list");
+const requestStatus = document.getElementById("request-status");
+
+const DEFAULT_TIMEOUT_MS = 130000;
+const API_BASE_STORAGE_KEY = "reading_assistant_api_base";
 
 function ensureThreadId() {
   const raw = (threadInput.value || "").trim();
@@ -37,6 +42,70 @@ function safeText(value) {
     return "-";
   }
   return String(value);
+}
+
+function setStatus(text) {
+  if (requestStatus) {
+    requestStatus.textContent = `请求状态: ${text}`;
+  }
+}
+
+function normalizeApiBase(raw) {
+  const value = (raw || "").trim();
+  if (!value) {
+    return "";
+  }
+  return value.replace(/\/+$/, "");
+}
+
+function getApiBase() {
+  const fromInput = normalizeApiBase(apiBaseInput ? apiBaseInput.value : "");
+  if (fromInput) {
+    return fromInput;
+  }
+  const fromStorage = normalizeApiBase(window.localStorage.getItem(API_BASE_STORAGE_KEY) || "");
+  if (fromStorage) {
+    return fromStorage;
+  }
+  return "";
+}
+
+function persistApiBase() {
+  const base = normalizeApiBase(apiBaseInput ? apiBaseInput.value : "");
+  if (!base) {
+    window.localStorage.removeItem(API_BASE_STORAGE_KEY);
+    return;
+  }
+  window.localStorage.setItem(API_BASE_STORAGE_KEY, base);
+}
+
+function buildApiUrl(path) {
+  const base = getApiBase();
+  if (!base) {
+    return path;
+  }
+  return `${base}${path}`;
+}
+
+async function fetchWithTimeout(path, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const url = buildApiUrl(path);
+    console.info("[reading-ui] fetch", { url, method: options.method || "GET" });
+    const response = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+    return response;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new Error(`请求超时（>${Math.floor(timeoutMs / 1000)}s），请检查后端是否可达或模型是否卡住`);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function renderGrowthCard(card) {
@@ -72,9 +141,10 @@ function renderList(target, rows, emptyText) {
 
 async function refreshMemoryAndCards(threadId) {
   const encodedId = encodeURIComponent(threadId);
+  setStatus("读取会话记忆");
   const [memoryResp, cardsResp] = await Promise.all([
-    fetch(`/threads/${encodedId}/memory`),
-    fetch(`/threads/${encodedId}/cards`),
+    fetchWithTimeout(`/threads/${encodedId}/memory`),
+    fetchWithTimeout(`/threads/${encodedId}/cards`),
   ]);
 
   if (memoryResp.status === 401 || cardsResp.status === 401) {
@@ -99,6 +169,7 @@ async function refreshMemoryAndCards(threadId) {
 
 async function submitChat(event) {
   event.preventDefault();
+  persistApiBase();
   const threadId = ensureThreadId();
 
   const payload = {
@@ -110,10 +181,11 @@ async function submitChat(event) {
   };
 
   setLoading(true);
+  setStatus("发送 /chat 请求");
   responsePanel.textContent = "正在生成结果...";
 
   try {
-    const response = await fetch("/chat", {
+    const response = await fetchWithTimeout("/chat", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -121,7 +193,14 @@ async function submitChat(event) {
       body: JSON.stringify(payload),
     });
 
-    const data = await response.json();
+    setStatus(`收到响应 ${response.status}`);
+    let data = {};
+    try {
+      data = await response.json();
+    } catch (parseError) {
+      throw new Error(`后端响应无法解析为 JSON（HTTP ${response.status}）`);
+    }
+
     if (response.status === 401) {
       window.location.href = "/login";
       return;
@@ -136,8 +215,12 @@ async function submitChat(event) {
     renderGrowthCard(data.growth_card);
 
     await refreshMemoryAndCards(threadId);
+    setStatus("完成");
   } catch (error) {
-    responsePanel.textContent = `请求失败: ${error instanceof Error ? error.message : "unknown error"}`;
+    const errText = error instanceof Error ? error.message : "unknown error";
+    setStatus(`失败: ${errText}`);
+    responsePanel.textContent = `请求失败: ${errText}`;
+    console.error("[reading-ui] submitChat failed", error);
   } finally {
     setLoading(false);
   }
@@ -154,17 +237,21 @@ function fillSample() {
 }
 
 async function handleRefresh() {
+  persistApiBase();
   const threadId = ensureThreadId();
   try {
     await refreshMemoryAndCards(threadId);
+    setStatus("刷新完成");
   } catch (error) {
-    responsePanel.textContent = `刷新失败: ${error instanceof Error ? error.message : "unknown error"}`;
+    const errText = error instanceof Error ? error.message : "unknown error";
+    setStatus(`刷新失败: ${errText}`);
+    responsePanel.textContent = `刷新失败: ${errText}`;
   }
 }
 
 async function handleLogout() {
   try {
-    await fetch("/auth/logout", { method: "POST" });
+    await fetchWithTimeout("/auth/logout", { method: "POST" }, 10000);
   } finally {
     window.location.href = "/login";
   }
@@ -177,4 +264,10 @@ if (logoutBtn) {
   logoutBtn.addEventListener("click", handleLogout);
 }
 
+if (apiBaseInput) {
+  apiBaseInput.value = window.localStorage.getItem(API_BASE_STORAGE_KEY) || "";
+  apiBaseInput.addEventListener("change", persistApiBase);
+}
+
+setStatus("idle");
 fillSample();

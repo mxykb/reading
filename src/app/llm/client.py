@@ -63,6 +63,23 @@ class RegistryReadingCoachLLM:
             model_name,
         )
 
+    @staticmethod
+    def _ensure_json_keyword(prompt: str) -> str:
+        """Ensure provider json_object mode requirement is satisfied.
+
+        Some OpenAI-compatible providers require the input messages to contain
+        the word `json` when response_format is json_object.
+        """
+        if "json" in prompt.lower():
+            return prompt
+
+        suffix = (
+            "\n\nOutput requirement:\n"
+            "Return only a valid json object.\n"
+            "Do not wrap the json in markdown.\n"
+        )
+        return prompt + suffix
+
     def classify_mode(self, *, user_input: str, source_text: str) -> ReadingMode:
         logger.info(
             "llm.classify.start user_len=%d source_len=%d",
@@ -80,7 +97,8 @@ class RegistryReadingCoachLLM:
         )
         # 2) 通过结构化输出约束模型返回字段。
         classifier = self.model.with_structured_output(ClassificationResult)
-        result = classifier.invoke(prompt)
+        prompt_for_model = self._ensure_json_keyword(prompt)
+        result = classifier.invoke(prompt_for_model)
         # 3) 兼容模型返回对象或 dict 两种形式。
         mode = result.mode if isinstance(result, ClassificationResult) else ClassificationResult.model_validate(result).mode
         logger.info("llm.classify.done mode=%s", mode.value)
@@ -115,9 +133,10 @@ class RegistryReadingCoachLLM:
             memory_context=memory_context,
         )
         # 3) 结构化输出后再统一校验，确保下游节点使用稳定 schema。
-        analyzer = self.model.with_structured_output(AnalysisObject)
-        result = analyzer.invoke(prompt)
-        parsed = parse_analysis_object(result, mode)
+        prompt_for_model = self._ensure_json_keyword(prompt)
+        raw = self.model.invoke(prompt_for_model)
+        raw_content = getattr(raw, "content", raw)
+        parsed = parse_analysis_object(raw_content, mode)
         logger.info(
             "llm.analyze.done mode=%s card_title=%s core_points=%d",
             mode.value,

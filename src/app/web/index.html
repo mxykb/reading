@@ -47,6 +47,10 @@
             <span>作者</span>
             <input id="author" name="author" type="text" placeholder="例如: 凯利" />
           </label>
+          <label>
+            <span>API Base（可选）</span>
+            <input id="api-base" name="api_base" type="text" placeholder="例如: http://127.0.0.1:8000" />
+          </label>
           <label class="wide">
             <span>输入内容</span>
             <textarea
@@ -70,6 +74,7 @@
           <h2>结果</h2>
           <span id="mode-badge" class="badge">mode: -</span>
         </div>
+        <p id="request-status" class="hero-kicker" style="margin: 0 0 10px">请求状态: idle</p>
         <article id="response-markdown" class="markdown-panel">等待请求...</article>
       </section>
 
