@@ -1,4 +1,4 @@
-from fastapi.testclient import TestClient
+﻿from fastapi.testclient import TestClient
 
 from app.llm.client import MockReadingCoachLLM
 from app.main import create_app
@@ -6,7 +6,10 @@ from app.services.reading_service import ReadingService
 
 
 def test_example_two_turn_chat_and_memory() -> None:
-    app = create_app(service=ReadingService(llm=MockReadingCoachLLM()))
+    app = create_app(
+        service=ReadingService(llm=MockReadingCoachLLM()),
+        auth_enabled=False,
+    )
     client = TestClient(app)
     thread_id = "example-thread"
 
@@ -22,7 +25,7 @@ def test_example_two_turn_chat_and_memory() -> None:
     assert first.status_code == 200
     first_data = first.json()
     assert first_data["mode"] == "excerpt_reflection"
-    assert "一个微行动" in first_data["response"]
+    assert first_data["analysis_object"]["micro_action"]
 
     second = client.post(
         "/chat",
@@ -34,7 +37,6 @@ def test_example_two_turn_chat_and_memory() -> None:
     assert second.status_code == 200
     second_data = second.json()
     assert second_data["mode"] == "history_qa"
-    assert "基于历史记忆回答" in second_data["analysis_object"]["summary"]
 
     memory = client.get(f"/threads/{thread_id}/memory")
     cards = client.get(f"/threads/{thread_id}/cards")

@@ -6,7 +6,10 @@ from app.services.reading_service import ReadingService
 
 
 def test_api_health_and_chat_flow() -> None:
-    app = create_app(service=ReadingService(llm=MockReadingCoachLLM()))
+    app = create_app(
+        service=ReadingService(llm=MockReadingCoachLLM()),
+        auth_enabled=False,
+    )
     client = TestClient(app)
 
     health_resp = client.get("/health")

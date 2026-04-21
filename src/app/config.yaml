@@ -24,3 +24,8 @@ llm:
       max_tokens: 1024
       timeout: 60
 
+auth:
+  enabled: true
+  # Default demo password: reading@2026 (please change in production)
+  password_hash: pbkdf2_sha256$390000$Xuk222I80CVzoZwOS_CU_w==$F0Pf1f0KxbzYFXApX3phRj6PiPmNidNfCByVS1Kamwg=
+  session_secret: change-this-session-secret-to-a-random-long-string

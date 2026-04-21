@@ -1,23 +1,31 @@
-from fastapi.testclient import TestClient
+﻿from fastapi.testclient import TestClient
 
 from app.llm.client import MockReadingCoachLLM
 from app.main import create_app
 from app.services.reading_service import ReadingService
 
 
-def test_frontend_static_page_and_assets() -> None:
-    app = create_app(service=ReadingService(llm=MockReadingCoachLLM()))
+def test_frontend_login_page_and_assets() -> None:
+    app = create_app(
+        service=ReadingService(llm=MockReadingCoachLLM()),
+        auth_enabled=True,
+        auth_password_hash="pbkdf2_sha256$390000$Xuk222I80CVzoZwOS_CU_w==$F0Pf1f0KxbzYFXApX3phRj6PiPmNidNfCByVS1Kamwg=",
+        auth_session_secret="test-session-secret",
+    )
     client = TestClient(app)
 
-    page = client.get("/")
-    assert page.status_code == 200
-    assert "读书成长助手" in page.text
-    assert "chat-form" in page.text
+    root = client.get("/", follow_redirects=False)
+    assert root.status_code in (302, 303, 307)
+    assert root.headers.get("location") == "/login"
 
-    script = client.get("/app.js")
+    login_page = client.get("/login")
+    assert login_page.status_code == 200
+    assert "登录读书成长助手" in login_page.text
+
+    script = client.get("/assets/login.js")
     assert script.status_code == 200
-    assert "submitChat" in script.text
+    assert "doLogin" in script.text
 
-    styles = client.get("/styles.css")
+    styles = client.get("/assets/styles.css")
     assert styles.status_code == 200
     assert "--accent" in styles.text

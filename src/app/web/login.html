@@ -1,0 +1,47 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>登录 - 读书成长助手</title>
+    <link rel="stylesheet" href="/assets/styles.css" />
+    <style>
+      .login-wrap {
+        max-width: 520px;
+        margin: 8vh auto;
+      }
+      .hint {
+        color: var(--muted);
+        margin: 0 0 12px;
+      }
+      .error {
+        margin-top: 10px;
+        color: #b1361e;
+        min-height: 22px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="bg-orb orb-a"></div>
+    <div class="bg-orb orb-b"></div>
+
+    <main class="login-wrap card reveal">
+      <p class="hero-kicker">Secure Entry</p>
+      <h1 style="margin-top: 6px">登录读书成长助手</h1>
+      <p class="hint">请输入访问密码后进入主页。</p>
+
+      <form id="login-form" class="form-grid">
+        <label class="wide">
+          <span>访问密码</span>
+          <input id="password" name="password" type="password" autocomplete="current-password" required />
+        </label>
+        <div class="form-actions wide">
+          <button id="login-btn" type="submit">登录</button>
+        </div>
+      </form>
+      <p id="error" class="error"></p>
+    </main>
+
+    <script src="/assets/login.js" defer></script>
+  </body>
+</html>

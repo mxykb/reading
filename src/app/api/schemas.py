@@ -48,3 +48,16 @@ class HealthResponse(BaseModel):
     """`GET /health` 响应体。"""
 
     status: str
+
+
+class LoginRequest(BaseModel):
+    """`POST /auth/login` 请求体。"""
+
+    password: str = Field(..., min_length=1)
+
+
+class LoginResponse(BaseModel):
+    """`POST /auth/login` 响应体。"""
+
+    success: bool
+    message: str

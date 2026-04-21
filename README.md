@@ -21,6 +21,7 @@
 - pytest 核心流程测试
 - LLM 可替换（`registry` / `mock`）
 - 使用 `registry` + `config.yaml` 管理模型提供方，默认 `qwen`
+- 支持密码登录（单密码，无用户体系），登录后才能进入主页和调用核心接口
 
 ## 项目结构
 
@@ -29,10 +30,17 @@ src/
   app/
     main.py
     config_utils.py
+    auth/
+      __init__.py
+      security.py
+      generate_hash.py
     web/
       index.html
-      styles.css
-      app.js
+      login.html
+      assets/
+        styles.css
+        app.js
+        login.js
     registry/
       __init__.py
       registrable.py
@@ -77,6 +85,7 @@ tests/
   test_history_qa_flow.py
   test_api.py
   test_frontend.py
+  test_auth_login.py
 .env.example
 pyproject.toml
 README.md
@@ -111,6 +120,19 @@ README.md
 - 使用结构化输出 `AnalysisObject`。
 - Prompt 模板独立文件存放于 `llm/templates/`。
 - 默认走 `config.yaml` 中的 `qwen` 配置；测试使用 `mock` 注入避免真实调用。
+
+### 5) 登录认证
+
+- 认证配置在 `src/app/config.yaml` 的 `auth` 段：
+  - `enabled`: 是否启用登录保护
+  - `password_hash`: PBKDF2 哈希（不保存明文密码）
+  - `session_secret`: 会话签名密钥
+- 默认演示密码为 `reading@2026`（对应当前示例 hash，建议上线前立即替换）。
+- 生成新密码哈希：
+
+```bash
+python -m app.auth.generate_hash "your-new-password"
+```
 
 ## 快速开始
 
@@ -203,6 +225,7 @@ pytest -q
 - 历史问答读取会话记忆
 - API 基础调用
 - 前端静态页面与资源可访问
+- 登录保护流程（未登录重定向、登录后可访问、退出后失效）
 
 ## 后续扩展建议
 

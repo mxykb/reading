@@ -12,7 +12,8 @@ dependencies = [
   "langchain-openai>=0.2.0",
   "pydantic>=2.9.0",
   "python-dotenv>=1.0.1",
-  "pyhocon>=0.3.61"
+  "pyhocon>=0.3.61",
+  "itsdangerous>=2.2.0"
 ]
 
 [project.optional-dependencies]

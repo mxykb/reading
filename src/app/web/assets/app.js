@@ -2,6 +2,7 @@
 const submitBtn = document.getElementById("submit-btn");
 const sampleBtn = document.getElementById("sample-btn");
 const refreshBtn = document.getElementById("refresh-btn");
+const logoutBtn = document.getElementById("logout-btn");
 
 const threadInput = document.getElementById("thread-id");
 const modeSelect = document.getElementById("mode");
@@ -76,6 +77,11 @@ async function refreshMemoryAndCards(threadId) {
     fetch(`/threads/${encodedId}/cards`),
   ]);
 
+  if (memoryResp.status === 401 || cardsResp.status === 401) {
+    window.location.href = "/login";
+    return;
+  }
+
   if (!memoryResp.ok || !cardsResp.ok) {
     throw new Error("无法读取会话记忆或卡片列表");
   }
@@ -116,6 +122,10 @@ async function submitChat(event) {
     });
 
     const data = await response.json();
+    if (response.status === 401) {
+      window.location.href = "/login";
+      return;
+    }
     if (!response.ok) {
       throw new Error(data.detail || "请求失败");
     }
@@ -152,8 +162,19 @@ async function handleRefresh() {
   }
 }
 
+async function handleLogout() {
+  try {
+    await fetch("/auth/logout", { method: "POST" });
+  } finally {
+    window.location.href = "/login";
+  }
+}
+
 form.addEventListener("submit", submitChat);
 sampleBtn.addEventListener("click", fillSample);
 refreshBtn.addEventListener("click", handleRefresh);
+if (logoutBtn) {
+  logoutBtn.addEventListener("click", handleLogout);
+}
 
 fillSample();
