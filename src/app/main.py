@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import os
 import sys
+import asyncio
+import inspect
 from pathlib import Path
 from time import perf_counter
 from uuid import uuid4
@@ -118,11 +120,27 @@ def create_app(
 app = create_app()
 
 
-if __name__ == "__main__":
+def run_embedded_server(target_app: FastAPI, *, host: str, port: int) -> None:
+    """用于脚本直跑/IDE 调试的服务启动入口。"""
     import uvicorn
 
-    host = os.getenv("APP_HOST", "127.0.0.1")
-    port = int(os.getenv("APP_PORT", "8000"))
-    logger.info("直接运行 main.py，启动服务：%s:%d", host, port)
-    uvicorn.run(app, host=host, port=port, reload=False)
+    # 部分调试器（如 PyCharm）会补丁 asyncio.run，但签名不带 loop_factory。
+    # uvicorn 在新版本会调用 asyncio_run(..., loop_factory=...)，导致 TypeError。
+    run_signature = inspect.signature(asyncio.run)
+    supports_loop_factory = "loop_factory" in run_signature.parameters
 
+    if supports_loop_factory:
+        uvicorn.run(target_app, host=host, port=port, reload=False)
+        return
+
+    logger.warning("检测到调试器 asyncio 兼容模式，使用兼容启动路径")
+    config = uvicorn.Config(app=target_app, host=host, port=port, reload=False)
+    server = uvicorn.Server(config)
+    asyncio.run(server.serve())
+
+
+if __name__ == "__main__":
+    host = os.getenv("APP_HOST", "127.0.0.1")
+    port = int(os.getenv("APP_PORT", "8011"))
+    logger.info("直接运行 main.py，启动服务：%s:%d", host, port)
+    run_embedded_server(app, host=host, port=port)

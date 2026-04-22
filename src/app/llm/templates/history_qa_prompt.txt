@@ -15,16 +15,16 @@
 - `reason` 字段必须解释“为什么得到当前结论”，且要引用历史记忆
 
 返回字段（json）：
-{
+{{
   "mode": "history_qa",
   "card_title": "string",
   "card_summary": "string",
   "summary": "string",
   "reason": "string",
   "core_points": ["string"],
-  "key_concepts": [{"term": "string", "explanation": "string"}],
+  "key_concepts": [{{"term": "string", "explanation": "string"}}],
   "key_quotes": ["string"],
   "growth_themes": ["string"],
   "reflection_questions": ["string"],
   "micro_action": "string"
-}
+}}
