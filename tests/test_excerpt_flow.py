@@ -23,6 +23,7 @@ def test_excerpt_flow_creates_card_and_memory() -> None:
 
     assert result.mode == ReadingMode.excerpt_reflection
     assert result.analysis_object is not None
+    assert result.analysis_object.reason
     assert result.growth_card is not None
     assert "一个微行动" in result.response
 

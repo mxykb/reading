@@ -11,3 +11,20 @@
 - 明确指出与历史记录的关联
 - 给出可执行建议
 - 微行动可在当日完成
+- 必须返回一个 `json` 对象，不要返回 markdown
+- `reason` 字段必须解释“为什么得到当前结论”，且要引用历史记忆
+
+返回字段（json）：
+{
+  "mode": "history_qa",
+  "card_title": "string",
+  "card_summary": "string",
+  "summary": "string",
+  "reason": "string",
+  "core_points": ["string"],
+  "key_concepts": [{"term": "string", "explanation": "string"}],
+  "key_quotes": ["string"],
+  "growth_themes": ["string"],
+  "reflection_questions": ["string"],
+  "micro_action": "string"
+}

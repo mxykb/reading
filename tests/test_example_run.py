@@ -25,6 +25,7 @@ def test_example_two_turn_chat_and_memory() -> None:
     assert first.status_code == 200
     first_data = first.json()
     assert first_data["mode"] == "excerpt_reflection"
+    assert first_data["analysis_object"]["reason"]
     assert first_data["analysis_object"]["micro_action"]
 
     second = client.post(

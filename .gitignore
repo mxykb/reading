@@ -46,3 +46,4 @@ Thumbs.db
 # Runtime logs and local db
 *.log
 *.sqlite3
+runtime/traces/

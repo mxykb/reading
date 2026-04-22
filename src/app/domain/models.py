@@ -24,6 +24,8 @@ class AnalysisObject(BaseModel):
     card_summary: str
     # 面向用户展示的整体摘要。
     summary: str
+    # 给出本次结论的依据，便于解释和调试。
+    reason: str
     # 关键观点与概念。
     core_points: list[str] = Field(default_factory=list)
     key_concepts: list[KeyConcept] = Field(default_factory=list)

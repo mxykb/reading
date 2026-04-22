@@ -135,6 +135,7 @@
 | `card_title` | `string` | 建卡标题 |
 | `card_summary` | `string` | 建卡摘要 |
 | `summary` | `string` | 内容摘要 |
+| `reason` | `string` | 结论依据（为什么得到该结论） |
 | `core_points` | `string[]` | 核心观点 |
 | `key_concepts` | `object[]` | 关键概念（`term` / `explanation`） |
 | `key_quotes` | `string[]` | 关键引文 |
@@ -257,6 +258,17 @@
   - 密码哈希
 - `auth.session_secret`
   - session 签名密钥
+
+### Trace（调试追踪）
+
+- 环境变量 `TRACE_ENABLED`：是否启用 trace 落盘（默认 `true`）
+- 环境变量 `TRACE_OUTPUT_DIR`：trace 输出目录（默认 `runtime/traces/`）
+- 环境变量 `TRACE_FILE_PATH`：兼容旧配置，若是文件路径则自动使用其父目录
+- 每个 `thread_id`（session）会写入单独的 Markdown 文件：`<TRACE_OUTPUT_DIR>/<thread_id>.md`
+- 每条 `/chat` 会以“可读段落”追加到对应 session 文件，包含：
+  - `thread_id`、`request_id`、用户输入
+  - `steps`（每个步骤的输入、输出、耗时、错误）
+  - `final_result`（最终模式、分析对象、成长卡片、返回 markdown）
 
 ## 10. 生成新密码哈希
 

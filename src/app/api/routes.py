@@ -213,6 +213,7 @@ def chat(
             book_title=payload.book_title,
             author=payload.author,
             mode=payload.mode.value if payload.mode else None,
+            request_id=request_id,
         )
         logger.info(
             "api.chat.success request_id=%s thread_id=%s mode=%s card_id=%s",

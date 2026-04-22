@@ -17,11 +17,13 @@
   - `history_qa`（会话历史问答）
 - 基于 `thread_id` 的多轮会话记忆（LangGraph checkpointer + InMemory 仓储）
 - 统一结构化输出：`AnalysisObject` + `GrowthCard`
+- `AnalysisObject.reason`：解释“为什么得出该结论”
 - FastAPI HTTP API
 - pytest 核心流程测试
 - LLM 可替换（`registry` / `mock`）
 - 使用 `registry` + `config.yaml` 管理模型提供方，默认 `qwen`
 - 支持密码登录（单密码，无用户体系），登录后才能进入主页和调用核心接口
+- 调试追踪落盘（每次 `/chat` 的 LLM 输入/输出、耗时、最终结果）
 
 ## 文档导航
 
@@ -84,6 +86,7 @@ src/
       logging.py
       ids.py
       time.py
+      tracing.py
 tests/
   test_graph_routing.py
   test_excerpt_flow.py
@@ -91,6 +94,7 @@ tests/
   test_api.py
   test_frontend.py
   test_auth_login.py
+  test_trace_logging.py
 docs/
   backend.md
   frontend.md
@@ -125,9 +129,23 @@ README.md
 
 - 统一封装在 `llm/client.py`，节点不直接依赖具体模型。
 - 模型实例由 `llm/factory.py`（`LLMFactory`）+ `config_utils.py` 通过 `registry` 机制构建。
-- 使用结构化输出 `AnalysisObject`。
+- 使用结构化输出 `AnalysisObject`（包含 `reason` 字段）。
 - Prompt 模板独立文件存放于 `llm/templates/`。
 - 默认走 `config.yaml` 中的 `qwen` 配置；测试使用 `mock` 注入避免真实调用。
+
+### 6) 调试追踪（Trace）
+
+- 追踪目录默认：`runtime/traces/`
+- 每个 `thread_id`（session）对应一个独立文件：`runtime/traces/<thread_id>.md`
+- 每次 `/chat` 会向该 session 文件追加可读记录，包含：
+  - 用户输入与 `thread_id`
+  - 每个 LLM 节点输入/输出
+  - 每个步骤耗时
+  - 最终返回结果（`analysis_object` / `growth_card` / `response`）
+- 环境变量：
+  - `TRACE_ENABLED=true|false`
+  - `TRACE_OUTPUT_DIR=/abs/path/to/trace_dir`
+  - `TRACE_FILE_PATH`（兼容旧配置，若填文件路径则自动取其父目录）
 
 ### 5) 登录认证
 
@@ -170,6 +188,13 @@ cp .env.example .env
 
 ```bash
 LLM_BACKEND=mock
+```
+
+可选开启/关闭追踪：
+
+```bash
+TRACE_ENABLED=true
+TRACE_OUTPUT_DIR=runtime/traces
 ```
 
 ### 3) 启动服务

@@ -7,7 +7,7 @@ logger = get_logger(__name__)
 
 
 class RenderService:
-    """将结构化分析结果渲染为前端可展示的 markdown。"""
+    """Render structured analysis into frontend-friendly markdown."""
 
     def render_markdown(self, analysis: AnalysisObject, card: GrowthCard | None = None) -> str:
         logger.info(
@@ -15,7 +15,7 @@ class RenderService:
             analysis.mode.value,
             card is not None,
         )
-        # 优先使用成长卡片标题；无卡片时回退到分析标题。
+
         title = card.title if card else analysis.card_title
         lines: list[str] = [
             f"## {title}",
@@ -23,10 +23,12 @@ class RenderService:
             "### 内容摘要",
             analysis.summary,
             "",
+            "### 结论依据",
+            analysis.reason,
+            "",
             "### 核心观点",
         ]
 
-        # 关键步骤：按固定 section 顺序输出，保证前端展示结构稳定。
         if analysis.core_points:
             lines.extend([f"- {point}" for point in analysis.core_points])
         else:
@@ -34,7 +36,9 @@ class RenderService:
 
         lines.extend(["", "### 关键概念"])
         if analysis.key_concepts:
-            lines.extend([f"- **{item.term}**：{item.explanation}" for item in analysis.key_concepts])
+            lines.extend(
+                [f"- **{item.term}**：{item.explanation}" for item in analysis.key_concepts]
+            )
         else:
             lines.append("- 暂无")
 
@@ -52,5 +56,7 @@ class RenderService:
 
         lines.extend(["", "### 一个微行动", analysis.micro_action])
         result = "\n".join(lines)
+
         logger.info("render.markdown.done mode=%s response_len=%d", analysis.mode.value, len(result))
         return result
+

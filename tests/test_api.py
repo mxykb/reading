@@ -28,6 +28,7 @@ def test_api_health_and_chat_flow() -> None:
     data = chat_resp.json()
     assert data["thread_id"] == "api-thread-1"
     assert data["analysis_object"] is not None
+    assert data["analysis_object"]["reason"]
     assert data["growth_card"] is not None
 
     memory_resp = client.get("/threads/api-thread-1/memory")

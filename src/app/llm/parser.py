@@ -115,7 +115,10 @@ def _extract_json_obj(text: str) -> dict[str, Any]:
     raise ValueError("Could not parse a JSON object from model output.")
 
 
-def _normalize_analysis_payload(payload: dict[str, Any], expected_mode: ReadingMode) -> dict[str, Any]:
+def _normalize_analysis_payload(
+    payload: dict[str, Any],
+    expected_mode: ReadingMode,
+) -> dict[str, Any]:
     mode_raw = payload.get("mode")
     mode = expected_mode.value
     if isinstance(mode_raw, str):
@@ -123,19 +126,38 @@ def _normalize_analysis_payload(payload: dict[str, Any], expected_mode: ReadingM
         if normalized_mode in {item.value for item in ReadingMode}:
             mode = normalized_mode
 
-    summary = _first_str(payload, ["summary", "interpretation", "content_summary", "analysis"]) or "已完成本轮阅读分析。"
-    card_title = _first_str(payload, ["card_title", "title", "growth_card_title"]) or f"{expected_mode.value} 成长卡片"
-    card_summary = _first_str(payload, ["card_summary", "summary_for_card", "insight_summary"]) or summary
+    summary = (
+        _first_str(payload, ["summary", "interpretation", "content_summary", "analysis"])
+        or "已完成本轮阅读分析。"
+    )
+    reason = (
+        _first_str(payload, ["reason", "rationale", "why", "conclusion_reason"])
+        or "结论依据来自输入文本、上下文记忆与关键概念抽取结果。"
+    )
+    card_title = (
+        _first_str(payload, ["card_title", "title", "growth_card_title"])
+        or f"{expected_mode.value} 成长卡片"
+    )
+    card_summary = (
+        _first_str(payload, ["card_summary", "summary_for_card", "insight_summary"])
+        or summary
+    )
 
     core_points = _to_str_list(
         payload.get("core_points")
         or payload.get("key_points")
         or payload.get("points")
     )
-    key_quotes = _to_str_list(payload.get("key_quotes") or payload.get("quotes") or payload.get("quote"))
-    growth_themes = _to_str_list(payload.get("growth_themes") or payload.get("growth_theme") or payload.get("themes"))
+    key_quotes = _to_str_list(
+        payload.get("key_quotes") or payload.get("quotes") or payload.get("quote")
+    )
+    growth_themes = _to_str_list(
+        payload.get("growth_themes") or payload.get("growth_theme") or payload.get("themes")
+    )
     reflection_questions = _to_str_list(
-        payload.get("reflection_questions") or payload.get("questions") or payload.get("thinking_questions")
+        payload.get("reflection_questions")
+        or payload.get("questions")
+        or payload.get("thinking_questions")
     )
     key_concepts = _normalize_key_concepts(
         payload.get("key_concepts")
@@ -153,13 +175,14 @@ def _normalize_analysis_payload(payload: dict[str, Any], expected_mode: ReadingM
     if not reflection_questions:
         reflection_questions = ["这条观点和我当前问题有什么关系？", "我今天先做哪一个最小行动？"]
     if not key_concepts:
-        key_concepts = [{"term": "核心观点", "explanation": "当前文本最值得实践的洞见"}]
+        key_concepts = [{"term": "核心观点", "explanation": "当前文本最值得实践的洞察"}]
 
     return {
         "mode": mode,
         "card_title": card_title,
         "card_summary": card_summary,
         "summary": summary,
+        "reason": reason,
         "core_points": core_points,
         "key_concepts": key_concepts,
         "key_quotes": key_quotes,
@@ -187,3 +210,4 @@ def parse_analysis_object(payload: Any, expected_mode: ReadingMode) -> AnalysisO
     analysis = AnalysisObject.model_validate(normalized)
     analysis.mode = expected_mode
     return analysis
+
