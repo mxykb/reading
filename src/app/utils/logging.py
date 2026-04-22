@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import os
 
-DEFAULT_LOG_FORMAT = "%(asctime)s | %(levelname)s | %(name)s | %(message)s"
+DEFAULT_LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"
 DEFAULT_LOG_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 
 
@@ -24,15 +24,18 @@ def configure_logging(level: str | int | None = None) -> None:
     root_logger = logging.getLogger()
     root_logger.setLevel(_resolve_level(level))
 
-    # 运行在 uvicorn 等环境时 root 可能已存在 handler，避免重复添加。
-    if root_logger.handlers:
-        return
-
-    handler = logging.StreamHandler()
     formatter = logging.Formatter(
         fmt=DEFAULT_LOG_FORMAT,
         datefmt=DEFAULT_LOG_DATE_FORMAT,
     )
+
+    # 运行在 uvicorn 等环境时 root 可能已存在 handler，复用并覆盖为统一简洁格式。
+    if root_logger.handlers:
+        for handler in root_logger.handlers:
+            handler.setFormatter(formatter)
+        return
+
+    handler = logging.StreamHandler()
     handler.setFormatter(formatter)
     root_logger.addHandler(handler)
 

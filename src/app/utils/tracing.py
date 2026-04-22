@@ -153,7 +153,7 @@ class SessionTraceWriter:
         self._lock = Lock()
 
         logger.info(
-            "trace.writer.init enabled=%s output_dir=%s",
+            "初始化追踪写入器：是否启用：%s 输出目录：%s",
             self.enabled,
             self.output_dir,
         )
@@ -164,59 +164,48 @@ class SessionTraceWriter:
     def _render_trace(self, collector: ChatTraceCollector) -> str:
         ended_at = utc_now().isoformat()
         lines: list[str] = [
-            f"## Chat Call {collector.trace_id}",
+            f"调用ID: {collector.trace_id}",
+            f"请求ID: {collector.request_id or 'N/A'}",
+            f"会话ID: {collector.thread_id}",
+            f"模式提示: {collector.mode_hint or 'N/A'}",
+            f"开始时间: {collector.started_at}",
+            f"结束时间: {ended_at}",
+            f"总耗时(ms): {collector.total_elapsed_ms()}",
+            f"是否有错误: {'是' if collector.error else '否'}",
             "",
-            f"- request_id: {collector.request_id or 'N/A'}",
-            f"- thread_id: {collector.thread_id}",
-            f"- mode_hint: {collector.mode_hint or 'N/A'}",
-            f"- started_at: {collector.started_at}",
-            f"- ended_at: {ended_at}",
-            f"- total_elapsed_ms: {collector.total_elapsed_ms()}",
-            f"- has_error: {'yes' if collector.error else 'no'}",
-            "",
-            "### User Input",
-            "```text",
+            "用户输入:",
             collector.user_input or "(empty)",
-            "```",
             "",
-            "### Steps",
+            "步骤明细:",
         ]
 
         if not collector.steps:
-            lines.extend(["(no steps)", ""])
+            lines.extend(["无", ""])
         else:
             for index, step in enumerate(collector.steps, start=1):
                 lines.extend(
                     [
-                        f"#### {index}. {step.name}",
-                        f"- started_at: {step.started_at}",
-                        f"- elapsed_ms: {step.elapsed_ms}",
-                        f"- error: {step.error or 'none'}",
-                        "- input:",
-                        "```yaml",
+                        f"[{index}] {step.name}",
+                        f"开始时间: {step.started_at}",
+                        f"耗时(ms): {step.elapsed_ms}",
+                        f"错误: {step.error or '无'}",
+                        "输入:",
                         _to_yaml_block(step.input_payload),
-                        "```",
-                        "- output:",
-                        "```yaml",
+                        "输出:",
                         _to_yaml_block(step.output_payload),
-                        "```",
                         "",
                     ]
                 )
 
         lines.extend(
             [
-                "### Final Result",
-                "```yaml",
+                "最终结果:",
                 _to_yaml_block(collector.final_result),
-                "```",
                 "",
-                "### Final Error",
-                "```text",
-                collector.error or "none",
-                "```",
+                "最终错误:",
+                collector.error or "无",
                 "",
-                "---",
+                "=" * 80,
                 "",
             ]
         )
@@ -232,11 +221,10 @@ class SessionTraceWriter:
                 if not target_file.exists():
                     header = "\n".join(
                         [
-                            f"# Session Trace: {collector.thread_id}",
+                            f"会话追踪日志：{collector.thread_id}",
+                            "说明：同一会话的每次调用会追加在本文件。",
                             "",
-                            "This file stores all chat calls for this session (thread_id).",
-                            "",
-                            "---",
+                            "=" * 80,
                             "",
                         ]
                     )
@@ -246,7 +234,7 @@ class SessionTraceWriter:
                 with target_file.open("a", encoding="utf-8") as fh:
                     fh.write(payload)
             logger.info(
-                "trace.writer.write trace_id=%s thread_id=%s steps=%d has_error=%s file=%s",
+                "写入追踪日志：追踪ID：%s 线程：%s 步骤数：%d 有错误：%s 文件：%s",
                 collector.trace_id,
                 collector.thread_id,
                 len(collector.steps),
@@ -254,7 +242,7 @@ class SessionTraceWriter:
                 target_file,
             )
         except Exception as exc:  # pragma: no cover - trace writing should not break app flow
-            logger.exception("trace.writer.failed trace_id=%s error=%s", collector.trace_id, exc)
+            logger.exception("写入追踪日志失败：追踪ID：%s 错误：%s", collector.trace_id, exc)
 
 
 # Backward compatibility alias.
@@ -274,4 +262,6 @@ def get_active_trace_collector() -> ChatTraceCollector | None:
 
 def reset_active_trace_collector(token: Token) -> None:
     _TRACE_CONTEXT.reset(token)
+
+
 

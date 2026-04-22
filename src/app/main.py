@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import sys
 from pathlib import Path
 from time import perf_counter
 from uuid import uuid4
@@ -8,6 +10,14 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
+
+# 支持直接运行本文件（例如 IDE 点击运行 src/app/main.py）。
+# 直接运行脚本时，默认 sys.path 里不一定包含项目的 `src` 目录，
+# 会导致 `from app.xxx import ...` 失败，这里做一次轻量兜底。
+if __package__ in {None, ""}:
+    src_dir = Path(__file__).resolve().parents[1]
+    if str(src_dir) not in sys.path:
+        sys.path.insert(0, str(src_dir))
 
 from app.api.routes import router
 from app.auth import build_auth_settings
@@ -28,19 +38,19 @@ def create_app(
     load_dotenv()
     configure_logging()
 
-    logger.info("app.create.start")
+    logger.info("开始创建应用")
     app = FastAPI(title="Reading Growth Assistant", version="0.1.0")
 
     config_path = get_project_config_path()
     project_config = load_project_config(config_path)
-    logger.info("app.config.loaded path=%s", config_path)
+    logger.info("配置加载完成：%s", config_path)
     auth_settings = build_auth_settings(
         project_config.get("auth", {}),
         enabled_override=auth_enabled,
         password_hash_override=auth_password_hash,
         session_secret_override=auth_session_secret,
     )
-    logger.info("app.auth.config enabled=%s", auth_settings.enabled)
+    logger.info("认证开关：%s", auth_settings.enabled)
 
     app.state.auth_settings = auth_settings
     app.state.reading_service = service or ReadingService()
@@ -53,7 +63,7 @@ def create_app(
         start_time = perf_counter()
         client_host = request.client.host if request.client else "unknown"
         logger.info(
-            "request.start request_id=%s method=%s path=%s client=%s",
+            "收到请求：请求ID：%s 方法：%s 路径：%s 客户端：%s",
             request_id,
             request.method,
             request.url.path,
@@ -65,7 +75,7 @@ def create_app(
         except Exception:
             elapsed_ms = (perf_counter() - start_time) * 1000
             logger.exception(
-                "request.error request_id=%s method=%s path=%s elapsed_ms=%.2f",
+                "请求处理异常：请求ID：%s 方法：%s 路径：%s 耗时：%.2fms",
                 request_id,
                 request.method,
                 request.url.path,
@@ -76,7 +86,7 @@ def create_app(
         elapsed_ms = (perf_counter() - start_time) * 1000
         response.headers["X-Request-ID"] = request_id
         logger.info(
-            "request.end request_id=%s method=%s path=%s status=%s elapsed_ms=%.2f",
+            "请求处理完成：请求ID：%s 方法：%s 路径：%s 状态：%s 耗时：%.2fms",
             request_id,
             request.method,
             request.url.path,
@@ -96,13 +106,23 @@ def create_app(
 
     assets_dir = Path(__file__).resolve().parent / "web" / "assets"
     if assets_dir.exists():
-        logger.info("app.assets.mount path=%s", assets_dir)
+        logger.info("挂载静态资源目录：%s", assets_dir)
         app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
     else:
-        logger.warning("app.assets.missing path=%s", assets_dir)
+        logger.warning("静态资源目录不存在：%s", assets_dir)
 
-    logger.info("app.create.done")
+    logger.info("应用创建完成")
     return app
 
 
 app = create_app()
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    host = os.getenv("APP_HOST", "127.0.0.1")
+    port = int(os.getenv("APP_PORT", "8000"))
+    logger.info("直接运行 main.py，启动服务：%s:%d", host, port)
+    uvicorn.run(app, host=host, port=port, reload=False)
+

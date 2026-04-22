@@ -28,10 +28,9 @@ def test_chat_trace_is_persisted_per_thread_as_markdown(monkeypatch, tmp_path: P
     assert trace_file.exists()
 
     content = trace_file.read_text(encoding="utf-8")
-    assert "Session Trace: trace-thread-1" in content
-    assert "Chat Call" in content
-    assert "### User Input" in content
-    assert "llm.mock.classify_mode" in content
-    assert "llm.mock.analyze" in content
-    assert "### Final Result" in content
+    assert "会话追踪日志：trace-thread-1" in content
+    assert "用户输入:" in content
+    assert "Mock 模式识别" in content
+    assert "Mock 分析" in content
+    assert "最终结果:" in content
     assert "reason:" in content

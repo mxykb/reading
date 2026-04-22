@@ -71,7 +71,7 @@ class ReadingService:
         self.graph = build_reading_graph(nodes, checkpointer=self.checkpointer)
 
         logger.info(
-            "service.init llm=%s memory_repo=%s card_repo=%s long_term_repo=%s checkpointer=%s trace_writer=%s",
+            "服务初始化完成：模型：%s 会话记忆仓储：%s 卡片仓储：%s 长期仓储：%s 检查点：%s 追踪写入器：%s",
             type(self.llm).__name__,
             type(self.memory_repo).__name__,
             type(self.card_repo).__name__,
@@ -91,7 +91,7 @@ class ReadingService:
         request_id: str | None = None,
     ) -> ChatResult:
         logger.info(
-            "service.chat.start thread_id=%s request_id=%s mode_hint=%s message_len=%d",
+            "开始处理聊天：线程：%s 请求ID：%s 模式提示：%s 消息长度：%d",
             thread_id,
             request_id,
             mode,
@@ -109,7 +109,7 @@ class ReadingService:
 
         try:
             validate_step_idx = trace.start_step(
-                name="service.validate_input",
+                name="参数校验",
                 input_payload={"thread_id": thread_id, "message": message},
             )
             if not message or not message.strip():
@@ -127,7 +127,7 @@ class ReadingService:
                         "response": response,
                     },
                 )
-                logger.warning("service.chat.empty_input thread_id=%s request_id=%s", thread_id, request_id)
+                logger.warning("聊天输入为空：线程：%s 请求ID：%s", thread_id, request_id)
                 return ChatResult(
                     thread_id=thread_id,
                     mode=None,
@@ -148,7 +148,7 @@ class ReadingService:
             }
 
             graph_step_idx = trace.start_step(
-                name="service.graph_invoke",
+                name="状态图执行",
                 input_payload={
                     "thread_id": thread_id,
                     "user_input": message,
@@ -159,7 +159,7 @@ class ReadingService:
                 },
             )
             logger.info(
-                "service.chat.invoke_graph thread_id=%s request_id=%s has_book=%s has_author=%s",
+                "调用状态图：线程：%s 请求ID：%s 含书名：%s 含作者：%s",
                 thread_id,
                 request_id,
                 bool(book_title),
@@ -198,7 +198,7 @@ class ReadingService:
             )
 
             logger.info(
-                "service.chat.done thread_id=%s request_id=%s mode=%s has_analysis=%s has_card=%s response_len=%d trace_id=%s",
+                "聊天处理完成：线程：%s 请求ID：%s 模式：%s 有分析结果：%s 有成长卡片：%s 回复长度：%d 追踪ID：%s",
                 thread_id,
                 request_id,
                 parsed_mode.value if parsed_mode else None,
@@ -219,7 +219,7 @@ class ReadingService:
                 trace.end_step(graph_step_idx, error=str(exc))
             trace.mark_error(error=str(exc))
             logger.exception(
-                "service.chat.failed thread_id=%s request_id=%s mode_hint=%s error=%s",
+                "聊天处理失败：线程：%s 请求ID：%s 模式提示：%s 错误：%s",
                 thread_id,
                 request_id,
                 mode,
@@ -234,7 +234,7 @@ class ReadingService:
         """Get thread-level memory summary lines."""
         memory = self.memory_repo.get_memories(thread_id, limit=limit)
         logger.info(
-            "service.memory.fetch thread_id=%s limit=%s count=%d",
+            "读取会话记忆：线程：%s 限制：%s 数量：%d",
             thread_id,
             limit,
             len(memory),
@@ -244,6 +244,8 @@ class ReadingService:
     def get_thread_cards(self, thread_id: str) -> list[GrowthCard]:
         """Get persisted growth cards under one thread."""
         cards = self.card_repo.list_cards(thread_id)
-        logger.info("service.cards.fetch thread_id=%s count=%d", thread_id, len(cards))
+        logger.info("读取成长卡片：线程：%s 数量：%d", thread_id, len(cards))
         return cards
+
+
 

@@ -81,7 +81,7 @@ def auto_setattr(func, self, args, kwargs):  # 将构造/方法入参自动写�
             setattr(self, attr, val)  # 等价于 self.<attr> = val
         except Exception as e:  # 容错：即使设置失败，也继续处理后续参数
             logger.warning(  # 输出告警，方便排查为何某个属性未被注入
-                f"set attribute {attr} of type {type(self)} error, info: {e}"  # 记录对象类型、属性名与异常信息
+                f"设置属性失败：属性 {attr} 对象类型 {type(self)} 错误信息 {e}"  # 记录对象类型、属性名与异常信息
             )  # logger.warning 调用结束
 
     attrs, varargs, varkw, defaults = (inspect.getfullargspec(func))[:4]  # 解析函数签名：形参名、*args/**kwargs 与默认值
@@ -520,14 +520,14 @@ class Registrable:
             if name in registry:
                 if exist_ok:
                     message = (
-                        f"{name} of class {subclass} has already been registered as {registry[name][0].__name__}, but "
-                        f"exist_ok=True, so overwriting with {cls.__name__}"
+                        f"{name} of class {subclass} 已注册为 {registry[name][0].__name__}，"
+                        f"允许覆盖，将改为 {cls.__name__}"
                     )
                     logger.info(message)
                 else:
                     message = (
-                        f"Cannot register {name} as {cls.__name__}; "
-                        f"name already in use for {registry[name][0].__name__}"
+                        f"注册失败：{cls.__name__} 中名称 {name} 已被占用；"
+                        f"占用方：{registry[name][0].__name__}"
                     )
                     raise ConfigurationError(message)
             if inspect.isclass(subclass):
@@ -701,7 +701,7 @@ class Registrable:
         """
 
         logger.debug(
-            f"instantiating class {cls} from params {getattr(params, 'params', params)} "
+            f"开始实例化类：{cls}，参数：{getattr(params, 'params', params)}"
         )
 
         if params is None:
@@ -808,10 +808,10 @@ class Registrable:
                     params.clear()
                     setattr(instant, "__from_config_kwargs__", remaining_kwargs)
         except Exception as e:
-            logger.info(f"Failed to initialize class {cls}, info: {e}")
+            logger.info(f"类初始化失败：{cls}，错误：{e}")
             raise e
         if len(params) > 0:
-            logger.warn(f"These params are not used for constructing {cls}:\n{params}")
+            logger.warn(f"存在未使用参数：{cls}\n{params}")
             if "type" in params.keys():
                 raise ConfigurationError(
                     f"type is not used for constructing {cls}, but it is passed in params."
@@ -911,3 +911,4 @@ class Registrable:
                 if hasattr(self, k):
                     config[k] = getattr(self, k)
         return ConfigFactory.from_dict(config)
+

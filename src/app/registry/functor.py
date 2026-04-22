@@ -74,14 +74,12 @@ class Functor(Registrable):
             if name in registry:
                 if exist_ok:
                     message = (
-                        f"{name} has already been registered as {registry[name]}, but "
-                        f"exist_ok=True, so overwriting it with {func}"
+                        f"函数 {name} 已注册为 {registry[name]}，因允许覆盖，将改为 {func}"
                     )
                     logger.info(message)
                 else:
                     message = (
-                        f"Cannot register {name} as {cls.__name__}; "
-                        f"name already in use for {registry[name]}"
+                        f"注册失败：{cls.__name__} 中名称 {name} 已被 {registry[name]} 占用"
                     )
                     raise ConfigurationError(message)
             registry[name] = func

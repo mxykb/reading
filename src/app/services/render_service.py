@@ -11,7 +11,7 @@ class RenderService:
 
     def render_markdown(self, analysis: AnalysisObject, card: GrowthCard | None = None) -> str:
         logger.info(
-            "render.markdown.start mode=%s has_card=%s",
+            "开始渲染回复：模式：%s 含成长卡片：%s",
             analysis.mode.value,
             card is not None,
         )
@@ -57,6 +57,6 @@ class RenderService:
         lines.extend(["", "### 一个微行动", analysis.micro_action])
         result = "\n".join(lines)
 
-        logger.info("render.markdown.done mode=%s response_len=%d", analysis.mode.value, len(result))
+        logger.info("回复渲染完成：模式：%s 回复长度：%d", analysis.mode.value, len(result))
         return result
 

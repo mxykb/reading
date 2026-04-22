@@ -59,7 +59,7 @@ class RegistryReadingCoachLLM:
 
         model_name = getattr(llm, "model_name", None) or getattr(llm, "model", None)
         logger.info(
-            "llm.registry.init model_class=%s model_name=%s",
+            "初始化模型客户端：模型类：%s 模型名：%s",
             type(llm).__name__,
             model_name,
         )
@@ -79,7 +79,7 @@ class RegistryReadingCoachLLM:
 
     def classify_mode(self, *, user_input: str, source_text: str) -> ReadingMode:
         logger.info(
-            "llm.classify.start user_len=%d source_len=%d",
+            "开始模型模式识别：输入长度：%d 原文长度：%d",
             len(user_input),
             len(source_text),
         )
@@ -97,7 +97,7 @@ class RegistryReadingCoachLLM:
         trace_step_idx: int | None = None
         if collector:
             trace_step_idx = collector.start_step(
-                name="llm.classify_mode",
+                name="模型模式识别",
                 input_payload={
                     "user_input": user_input,
                     "source_text": source_text,
@@ -113,7 +113,7 @@ class RegistryReadingCoachLLM:
                 if isinstance(result, ClassificationResult)
                 else ClassificationResult.model_validate(result).mode
             )
-            logger.info("llm.classify.done mode=%s", mode.value)
+            logger.info("模型模式识别完成：模式：%s", mode.value)
 
             if collector is not None and trace_step_idx is not None:
                 collector.end_step(
@@ -144,7 +144,7 @@ class RegistryReadingCoachLLM:
         memory_log: list[str],
     ) -> AnalysisObject:
         logger.info(
-            "llm.analyze.start mode=%s user_len=%d source_len=%d memory_count=%d",
+            "开始模型分析：模式：%s 输入长度：%d 原文长度：%d 记忆数量：%d",
             mode.value,
             len(user_input),
             len(source_text),
@@ -165,7 +165,7 @@ class RegistryReadingCoachLLM:
         trace_step_idx: int | None = None
         if collector:
             trace_step_idx = collector.start_step(
-                name=f"llm.analyze.{mode.value}",
+                name=f"模型分析（{mode.value}）",
                 input_payload={
                     "mode": mode.value,
                     "user_input": user_input,
@@ -182,7 +182,7 @@ class RegistryReadingCoachLLM:
             raw_content = getattr(raw, "content", raw)
             parsed = parse_analysis_object(raw_content, mode)
             logger.info(
-                "llm.analyze.done mode=%s card_title=%s core_points=%d",
+                "模型分析完成：模式：%s 卡片标题：%s 核心观点数：%d",
                 mode.value,
                 parsed.card_title,
                 len(parsed.core_points),
@@ -214,7 +214,7 @@ class MockReadingCoachLLM:
         trace_step_idx: int | None = None
         if collector:
             trace_step_idx = collector.start_step(
-                name="llm.mock.classify_mode",
+                name="Mock 模式识别",
                 input_payload={"user_input": user_input, "source_text": source_text},
             )
 
@@ -227,7 +227,7 @@ class MockReadingCoachLLM:
         else:
             mode = ReadingMode.excerpt_reflection
 
-        logger.info("llm.mock.classify mode=%s", mode.value)
+        logger.info("模拟模式识别结果：模式：%s", mode.value)
         if collector is not None and trace_step_idx is not None:
             collector.end_step(trace_step_idx, output_payload={"mode": mode.value})
         return mode
@@ -243,7 +243,7 @@ class MockReadingCoachLLM:
         memory_log: list[str],
     ) -> AnalysisObject:
         logger.info(
-            "llm.mock.analyze mode=%s source_len=%d memory_count=%d",
+            "Mock 分析执行：模式：%s 原文长度：%d 记忆数量：%d",
             mode.value,
             len(source_text),
             len(memory_log),
@@ -252,7 +252,7 @@ class MockReadingCoachLLM:
         trace_step_idx: int | None = None
         if collector:
             trace_step_idx = collector.start_step(
-                name=f"llm.mock.analyze.{mode.value}",
+                name=f"Mock 分析（{mode.value}）",
                 input_payload={
                     "mode": mode.value,
                     "user_input": user_input,
@@ -313,9 +313,9 @@ def create_llm_client() -> ReadingCoachLLM:
     """
 
     backend = os.getenv("LLM_BACKEND", "registry").strip().lower()
-    logger.info("llm.client.create backend=%s", backend)
+    logger.info("创建模型客户端：后端：%s", backend)
     if backend == "mock":
-        logger.info("llm.client.use_mock")
+        logger.info("使用模拟模型客户端")
         return MockReadingCoachLLM()
 
     provider_name = os.getenv("LLM_PROVIDER", "qwen").strip().lower() or "qwen"
@@ -326,7 +326,7 @@ def create_llm_client() -> ReadingCoachLLM:
     )
 
     logger.info(
-        "llm.client.use_registry provider=%s model=%s base_url=%s",
+        "使用注册模型：提供方：%s 模型：%s 地址：%s",
         provider_name,
         provider_config.get("model"),
         provider_config.get("base_url"),
@@ -334,4 +334,6 @@ def create_llm_client() -> ReadingCoachLLM:
     llm_factory = LLMFactory.from_config(provider_config)
     llm_model = llm_factory.build()
     return RegistryReadingCoachLLM(llm=llm_model)
+
+
 

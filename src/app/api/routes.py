@@ -40,7 +40,7 @@ def get_service(request: Request) -> ReadingService:
     service: ReadingService | None = getattr(request.app.state, "reading_service", None)
     if service is None:
         logger.error(
-            "api.get_service.missing request_id=%s path=%s",
+            "读取服务实例失败：请求ID：%s 路径：%s",
             _request_id(request),
             request.url.path,
         )
@@ -53,7 +53,7 @@ def get_auth_settings(request: Request) -> AuthSettings:
     settings: AuthSettings | None = getattr(request.app.state, "auth_settings", None)
     if settings is None:
         logger.error(
-            "api.get_auth_settings.missing request_id=%s path=%s",
+            "读取认证配置失败：请求ID：%s 路径：%s",
             _request_id(request),
             request.url.path,
         )
@@ -68,7 +68,7 @@ def require_auth(
     """受保护接口认证依赖。"""
     if not auth.enabled:
         logger.debug(
-            "api.auth.skipped request_id=%s path=%s",
+            "认证已关闭，跳过校验：请求ID：%s 路径：%s",
             _request_id(request),
             request.url.path,
         )
@@ -76,14 +76,14 @@ def require_auth(
 
     if request.session.get("authenticated"):
         logger.debug(
-            "api.auth.passed request_id=%s path=%s",
+            "认证通过：请求ID：%s 路径：%s",
             _request_id(request),
             request.url.path,
         )
         return
 
     logger.warning(
-        "api.auth.rejected request_id=%s path=%s client=%s",
+        "认证失败：请求ID：%s 路径：%s 客户端：%s",
         _request_id(request),
         request.url.path,
         _client_host(request),
@@ -96,18 +96,18 @@ def home(request: Request, auth: AuthSettings = Depends(get_auth_settings)):
     """主页：登录后可访问。"""
     if auth.enabled and not request.session.get("authenticated"):
         logger.info(
-            "api.home.redirect_login request_id=%s client=%s",
+            "未登录，跳转到登录页：请求ID：%s 客户端：%s",
             _request_id(request),
             _client_host(request),
         )
         return RedirectResponse(url="/login", status_code=303)
 
     if not INDEX_FILE.exists():
-        logger.error("api.home.index_missing path=%s", INDEX_FILE)
+        logger.error("主页文件不存在：%s", INDEX_FILE)
         raise HTTPException(status_code=500, detail="index.html not found")
 
     logger.info(
-        "api.home.render request_id=%s client=%s",
+        "返回主页：请求ID：%s 客户端：%s",
         _request_id(request),
         _client_host(request),
     )
@@ -118,18 +118,18 @@ def home(request: Request, auth: AuthSettings = Depends(get_auth_settings)):
 def login_page(request: Request, auth: AuthSettings = Depends(get_auth_settings)):
     """登录页。"""
     if not auth.enabled:
-        logger.info("api.login_page.auth_disabled request_id=%s", _request_id(request))
+        logger.info("认证已关闭，登录页跳回主页：请求ID：%s", _request_id(request))
         return RedirectResponse(url="/", status_code=303)
 
     if request.session.get("authenticated"):
-        logger.info("api.login_page.already_authed request_id=%s", _request_id(request))
+        logger.info("已登录，登录页跳回主页：请求ID：%s", _request_id(request))
         return RedirectResponse(url="/", status_code=303)
 
     if not LOGIN_FILE.exists():
-        logger.error("api.login_page.file_missing path=%s", LOGIN_FILE)
+        logger.error("登录页文件不存在：%s", LOGIN_FILE)
         raise HTTPException(status_code=500, detail="login.html not found")
 
-    logger.info("api.login_page.render request_id=%s", _request_id(request))
+    logger.info("返回登录页：请求ID：%s", _request_id(request))
     return FileResponse(LOGIN_FILE)
 
 
@@ -142,20 +142,20 @@ def login(
     """密码登录：验证成功后写入会话。"""
     if not auth.enabled:
         request.session["authenticated"] = True
-        logger.info("api.login.bypass request_id=%s", _request_id(request))
+        logger.info("认证已关闭，直接登录：请求ID：%s", _request_id(request))
         return LoginResponse(success=True, message="Auth disabled")
 
     if verify_password(payload.password, auth.password_hash):
         request.session["authenticated"] = True
         logger.info(
-            "api.login.success request_id=%s client=%s",
+            "登录成功：请求ID：%s 客户端：%s",
             _request_id(request),
             _client_host(request),
         )
         return LoginResponse(success=True, message="登录成功")
 
     logger.warning(
-        "api.login.failed request_id=%s client=%s",
+        "登录失败，密码错误：请求ID：%s 客户端：%s",
         _request_id(request),
         _client_host(request),
     )
@@ -167,7 +167,7 @@ def logout(request: Request) -> LoginResponse:
     """退出登录。"""
     request.session.clear()
     logger.info(
-        "api.logout.success request_id=%s client=%s",
+        "退出登录成功：请求ID：%s 客户端：%s",
         _request_id(request),
         _client_host(request),
     )
@@ -183,7 +183,7 @@ def auth_status(
     authed = (not auth.enabled) or bool(request.session.get("authenticated"))
     message = "已登录" if authed else "未登录"
     logger.debug(
-        "api.auth_status request_id=%s authed=%s",
+        "读取认证状态：请求ID：%s 已认证：%s",
         _request_id(request),
         authed,
     )
@@ -200,7 +200,7 @@ def chat(
     """主对话接口：调用图流程并返回结构化结果 + markdown。"""
     request_id = _request_id(request)
     logger.info(
-        "api.chat.start request_id=%s thread_id=%s mode_hint=%s message_len=%d",
+        "收到聊天请求：请求ID：%s 线程：%s 模式提示：%s 消息长度：%d",
         request_id,
         payload.thread_id,
         payload.mode.value if payload.mode else None,
@@ -216,7 +216,7 @@ def chat(
             request_id=request_id,
         )
         logger.info(
-            "api.chat.success request_id=%s thread_id=%s mode=%s card_id=%s",
+            "聊天请求处理成功：请求ID：%s 线程：%s 模式：%s 卡片ID：%s",
             request_id,
             payload.thread_id,
             result.mode.value if result.mode else None,
@@ -231,7 +231,7 @@ def chat(
         )
     except Exception as exc:
         logger.exception(
-            "api.chat.failed request_id=%s thread_id=%s error=%s",
+            "聊天请求处理失败：请求ID：%s 线程：%s 错误：%s",
             request_id,
             payload.thread_id,
             exc,
@@ -249,7 +249,7 @@ def get_memory(
     """读取会话记忆摘要。"""
     memory = service.get_thread_memory(thread_id)
     logger.info(
-        "api.memory.success request_id=%s thread_id=%s count=%d",
+        "读取会话记忆成功：请求ID：%s 线程：%s 数量：%d",
         _request_id(request),
         thread_id,
         len(memory),
@@ -267,7 +267,7 @@ def get_cards(
     """读取会话沉淀的成长卡片。"""
     cards = service.get_thread_cards(thread_id)
     logger.info(
-        "api.cards.success request_id=%s thread_id=%s count=%d",
+        "读取成长卡片成功：请求ID：%s 线程：%s 数量：%d",
         _request_id(request),
         thread_id,
         len(cards),
@@ -278,5 +278,7 @@ def get_cards(
 @router.get("/health", response_model=HealthResponse)
 def health(request: Request) -> HealthResponse:
     """健康检查接口。"""
-    logger.debug("api.health request_id=%s", _request_id(request))
+    logger.debug("健康检查：请求ID：%s", _request_id(request))
     return HealthResponse(status="ok")
+
+

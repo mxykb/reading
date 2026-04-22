@@ -14,16 +14,16 @@ class PromptManager:
     def __init__(self, template_dir: Path | None = None) -> None:
         # 模板目录可注入，默认使用 llm/templates。
         self.template_dir = template_dir or Path(__file__).resolve().parent / "templates"
-        logger.info("prompt.manager.init template_dir=%s", self.template_dir)
+        logger.info("初始化提示词管理器：模板目录：%s", self.template_dir)
 
     def _load_template(self, name: str) -> str:
         """按模板名读取原始文本。"""
         file_path = self.template_dir / f"{name}.txt"
         if not file_path.exists():
-            logger.error("prompt.template.missing name=%s path=%s", name, file_path)
+            logger.error("提示词模板不存在：名称：%s 路径：%s", name, file_path)
             raise FileNotFoundError(f"Prompt template not found: {file_path}")
         text = file_path.read_text(encoding="utf-8")
-        logger.info("prompt.template.loaded name=%s path=%s size=%d", name, file_path, len(text))
+        logger.info("读取提示词模板：名称：%s 路径：%s 大小：%d", name, file_path, len(text))
         return text
 
     def render(self, name: str, **kwargs: str) -> str:
@@ -31,7 +31,7 @@ class PromptManager:
         template = self._load_template(name)
         safe_kwargs = {k: (v if v is not None else "") for k, v in kwargs.items()}
         rendered = template.format(**safe_kwargs)
-        logger.info("prompt.rendered name=%s size=%d", name, len(rendered))
+        logger.info("渲染提示词完成：名称：%s 大小：%d", name, len(rendered))
         return rendered
 
     def render_for_mode(
@@ -46,7 +46,7 @@ class PromptManager:
     ) -> str:
         """按业务模式渲染对应模板。"""
         template_name = f"{mode.value}_prompt"
-        logger.info("prompt.render_for_mode mode=%s template=%s", mode.value, template_name)
+        logger.info("按模式渲染提示词：模式：%s 模板：%s", mode.value, template_name)
         return self.render(
             template_name,
             user_input=user_input,
@@ -55,3 +55,4 @@ class PromptManager:
             author=author or "未知作者",
             memory_context=memory_context,
         )
+

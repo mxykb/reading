@@ -13,7 +13,7 @@ logger = get_logger(__name__)
 def build_reading_graph(nodes: GraphNodes, *, checkpointer: object):
     """构建并编译读书助手主图。"""
     logger.info(
-        "graph.builder.start nodes=%s checkpointer=%s",
+        "开始构建状态图：节点类：%s 检查点：%s",
         type(nodes).__name__,
         type(checkpointer).__name__,
     )
@@ -81,5 +81,5 @@ def build_reading_graph(nodes: GraphNodes, *, checkpointer: object):
 
     # 使用 checkpointer 编译，支持 thread_id 维度状态延续。
     compiled = graph.compile(checkpointer=checkpointer)
-    logger.info("graph.builder.done")
+    logger.info("状态图构建完成")
     return compiled

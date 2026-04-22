@@ -26,12 +26,12 @@ def get_project_config_path(config_path: str | Path | None = None) -> Path:
 def load_project_config(config_path: str | Path | None = None) -> dict[str, Any]:
     path = get_project_config_path(config_path)
     if not path.exists():
-        logger.error("config.load.missing path=%s", path)
+        logger.error("读取配置失败，文件不存在：%s", path)
         raise FileNotFoundError(f"Config file not found: {path}")
 
     with open(path, "r", encoding="utf-8") as file:
         config = yaml.safe_load(file) or {}
-    logger.info("config.load.success path=%s keys=%s", path, sorted(config.keys()))
+    logger.info("读取配置成功：%s，包含键：%s", path, sorted(config.keys()))
     return config
 
 
@@ -59,7 +59,7 @@ def list_llm_provider_configs(
             provider_copy.setdefault("type", provider_type)
         normalized.append(provider_copy)
 
-    logger.info("config.providers.count=%d", len(normalized))
+    logger.info("可用模型提供方数量：%d", len(normalized))
     return normalized
 
 
@@ -71,22 +71,22 @@ def get_llm_provider_config(
     providers = list_llm_provider_configs(config=config, config_path=config_path)
     if not providers:
         path = get_project_config_path(config_path)
-        logger.error("config.provider.none path=%s", path)
+        logger.error("未找到模型提供方配置：%s", path)
         raise RuntimeError(f"No llm.provider configuration found in {path}")
 
     if provider_name is None:
         selected = providers[0]
-        logger.info("config.provider.default type=%s", selected.get("type") or selected.get("provider"))
+        logger.info("使用默认模型提供方：%s", selected.get("type") or selected.get("provider"))
         return selected
 
     for provider in providers:
         provider_type = provider.get("type") or provider.get("provider")
         if provider_type == provider_name:
-            logger.info("config.provider.selected type=%s", provider_name)
+            logger.info("已选择模型提供方：%s", provider_name)
             return provider
 
     available = [item.get("type") or item.get("provider") for item in providers]
-    logger.error("config.provider.not_found requested=%s available=%s", provider_name, available)
+    logger.error("模型提供方不存在：%s，可选项：%s", provider_name, available)
     raise ValueError(
         f"Provider '{provider_name}' not found in config.yaml. Available providers: {available}"
     )
@@ -108,7 +108,7 @@ def build_registrable_config(
         ),
     }
     component_config.update(kwargs)
-    logger.info("config.build_registrable type=%s", register_type)
+    logger.info("构建注册配置，类型：%s", register_type)
     return component_config
 
 
@@ -127,9 +127,5 @@ def build_from_project_config(
         config_path=config_path,
         **kwargs,
     )
-    logger.info(
-        "config.build_from_project class=%s register_type=%s",
-        base_cls.__name__,
-        register_type,
-    )
+    logger.info("根据项目配置实例化：%s，类型：%s", base_cls.__name__, register_type)
     return base_cls.from_config(component_config)
