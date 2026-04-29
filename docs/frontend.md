@@ -15,11 +15,9 @@
 - `src/app/web/login.html`
   - 密码输入与登录提交
 - `src/app/web/index.html`
-  - 输入表单
-  - markdown 结果区
-  - 成长卡片区
-  - 会话记忆区
-  - 卡片沉淀区
+  - 全屏聊天工作台
+  - 左侧会话信息、文档上传、成长卡片列表
+  - 右侧 AI 聊天流与输入框
 - `src/app/web/assets/styles.css`
   - 全局样式与响应式布局
 - `src/app/web/assets/login.js`
@@ -40,7 +38,8 @@
 
 - `idle`：等待用户输入
 - `loading`：调用 `/chat`
-- `ready`：渲染 response + analysis + card + memory + cards
+- `archiving`：调用 `/threads/{thread_id}/cards/generate`
+- `ready`：渲染聊天回复或刷新成长卡片
 - `error`：展示错误信息
 
 ## 4. 登录流程
@@ -53,25 +52,23 @@
 
 ## 5. 主页面交互流程
 
-### 5.1 生成成长卡片
+### 5.1 普通聊天
 
-1. 填写表单（`thread_id`、书名、作者、message、可选 mode）。
-2. 提交后调用 `POST /chat`。
-3. 成功后渲染：
-   - `response`（markdown文本）
-   - `analysis_object`（JSON）
-   - `growth_card`（摘要视图）
-4. 随后自动拉取：
-   - `GET /threads/{thread_id}/memory`
-   - `GET /threads/{thread_id}/cards`
+1. 右侧输入框发送内容。
+2. 前端调用 `POST /chat`。
+3. 页面直接追加用户气泡和助手气泡。
+4. 普通聊天不会生成成长卡片。
 
-### 5.2 刷新记忆
+### 5.2 生成成长卡片
 
-“刷新记忆”按钮只触发 memory/cards 两个查询，不触发新分析。
+1. 点击左侧“生成成长卡片”。
+2. 前端调用 `POST /threads/{thread_id}/cards/generate`。
+3. 后端总结上次归档后的聊天内容并返回成长卡片。
+4. 前端刷新左侧成长卡片列表。
 
-### 5.3 示例填充
+### 5.3 上传文档
 
-“填入示例”按钮会预置一条摘抄输入，便于快速体验。
+上传按钮调用 `POST /documents/upload`。存储后端由 `src/app/config.yaml` 的 `storage` 段控制。
 
 ## 6. 前后端数据契约（字段逐项）
 
@@ -100,19 +97,44 @@
 | `message` | `string` | 是 | 本轮输入 |
 | `book_title` | `string \| null` | 否 | 书名 |
 | `author` | `string \| null` | 否 | 作者 |
-| `mode` | `string \| null` | 否 | 模式，空则后端自动识别 |
+| `mode` | `string \| null` | 否 | 普通聊天保留兼容，归档时才使用 |
 
 响应：
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `thread_id` | `string` | 会话 ID |
-| `mode` | `string \| null` | 后端识别或指定模式 |
-| `analysis_object` | `object \| null` | 结构化分析结果 |
-| `growth_card` | `object \| null` | 成长卡片 |
-| `response` | `string` | markdown 文本 |
+| `mode` | `string \| null` | 普通聊天为 `null` |
+| `analysis_object` | `object \| null` | 普通聊天为 `null` |
+| `growth_card` | `object \| null` | 普通聊天为 `null` |
+| `response` | `string` | 助手回复文本 |
 
-### 6.3 记忆接口 `GET /threads/{thread_id}/memory`
+### 6.3 归档接口 `POST /threads/{thread_id}/cards/generate`
+
+请求：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---:|---|
+| `book_title` | `string \| null` | 否 | 书名 |
+| `author` | `string \| null` | 否 | 作者 |
+| `mode` | `string \| null` | 否 | 归档模式，空则自动识别 |
+
+响应：同 `/chat`，但会返回 `analysis_object` 和 `growth_card`。
+
+### 6.4 文档上传接口 `POST /documents/upload`
+
+请求：`multipart/form-data`，字段名 `file`。
+
+响应：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `filename` | `string` | 原始文件名 |
+| `object_name` | `string` | 存储对象名 |
+| `storage_backend` | `string` | 存储后端 |
+| `url` | `string \| null` | 文件位置 |
+
+### 6.5 记忆接口 `GET /threads/{thread_id}/memory`
 
 响应：
 
@@ -121,7 +143,7 @@
 | `thread_id` | `string` | 会话 ID |
 | `memory` | `string[]` | 记忆摘要列表 |
 
-### 6.4 卡片接口 `GET /threads/{thread_id}/cards`
+### 6.6 卡片接口 `GET /threads/{thread_id}/cards`
 
 响应：
 
@@ -150,8 +172,8 @@
 
 ## 8. 样式与布局说明
 
-- 视觉：暖色渐变背景 + 毛玻璃卡片
-- 布局：桌面双列、移动端单列
+- 视觉：简洁、留白、半透明面板，偏文艺和 Apple 风
+- 布局：桌面左侧功能栏 + 右侧全屏聊天，移动端上下排列
 - 字体：中文优先，英文 fallback
 - 动效：轻量 reveal 动画（首屏展示）
 

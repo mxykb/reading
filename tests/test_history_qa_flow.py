@@ -20,15 +20,20 @@ def test_history_qa_reads_previous_memory() -> None:
         book_title="深度工作",
         author="Cal Newport",
     )
+    service.generate_growth_card(
+        thread_id="thread-history",
+        book_title="深度工作",
+        author="Cal Newport",
+    )
 
     result = service.chat(
         thread_id="thread-history",
         message="结合我之前的阅读记录，给我今天的行动建议。",
     )
 
-    assert result.mode == ReadingMode.history_qa
-    assert result.analysis_object is not None
-    assert "基于历史记忆回答" in result.analysis_object.summary
+    assert result.mode is None
+    assert result.analysis_object is None
+    assert "已归档" in result.response
 
     memory = service.get_thread_memory("thread-history")
-    assert len(memory) >= 2
+    assert len(memory) >= 1

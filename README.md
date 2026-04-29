@@ -24,6 +24,8 @@
 - 使用 `registry` + `config.yaml` 管理模型提供方，默认 `qwen`
 - 支持密码登录（单密码，无用户体系），登录后才能进入主页和调用核心接口
 - 调试追踪落盘（每次 `/chat` 的 LLM 输入/输出、耗时、最终结果）
+- 普通聊天与成长卡片归档已拆分：`/chat` 只对话，点击“生成成长卡片”才归档
+- 文档上传支持本地存储/MinIO，连接配置写在 `src/app/config.yaml`
 
 ## 文档导航
 
@@ -111,9 +113,40 @@ README.md
 
 异常分支统一进入 `error_handler_node`。
 
+```mermaid
+flowchart TD
+    START["输入（State）"] --> N1["normalize_input"]
+    N1 --> N2["classify_mode"]
+
+    N2 -->|"excerpt_reflection"| M1["excerpt_reflection_node"]
+    N2 -->|"chapter_deep_read"| M2["chapter_deep_read_node"]
+    N2 -->|"book_review"| M3["book_review_node"]
+    N2 -->|"history_qa"| M4["history_qa_node"]
+    N2 -->|"error"| E["error_handler_node"]
+
+    M1 -->|"ok"| G1["build_growth_card_node"]
+    M2 -->|"ok"| G1
+    M3 -->|"ok"| G1
+    M4 -->|"ok"| G1
+    M1 -->|"error"| E
+    M2 -->|"error"| E
+    M3 -->|"error"| E
+    M4 -->|"error"| E
+
+    G1 -->|"ok"| G2["update_memory_node"]
+    G1 -->|"error"| E
+    G2 -->|"ok"| G3["render_response_node"]
+    G2 -->|"error"| E
+    G3 -->|"ok"| END["END"]
+    G3 -->|"error"| E
+    E --> END
+```
+
 ### 2) 会话记忆
 
 - LangGraph checkpointer 通过 `thread_id` 保证图状态可持续。
+- 普通 `/chat` 不写入成长卡片，只保留当前进程内的聊天上下文。
+- 点击生成成长卡片时，系统会总结上次归档后的聊天内容。
 - `update_memory_node` 将成长卡片摘要写入 `MemoryRepository`。
 - `history_qa_node` 会真实读取 `session_memory_log`，基于历史沉淀回答问题。
 
@@ -159,6 +192,12 @@ README.md
 ```bash
 python -m app.auth.generate_hash "your-new-password"
 ```
+
+### 6) 文档存储
+
+- 配置位置：`src/app/config.yaml` 的 `storage` 段。
+- `storage.backend=local` 时上传到 `runtime/uploads/`。
+- `storage.backend=minio` 时使用 `storage.minio` 下的 `endpoint/access_key/secret_key/bucket/secure/public_base_url`。
 
 ## 快速开始
 
@@ -215,6 +254,8 @@ http://127.0.0.1:8000/
 
 ### 1) POST `/chat`
 
+普通聊天接口，只返回助手回复，不生成成长卡片。
+
 ```bash
 curl -X POST "http://127.0.0.1:8000/chat" \
   -H "Content-Type: application/json" \
@@ -227,19 +268,40 @@ curl -X POST "http://127.0.0.1:8000/chat" \
   }'
 ```
 
-### 2) GET `/threads/{thread_id}/memory`
+### 2) POST `/threads/{thread_id}/cards/generate`
+
+把上次归档后的聊天内容总结为成长卡片并写入会话记忆。
+
+```bash
+curl -X POST "http://127.0.0.1:8000/threads/t-001/cards/generate" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "book_title": "自控力",
+    "author": "凯利",
+    "mode": null
+  }'
+```
+
+### 3) POST `/documents/upload`
+
+```bash
+curl -X POST "http://127.0.0.1:8000/documents/upload" \
+  -F "file=@./example.pdf"
+```
+
+### 4) GET `/threads/{thread_id}/memory`
 
 ```bash
 curl "http://127.0.0.1:8000/threads/t-001/memory"
 ```
 
-### 3) GET `/threads/{thread_id}/cards`
+### 5) GET `/threads/{thread_id}/cards`
 
 ```bash
 curl "http://127.0.0.1:8000/threads/t-001/cards"
 ```
 
-### 4) GET `/health`
+### 6) GET `/health`
 
 ```bash
 curl "http://127.0.0.1:8000/health"

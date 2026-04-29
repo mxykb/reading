@@ -47,3 +47,4 @@ Thumbs.db
 *.log
 *.sqlite3
 runtime/traces/
+runtime/uploads/

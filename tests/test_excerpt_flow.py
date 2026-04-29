@@ -14,13 +14,19 @@ def test_excerpt_flow_creates_card_and_memory() -> None:
         long_term_repo=card_repo,
     )
 
-    result = service.chat(
+    chat_result = service.chat(
         thread_id="thread-excerpt",
         message="摘抄：真正的自由来自自律。",
         book_title="自控力",
         author="凯利",
     )
+    assert chat_result.growth_card is None
 
+    result = service.generate_growth_card(
+        thread_id="thread-excerpt",
+        book_title="自控力",
+        author="凯利",
+    )
     assert result.mode == ReadingMode.excerpt_reflection
     assert result.analysis_object is not None
     assert result.analysis_object.reason

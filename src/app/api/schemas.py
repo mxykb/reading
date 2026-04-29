@@ -30,6 +30,33 @@ class ChatResponse(BaseModel):
     response: str
 
 
+class GenerateCardRequest(BaseModel):
+    """`POST /threads/{thread_id}/cards/generate` 请求体。"""
+
+    book_title: str | None = None
+    author: str | None = None
+    mode: ReadingMode | None = None
+
+
+class GenerateCardResponse(BaseModel):
+    """生成并归档成长卡片的响应体。"""
+
+    thread_id: str
+    mode: ReadingMode | None = None
+    analysis_object: AnalysisObject | None = None
+    growth_card: GrowthCard | None = None
+    response: str
+
+
+class DocumentUploadResponse(BaseModel):
+    """文档上传响应体。"""
+
+    filename: str
+    object_name: str
+    storage_backend: str
+    url: str | None = None
+
+
 class ThreadMemoryResponse(BaseModel):
     """`GET /threads/{thread_id}/memory` 响应体。"""
 

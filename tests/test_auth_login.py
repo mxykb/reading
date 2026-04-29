@@ -42,6 +42,7 @@ def test_password_login_protects_home_and_chat() -> None:
     root_after_login = client.get("/")
     assert root_after_login.status_code == 200
     assert "chat-form" in root_after_login.text
+    assert "generate-card-btn" in root_after_login.text
 
     chat_after_login = client.post(
         "/chat",

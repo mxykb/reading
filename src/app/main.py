@@ -24,6 +24,7 @@ if __package__ in {None, ""}:
 from app.api.routes import router
 from app.auth import build_auth_settings
 from app.config_utils import get_project_config_path, load_project_config
+from app.services.document_storage import DocumentStorage
 from app.services.reading_service import ReadingService
 from app.utils.logging import configure_logging, get_logger
 
@@ -56,6 +57,7 @@ def create_app(
 
     app.state.auth_settings = auth_settings
     app.state.reading_service = service or ReadingService()
+    app.state.document_storage = DocumentStorage(project_config)
 
     @app.middleware("http")
     async def request_logging_middleware(request: Request, call_next):

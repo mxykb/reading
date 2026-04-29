@@ -27,6 +27,17 @@ class ClassificationResult(BaseModel):
 class ReadingCoachLLM(Protocol):
     """Minimal LLM contract used by graph nodes."""
 
+    def chat(
+        self,
+        *,
+        user_input: str,
+        book_title: str | None,
+        author: str | None,
+        memory_log: list[str],
+        conversation_log: list[str],
+    ) -> str:
+        ...
+
     def classify_mode(self, *, user_input: str, source_text: str) -> ReadingMode:
         ...
 
@@ -63,6 +74,58 @@ class RegistryReadingCoachLLM:
             type(llm).__name__,
             model_name,
         )
+
+    def chat(
+        self,
+        *,
+        user_input: str,
+        book_title: str | None,
+        author: str | None,
+        memory_log: list[str],
+        conversation_log: list[str],
+    ) -> str:
+        logger.info(
+            "开始普通对话：输入长度：%d 记忆数量：%d 历史轮数：%d",
+            len(user_input),
+            len(memory_log),
+            len(conversation_log),
+        )
+        prompt = self.prompt_manager.render(
+            "general_chat_prompt",
+            user_input=user_input,
+            source_text="",
+            book_title=book_title or "未知书名",
+            author=author or "未知作者",
+            memory_context="\n".join(memory_log) if memory_log else "暂无已归档成长卡片",
+            conversation_context="\n".join(conversation_log[-12:]) if conversation_log else "暂无会话上下文",
+        )
+
+        collector = get_active_trace_collector()
+        trace_step_idx: int | None = None
+        if collector:
+            trace_step_idx = collector.start_step(
+                name="普通对话",
+                input_payload={
+                    "user_input": user_input,
+                    "book_title": book_title,
+                    "author": author,
+                    "memory_log": memory_log,
+                    "conversation_log": conversation_log[-12:],
+                    "prompt": prompt,
+                },
+            )
+
+        try:
+            raw = self.model.invoke(prompt)
+            answer = str(getattr(raw, "content", raw)).strip()
+            logger.info("普通对话完成：回复长度：%d", len(answer))
+            if collector is not None and trace_step_idx is not None:
+                collector.end_step(trace_step_idx, output_payload={"response": answer})
+            return answer
+        except Exception as exc:
+            if collector is not None and trace_step_idx is not None:
+                collector.end_step(trace_step_idx, error=str(exc))
+            raise
 
     @staticmethod
     def _ensure_json_keyword(prompt: str) -> str:
@@ -207,6 +270,45 @@ class MockReadingCoachLLM:
     """Mock client for tests and offline runs."""
 
     prompt_manager: PromptManager = PromptManager()
+
+    def chat(
+        self,
+        *,
+        user_input: str,
+        book_title: str | None,
+        author: str | None,
+        memory_log: list[str],
+        conversation_log: list[str],
+    ) -> str:
+        logger.info(
+            "模拟普通对话：输入长度：%d 记忆数量：%d 历史轮数：%d",
+            len(user_input),
+            len(memory_log),
+            len(conversation_log),
+        )
+        collector = get_active_trace_collector()
+        trace_step_idx: int | None = None
+        if collector:
+            trace_step_idx = collector.start_step(
+                name="Mock 普通对话",
+                input_payload={
+                    "user_input": user_input,
+                    "book_title": book_title,
+                    "author": author,
+                    "memory_log": memory_log,
+                    "conversation_log": conversation_log[-12:],
+                },
+            )
+
+        memory_hint = f"我会参考你已归档的 {len(memory_log)} 条成长卡片。" if memory_log else "目前还没有已归档成长卡片。"
+        response = (
+            f"我读到的是：{user_input.strip()}\n\n"
+            f"{memory_hint}\n"
+            "先不用急着归档，我们可以继续把这个想法聊透。"
+        )
+        if collector is not None and trace_step_idx is not None:
+            collector.end_step(trace_step_idx, output_payload={"response": response})
+        return response
 
     def classify_mode(self, *, user_input: str, source_text: str) -> ReadingMode:
         text = (user_input or source_text or "").strip()

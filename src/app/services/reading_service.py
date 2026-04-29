@@ -36,6 +36,14 @@ class ChatResult:
     response: str
 
 
+@dataclass
+class ConversationEntry:
+    """One user/assistant turn stored in memory for the current process."""
+
+    role: str
+    content: str
+
+
 class ReadingService:
     """Core reading assistant service for graph execution and memory access."""
 
@@ -60,6 +68,9 @@ class ReadingService:
         self.checkpointer = checkpointer or MemorySaver()
         # Session trace writer persists human-readable records by thread_id.
         self.trace_writer = trace_writer or SessionTraceWriter()
+        # 普通聊天只保存在当前进程内；点击生成卡片时，会总结上次归档后的这段聊天。
+        self.conversation_logs: dict[str, list[ConversationEntry]] = {}
+        self.last_card_offsets: dict[str, int] = {}
 
         nodes = GraphNodes(
             llm=self.llm,
@@ -137,62 +148,37 @@ class ReadingService:
                 )
             trace.end_step(validate_step_idx, output_payload={"ok": True})
 
-            graph_input = {
-                "thread_id": thread_id,
-                "user_input": message,
-                "source_text": message,
-                "book_title": book_title,
-                "author": author,
-                "mode": mode,
-                "messages": [HumanMessage(content=message)],
-            }
-
             graph_step_idx = trace.start_step(
-                name="状态图执行",
+                name="普通对话",
                 input_payload={
                     "thread_id": thread_id,
                     "user_input": message,
-                    "source_text": message,
                     "book_title": book_title,
                     "author": author,
-                    "mode": mode,
+                    "mode_hint": mode,
                 },
             )
-            logger.info(
-                "调用状态图：线程：%s 请求ID：%s 含书名：%s 含作者：%s",
-                thread_id,
-                request_id,
-                bool(book_title),
-                bool(author),
+            conversation_log = self._format_conversation(thread_id)
+            memory_log = self.memory_repo.get_memories(thread_id, limit=12)
+            response = self.llm.chat(
+                user_input=message,
+                book_title=book_title,
+                author=author,
+                memory_log=memory_log,
+                conversation_log=conversation_log,
             )
-            result = self.graph.invoke(
-                graph_input,
-                config={"configurable": {"thread_id": thread_id}},
-            )
+            self._append_conversation(thread_id, "user", message)
+            self._append_conversation(thread_id, "assistant", response)
             trace.end_step(
                 graph_step_idx,
-                output_payload={"state_keys": sorted(result.keys())},
+                output_payload={"response": response},
             )
-
-            raw_mode = result.get("mode")
-            parsed_mode = ReadingMode(raw_mode) if raw_mode in {item.value for item in ReadingMode} else None
-            analysis = (
-                AnalysisObject.model_validate(result.get("analysis_object"))
-                if result.get("analysis_object")
-                else None
-            )
-            growth_card = (
-                GrowthCard.model_validate(result.get("current_growth_card"))
-                if result.get("current_growth_card")
-                else None
-            )
-            response = result.get("final_response") or "系统未返回结果。"
 
             trace.mark_success(
                 final_result={
-                    "mode": parsed_mode.value if parsed_mode else None,
-                    "analysis_object": analysis.model_dump(mode="json") if analysis else None,
-                    "growth_card": growth_card.model_dump(mode="json") if growth_card else None,
+                    "mode": None,
+                    "analysis_object": None,
+                    "growth_card": None,
                     "response": response,
                 }
             )
@@ -201,17 +187,17 @@ class ReadingService:
                 "聊天处理完成：线程：%s 请求ID：%s 模式：%s 有分析结果：%s 有成长卡片：%s 回复长度：%d 追踪ID：%s",
                 thread_id,
                 request_id,
-                parsed_mode.value if parsed_mode else None,
-                analysis is not None,
-                growth_card is not None,
+                None,
+                False,
+                False,
                 len(response),
                 trace.trace_id,
             )
             return ChatResult(
                 thread_id=thread_id,
-                mode=parsed_mode,
-                analysis_object=analysis,
-                growth_card=growth_card,
+                mode=None,
+                analysis_object=None,
+                growth_card=None,
                 response=response,
             )
         except Exception as exc:
@@ -230,6 +216,68 @@ class ReadingService:
             reset_active_trace_collector(trace_token)
             self.trace_writer.write(trace)
 
+    def generate_growth_card(
+        self,
+        *,
+        thread_id: str,
+        book_title: str | None = None,
+        author: str | None = None,
+        mode: str | None = None,
+        request_id: str | None = None,
+    ) -> ChatResult:
+        """Summarize conversation since last archive and persist one growth card."""
+        entries = self.conversation_logs.get(thread_id, [])
+        start = self.last_card_offsets.get(thread_id, 0)
+        segment = entries[start:]
+        if not segment:
+            response = "## 暂无可归档内容\n\n请先进行几轮对话，再生成成长卡片。"
+            return ChatResult(thread_id=thread_id, mode=None, analysis_object=None, growth_card=None, response=response)
+
+        source_text = "\n".join(f"{item.role}: {item.content}" for item in segment)
+        logger.info(
+            "开始生成成长卡片：线程：%s 请求ID：%s 对话条数：%d",
+            thread_id,
+            request_id,
+            len(segment),
+        )
+
+        graph_input = {
+            "thread_id": thread_id,
+            "user_input": "请总结这一段聊天，生成一张成长卡片。",
+            "source_text": source_text,
+            "book_title": book_title,
+            "author": author,
+            "mode": mode,
+            "messages": [HumanMessage(content=source_text)],
+        }
+        result = self.graph.invoke(
+            graph_input,
+            config={"configurable": {"thread_id": thread_id}},
+        )
+        raw_mode = result.get("mode")
+        parsed_mode = ReadingMode(raw_mode) if raw_mode in {item.value for item in ReadingMode} else None
+        analysis = (
+            AnalysisObject.model_validate(result.get("analysis_object"))
+            if result.get("analysis_object")
+            else None
+        )
+        growth_card = (
+            GrowthCard.model_validate(result.get("current_growth_card"))
+            if result.get("current_growth_card")
+            else None
+        )
+        response = result.get("final_response") or "系统未返回结果。"
+        if growth_card:
+            self.last_card_offsets[thread_id] = len(entries)
+
+        return ChatResult(
+            thread_id=thread_id,
+            mode=parsed_mode,
+            analysis_object=analysis,
+            growth_card=growth_card,
+            response=response,
+        )
+
     def get_thread_memory(self, thread_id: str, limit: int | None = None) -> list[str]:
         """Get thread-level memory summary lines."""
         memory = self.memory_repo.get_memories(thread_id, limit=limit)
@@ -246,6 +294,16 @@ class ReadingService:
         cards = self.card_repo.list_cards(thread_id)
         logger.info("读取成长卡片：线程：%s 数量：%d", thread_id, len(cards))
         return cards
+
+    def _append_conversation(self, thread_id: str, role: str, content: str) -> None:
+        entries = self.conversation_logs.setdefault(thread_id, [])
+        entries.append(ConversationEntry(role=role, content=content))
+
+    def _format_conversation(self, thread_id: str) -> list[str]:
+        return [
+            f"{entry.role}: {entry.content}"
+            for entry in self.conversation_logs.get(thread_id, [])
+        ]
 
 
 

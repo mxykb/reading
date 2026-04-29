@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
@@ -7,95 +7,78 @@
     <link rel="stylesheet" href="/assets/styles.css" />
   </head>
   <body>
-    <div class="bg-orb orb-a"></div>
-    <div class="bg-orb orb-b"></div>
+    <main class="app-shell">
+      <aside class="sidebar">
+        <section class="brand-block">
+          <p class="eyebrow">Reading Companion</p>
+          <h1>读书成长助手</h1>
+        </section>
 
-    <header class="hero card reveal">
-      <p class="hero-kicker">Reading Growth Assistant</p>
-      <h1>把阅读变成可执行成长</h1>
-      <p class="hero-subtitle">
-        输入摘抄、章节或追问，系统会输出结构化洞察、成长卡片和下一步微行动。
-      </p>
-      <div class="form-actions" style="margin-top: 12px">
-        <button id="logout-btn" type="button" class="secondary">退出登录</button>
-      </div>
-    </header>
-
-    <main class="layout">
-      <section class="card reveal" style="--delay: 0.08s">
-        <h2>开始对话</h2>
-        <form id="chat-form" class="form-grid">
+        <section class="side-section">
           <label>
-            <span>thread_id</span>
-            <input id="thread-id" name="thread_id" type="text" placeholder="例如: my-reading-thread" />
+            <span>会话</span>
+            <input id="thread-id" type="text" />
           </label>
+          <div class="meta-grid">
+            <label>
+              <span>书名</span>
+              <input id="book-title" type="text" placeholder="自控力" />
+            </label>
+            <label>
+              <span>作者</span>
+              <input id="author" type="text" placeholder="凯利" />
+            </label>
+          </div>
           <label>
-            <span>模式</span>
-            <select id="mode" name="mode">
+            <span>归档模式</span>
+            <select id="mode">
               <option value="">自动识别</option>
-              <option value="excerpt_reflection">excerpt_reflection</option>
-              <option value="chapter_deep_read">chapter_deep_read</option>
-              <option value="book_review">book_review</option>
-              <option value="history_qa">history_qa</option>
+              <option value="excerpt_reflection">摘抄反思</option>
+              <option value="chapter_deep_read">章节精读</option>
+              <option value="book_review">整书复盘</option>
+              <option value="history_qa">历史问答</option>
             </select>
           </label>
-          <label>
-            <span>书名</span>
-            <input id="book-title" name="book_title" type="text" placeholder="例如: 自控力" />
-          </label>
-          <label>
-            <span>作者</span>
-            <input id="author" name="author" type="text" placeholder="例如: 凯利" />
-          </label>
-          <label>
-            <span>API Base（可选）</span>
-            <input id="api-base" name="api_base" type="text" placeholder="例如: http://127.0.0.1:8000" />
-          </label>
-          <label class="wide">
-            <span>输入内容</span>
-            <textarea
-              id="message"
-              name="message"
-              rows="7"
-              placeholder="例如: 摘抄：真正的自由来自自律。"
-              required
-            ></textarea>
-          </label>
-          <div class="form-actions wide">
-            <button id="submit-btn" type="submit">生成成长卡片</button>
-            <button id="sample-btn" type="button" class="secondary">填入示例</button>
-            <button id="refresh-btn" type="button" class="secondary">刷新记忆</button>
+        </section>
+
+        <section class="side-section actions">
+          <button id="generate-card-btn" type="button">生成成长卡片</button>
+          <button id="refresh-btn" type="button" class="secondary">刷新卡片</button>
+          <label class="upload-button secondary" for="document-file">上传文档</label>
+          <input id="document-file" class="visually-hidden" type="file" />
+        </section>
+
+        <section class="side-section cards-section">
+          <div class="section-title">
+            <h2>成长卡片</h2>
+            <span id="cards-count">0</span>
           </div>
+          <div id="cards-list" class="cards-list"></div>
+        </section>
+
+        <button id="logout-btn" type="button" class="quiet-button">退出登录</button>
+      </aside>
+
+      <section class="chat-panel">
+        <header class="chat-header">
+          <div>
+            <p class="eyebrow">Personal Growth</p>
+            <h2>和阅读慢慢聊</h2>
+          </div>
+          <p id="request-status" class="status-pill">就绪</p>
+        </header>
+
+        <div id="chat-stream" class="chat-stream" aria-live="polite"></div>
+
+        <form id="chat-form" class="composer">
+          <textarea
+            id="message"
+            rows="1"
+            placeholder="写下摘抄、困惑、联想，或继续追问..."
+            required
+          ></textarea>
+          <button id="submit-btn" type="submit">发送</button>
         </form>
-      </section>
-
-      <section class="card reveal" style="--delay: 0.16s">
-        <div class="result-header">
-          <h2>结果</h2>
-          <span id="mode-badge" class="badge">mode: -</span>
-        </div>
-        <p id="request-status" class="hero-kicker" style="margin: 0 0 10px">请求状态: idle</p>
-        <article id="response-markdown" class="markdown-panel">等待请求...</article>
-      </section>
-
-      <section class="card reveal" style="--delay: 0.24s">
-        <h2>成长卡片</h2>
-        <div id="growth-card-panel" class="kv-panel">暂无卡片</div>
-      </section>
-
-      <section class="card reveal" style="--delay: 0.32s">
-        <h2>会话记忆</h2>
-        <ul id="memory-list" class="list-panel"></ul>
-      </section>
-
-      <section class="card reveal" style="--delay: 0.40s">
-        <h2>卡片沉淀</h2>
-        <ul id="cards-list" class="list-panel"></ul>
-      </section>
-
-      <section class="card reveal" style="--delay: 0.48s">
-        <h2>结构化分析（JSON）</h2>
-        <pre id="analysis-json" class="json-panel">{}</pre>
       </section>
     </main>
 

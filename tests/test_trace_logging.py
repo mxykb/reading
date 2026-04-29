@@ -22,7 +22,7 @@ def test_chat_trace_is_persisted_per_thread_as_markdown(monkeypatch, tmp_path: P
         request_id="req-trace-1",
     )
 
-    assert result.analysis_object is not None
+    assert result.analysis_object is None
 
     trace_file = tmp_path / "trace-thread-1.md"
     assert trace_file.exists()
@@ -30,7 +30,6 @@ def test_chat_trace_is_persisted_per_thread_as_markdown(monkeypatch, tmp_path: P
     content = trace_file.read_text(encoding="utf-8")
     assert "会话追踪日志：trace-thread-1" in content
     assert "用户输入:" in content
-    assert "Mock 模式识别" in content
-    assert "Mock 分析" in content
+    assert "Mock 普通对话" in content
     assert "最终结果:" in content
-    assert "reason:" in content
+    assert "response:" in content

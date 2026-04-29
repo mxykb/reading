@@ -2,12 +2,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 
 from app.api.schemas import (
     ChatRequest,
     ChatResponse,
+    DocumentUploadResponse,
+    GenerateCardRequest,
+    GenerateCardResponse,
     HealthResponse,
     LoginRequest,
     LoginResponse,
@@ -15,6 +18,7 @@ from app.api.schemas import (
     ThreadMemoryResponse,
 )
 from app.auth import AuthSettings, verify_password
+from app.services.document_storage import DocumentStorage, StoredDocument
 from app.services.reading_service import ReadingService
 from app.utils.logging import get_logger
 
@@ -46,6 +50,19 @@ def get_service(request: Request) -> ReadingService:
         )
         raise HTTPException(status_code=500, detail="ReadingService not initialized")
     return service
+
+
+def get_document_storage(request: Request) -> DocumentStorage:
+    """读取文档存储服务。"""
+    storage: DocumentStorage | None = getattr(request.app.state, "document_storage", None)
+    if storage is None:
+        logger.error(
+            "读取文档存储失败：请求ID：%s 路径：%s",
+            _request_id(request),
+            request.url.path,
+        )
+        raise HTTPException(status_code=500, detail="DocumentStorage not initialized")
+    return storage
 
 
 def get_auth_settings(request: Request) -> AuthSettings:
@@ -237,6 +254,72 @@ def chat(
             exc,
         )
         raise HTTPException(status_code=500, detail=f"chat failed: {exc}") from exc
+
+
+@router.post("/threads/{thread_id}/cards/generate", response_model=GenerateCardResponse)
+def generate_card(
+    thread_id: str,
+    payload: GenerateCardRequest,
+    request: Request,
+    service: ReadingService = Depends(get_service),
+    _: None = Depends(require_auth),
+) -> GenerateCardResponse:
+    """把上次归档后的会话内容总结为一张成长卡片。"""
+    request_id = _request_id(request)
+    try:
+        result = service.generate_growth_card(
+            thread_id=thread_id,
+            book_title=payload.book_title,
+            author=payload.author,
+            mode=payload.mode.value if payload.mode else None,
+            request_id=request_id,
+        )
+        return GenerateCardResponse(
+            thread_id=result.thread_id,
+            mode=result.mode,
+            analysis_object=result.analysis_object,
+            growth_card=result.growth_card,
+            response=result.response,
+        )
+    except Exception as exc:
+        logger.exception(
+            "成长卡片生成失败：请求ID：%s 线程：%s 错误：%s",
+            request_id,
+            thread_id,
+            exc,
+        )
+        raise HTTPException(status_code=500, detail=f"generate card failed: {exc}") from exc
+
+
+@router.post("/documents/upload", response_model=DocumentUploadResponse)
+async def upload_document(
+    request: Request,
+    file: UploadFile = File(...),
+    storage: DocumentStorage = Depends(get_document_storage),
+    _: None = Depends(require_auth),
+) -> DocumentUploadResponse:
+    """上传阅读文档，当前支持本地存储或 MinIO。"""
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="empty file")
+
+    stored: StoredDocument = storage.save(
+        filename=file.filename or "uploaded-document",
+        content=content,
+        content_type=file.content_type,
+    )
+    logger.info(
+        "文档上传完成：请求ID：%s 文件：%s 存储：%s",
+        _request_id(request),
+        stored.filename,
+        stored.storage_backend,
+    )
+    return DocumentUploadResponse(
+        filename=stored.filename,
+        object_name=stored.object_name,
+        storage_backend=stored.storage_backend,
+        url=stored.url,
+    )
 
 
 @router.get("/threads/{thread_id}/memory", response_model=ThreadMemoryResponse)

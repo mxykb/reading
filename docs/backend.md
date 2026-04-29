@@ -5,9 +5,11 @@
 读书成长助手后端基于 `FastAPI + LangGraph`，核心职责是：
 
 - 接收阅读输入并识别模式
-- 执行状态化分析流程
+- 支持普通多轮聊天
+- 在用户主动归档时执行状态化分析流程
 - 生成结构化分析结果与成长卡片
 - 在 `thread_id` 维度保留会话记忆
+- 上传文档到本地存储或 MinIO
 - 提供登录保护与会话管理
 
 代码主入口：`src/app/main.py`
@@ -29,7 +31,9 @@
 - `src/app/api/schemas.py`
   - API 请求/响应模型
 - `src/app/services/reading_service.py`
-  - 图调用入口与结果聚合
+  - 普通聊天、归档卡片、图调用入口与结果聚合
+- `src/app/services/document_storage.py`
+  - 文档上传存储，本地/MinIO 后端适配
 - `src/app/graph/*`
   - LangGraph 状态、节点、路由与图构建
 - `src/app/llm/*`
@@ -45,15 +49,16 @@
 
 1. 客户端发起 `/chat` 请求。
 2. `require_auth` 检查会话认证状态。
-3. `ReadingService.chat()` 调用 LangGraph。
-4. 图流程执行：
+3. `ReadingService.chat()` 调用普通对话 LLM，并把本轮 user/assistant 写入进程内会话上下文。
+4. 用户点击生成卡片后调用 `/threads/{thread_id}/cards/generate`。
+5. `ReadingService.generate_growth_card()` 取出上次归档后的聊天内容并调用 LangGraph：
    - `normalize_input`
    - `classify_mode`
    - 模式节点（摘抄/章节/整书/历史问答）
    - `build_growth_card_node`
    - `update_memory_node`
    - `render_response_node`
-5. 返回 `ChatResponse`。
+6. 返回归档结果并写入成长卡片仓储和会话记忆。
 
 ## 5. API 清单
 
@@ -75,6 +80,8 @@
 ### 业务接口
 
 - `POST /chat`
+- `POST /threads/{thread_id}/cards/generate`
+- `POST /documents/upload`
 - `GET /threads/{thread_id}/memory`
 - `GET /threads/{thread_id}/cards`
 - `GET /health`
@@ -108,7 +115,7 @@
 | `message` | `string` | 是 | 本轮输入（摘抄/章节/追问） |
 | `book_title` | `string \| null` | 否 | 书名 |
 | `author` | `string \| null` | 否 | 作者 |
-| `mode` | `string \| null` | 否 | 显式模式，空则自动识别 |
+| `mode` | `string \| null` | 否 | 当前普通聊天不使用，保留兼容 |
 
 `mode` 可选值：
 
@@ -122,10 +129,22 @@
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `thread_id` | `string` | 当前会话线程 ID |
-| `mode` | `string \| null` | 本轮最终模式 |
-| `analysis_object` | `object \| null` | 结构化分析结果 |
-| `growth_card` | `object \| null` | 成长卡片沉淀 |
-| `response` | `string` | 面向前端展示的 markdown 文本 |
+| `mode` | `string \| null` | 普通聊天为 `null` |
+| `analysis_object` | `object \| null` | 普通聊天为 `null` |
+| `growth_card` | `object \| null` | 普通聊天为 `null` |
+| `response` | `string` | 面向前端展示的回复文本 |
+
+### 6.3 `POST /threads/{thread_id}/cards/generate`
+
+请求体：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---:|---|
+| `book_title` | `string \| null` | 否 | 书名 |
+| `author` | `string \| null` | 否 | 作者 |
+| `mode` | `string \| null` | 否 | 归档模式，空则自动识别 |
+
+响应字段同 `ChatResponse`，但会返回 `analysis_object` 和 `growth_card`。
 
 `analysis_object` 字段：
 
@@ -160,7 +179,24 @@
 | `micro_action` | `string` | 微行动 |
 | `created_at` | `string` | 创建时间（ISO 格式） |
 
-### 6.3 `GET /threads/{thread_id}/memory`
+### 6.4 `POST /documents/upload`
+
+`multipart/form-data` 上传字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---:|---|
+| `file` | `file` | 是 | 待读取文档 |
+
+响应体：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `filename` | `string` | 原始文件名 |
+| `object_name` | `string` | 存储对象名 |
+| `storage_backend` | `string` | `local` 或 `minio` |
+| `url` | `string \| null` | 本地路径或公开访问地址 |
+
+### 6.5 `GET /threads/{thread_id}/memory`
 
 响应体：
 
@@ -169,7 +205,7 @@
 | `thread_id` | `string` | 会话 ID |
 | `memory` | `string[]` | 会话记忆摘要列表 |
 
-### 6.4 `GET /threads/{thread_id}/cards`
+### 6.6 `GET /threads/{thread_id}/cards`
 
 响应体：
 
@@ -178,7 +214,7 @@
 | `thread_id` | `string` | 会话 ID |
 | `cards` | `object[]` | 成长卡片数组（结构同 `growth_card`） |
 
-### 6.5 `GET /health`
+### 6.7 `GET /health`
 
 响应体：
 
@@ -258,6 +294,14 @@
   - 密码哈希
 - `auth.session_secret`
   - session 签名密钥
+
+### Storage
+
+- `storage.backend`
+  - `local`：保存到 `storage.local_dir`
+  - `minio`：使用 `storage.minio` 连接对象存储
+- `storage.minio`
+  - `endpoint` / `access_key` / `secret_key` / `bucket` / `secure` / `public_base_url`
 
 ### Trace（调试追踪）
 
