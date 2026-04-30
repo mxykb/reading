@@ -35,6 +35,9 @@ def test_frontend_login_page_and_assets() -> None:
     assert user_bubble_index != -1
     assert websocket_send_index != -1
     assert user_bubble_index < websocket_send_index
+    assert "loadSessions" in app_script.text
+    assert "loadThreadMessages" in app_script.text
+    assert "/threads/${encodeURIComponent(threadId)}/messages" in app_script.text
 
     styles = client.get("/assets/styles.css")
     assert styles.status_code == 200

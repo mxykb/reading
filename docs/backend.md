@@ -6,6 +6,8 @@
 
 - 接收阅读输入并识别模式
 - 支持 WebSocket 普通多轮聊天，并保留 HTTP 兼容接口
+- 提供默认用户系统，为后续用户切换预留
+- 将聊天会话和消息持久化到 MySQL
 - 在用户主动归档时执行状态化分析流程
 - 生成结构化分析结果与成长卡片
 - 在 `thread_id` 维度保留会话记忆
@@ -34,6 +36,8 @@
   - 普通聊天、归档卡片、图调用入口与结果聚合
 - `src/app/services/document_storage.py`
   - 文档上传存储，本地/MinIO 后端适配
+- `src/app/persistence/chat_repository.py`
+  - 默认用户、聊天会话、聊天消息的内存/MySQL 仓储实现
 - `src/app/graph/*`
   - LangGraph 状态、节点、路由与图构建
 - `src/app/llm/*`
@@ -49,16 +53,17 @@
 
 1. 客户端发起 `/ws/chat` WebSocket 消息，或使用兼容的 `POST /chat` 请求。
 2. HTTP 请求由 `require_auth` 检查会话认证状态；WebSocket 连接读取同一个 session 进行认证。
-3. `ReadingService.stream_chat()` 或 `ReadingService.chat()` 调用普通对话 LLM，并把本轮 user/assistant 写入进程内会话上下文。
-4. 用户点击生成卡片后调用 `/threads/{thread_id}/cards/generate`。
-5. `ReadingService.generate_growth_card()` 取出上次归档后的聊天内容并调用 LangGraph：
+3. `ReadingService.stream_chat()` 或 `ReadingService.chat()` 先读取该 `thread_id` 的近期 MySQL 消息作为简单聊天记忆，再调用普通对话 LLM。
+4. 对话完成后写入 `chat_messages`：用户消息的 `user_id` 是默认用户 ID，AI 消息的 `user_id` 是模型名称。
+5. 用户点击生成卡片后调用 `/threads/{thread_id}/cards/generate`。
+6. `ReadingService.generate_growth_card()` 取出上次归档后的聊天内容并调用 LangGraph：
    - `normalize_input`
    - `classify_mode`
    - 模式节点（摘抄/章节/整书/历史问答）
    - `build_growth_card_node`
    - `update_memory_node`
    - `render_response_node`
-6. 返回归档结果并写入成长卡片仓储和会话记忆。
+7. 返回归档结果并写入成长卡片仓储和会话记忆。
 
 ## 5. API 清单
 
@@ -76,11 +81,15 @@
   - 清除 session
 - `GET /auth/status`
   - 查询当前认证状态
+- `GET /users/current`
+  - 返回当前默认业务用户
 
 ### 业务接口
 
 - `WebSocket /ws/chat`
 - `POST /chat`
+- `GET /threads`
+- `GET /threads/{thread_id}/messages`
 - `POST /threads/{thread_id}/cards/generate`
 - `POST /documents/upload`
 - `GET /threads/{thread_id}/memory`
@@ -129,7 +138,47 @@
 
 认证启用时，未登录连接会收到 `{"type": "error", "status": 401, "detail": "Unauthorized"}`，随后连接关闭。
 
-### 6.3 `POST /chat`
+### 6.3 `GET /users/current`
+
+当前阶段固定返回默认用户：
+
+```json
+{
+  "user": {
+    "id": "default-user",
+    "username": "default",
+    "display_name": "默认用户"
+  }
+}
+```
+
+### 6.4 `GET /threads`
+
+返回当前默认用户的会话列表，按最近消息时间倒序：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | `string` | 会话 ID |
+| `user_id` | `string` | 当前会话所属用户 |
+| `title` | `string` | 默认取首条用户消息前 40 字 |
+| `book_title` | `string \| null` | 书名 |
+| `author` | `string \| null` | 作者 |
+| `created_at` / `updated_at` / `last_message_at` | `string` | ISO 时间 |
+| `message_count` | `number` | 消息数量 |
+
+### 6.5 `GET /threads/{thread_id}/messages`
+
+返回指定会话的消息。字段包括：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `session_id` | `string` | 会话 ID |
+| `user_id` | `string` | 用户消息为默认用户 ID；AI 消息为模型名称 |
+| `role` | `string` | `user` 或 `assistant` |
+| `content` | `string` | 消息内容 |
+| `created_at` | `string` | ISO 时间 |
+
+### 6.6 `POST /chat`
 
 HTTP 兼容接口，适合脚本、测试和不需要流式接收的客户端。
 
@@ -160,7 +209,7 @@ HTTP 兼容接口，适合脚本、测试和不需要流式接收的客户端。
 | `growth_card` | `object \| null` | 普通聊天为 `null` |
 | `response` | `string` | 面向前端展示的回复文本 |
 
-### 6.4 `POST /threads/{thread_id}/cards/generate`
+### 6.7 `POST /threads/{thread_id}/cards/generate`
 
 请求体：
 
@@ -205,7 +254,7 @@ HTTP 兼容接口，适合脚本、测试和不需要流式接收的客户端。
 | `micro_action` | `string` | 微行动 |
 | `created_at` | `string` | 创建时间（ISO 格式） |
 
-### 6.5 `POST /documents/upload`
+### 6.8 `POST /documents/upload`
 
 `multipart/form-data` 上传字段：
 
@@ -222,7 +271,7 @@ HTTP 兼容接口，适合脚本、测试和不需要流式接收的客户端。
 | `storage_backend` | `string` | `local` 或 `minio` |
 | `url` | `string \| null` | 本地路径或公开访问地址 |
 
-### 6.6 `GET /threads/{thread_id}/memory`
+### 6.9 `GET /threads/{thread_id}/memory`
 
 响应体：
 
@@ -231,7 +280,7 @@ HTTP 兼容接口，适合脚本、测试和不需要流式接收的客户端。
 | `thread_id` | `string` | 会话 ID |
 | `memory` | `string[]` | 会话记忆摘要列表 |
 
-### 6.7 `GET /threads/{thread_id}/cards`
+### 6.10 `GET /threads/{thread_id}/cards`
 
 响应体：
 
@@ -240,7 +289,7 @@ HTTP 兼容接口，适合脚本、测试和不需要流式接收的客户端。
 | `thread_id` | `string` | 会话 ID |
 | `cards` | `object[]` | 成长卡片数组（结构同 `growth_card`） |
 
-### 6.8 `GET /health`
+### 6.11 `GET /health`
 
 响应体：
 
@@ -327,7 +376,18 @@ HTTP 兼容接口，适合脚本、测试和不需要流式接收的客户端。
   - `local`：保存到 `storage.local_dir`
   - `minio`：使用 `storage.minio` 连接对象存储
 - `storage.minio`
-  - `endpoint` / `access_key` / `secret_key` / `bucket` / `secure` / `public_base_url`
+  - `endpoint` / `console_url` / `access_key` / `secret_key` / `bucket` / `secure` / `public_base_url` / `object_prefix`
+  - 对象名格式：`<object_prefix>/documents/YYYY/MM/DD/<uuid>-<filename>`
+
+### MySQL
+
+- `database.backend=mysql` 时使用 MySQL 存储默认用户、聊天会话和聊天消息。
+- `database.mysql.host/port/username/password/database/charset` 控制连接。
+- `auto_create_database=true` 会自动创建数据库。
+- `auto_create_tables=true` 会自动创建 `users`、`chat_sessions`、`chat_messages`。
+  - `chat_messages.session_id`：会话 ID
+  - `chat_messages.user_id`：用户 ID；AI 消息记录模型名称
+  - `chat_messages.created_at`：消息时间
 
 ### Trace（调试追踪）
 

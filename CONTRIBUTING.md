@@ -24,8 +24,8 @@
 - 已有 FastAPI HTTP API 和简易前端页面。
 - 已支持单密码登录保护。
 - 普通聊天前端默认走 `/ws/chat` WebSocket，HTTP `/chat` 保留兼容；“生成成长卡片”流程仍需用户主动触发。
-- 会话记忆、成长卡片仓储和长期沉淀仓储已有抽象，当前主要实现仍是 InMemory。
-- 文档上传已支持本地存储和 MinIO 配置。
+- 会话记忆、成长卡片仓储和长期沉淀仓储已有抽象；聊天会话和聊天消息已新增 MySQL 仓储，测试仍可用 InMemory 仓储。
+- 文档上传已支持本地存储和 MinIO 配置，MinIO 对象路径使用项目/类型/日期前缀。
 - 调试 trace 可按 `thread_id` 落盘到 `runtime/traces/`。
 - 已有 pytest 覆盖核心流程、API、前端静态资源、登录流程和 trace 日志。
 
@@ -61,6 +61,15 @@
 - 如果遇到外部限制、失败命令或环境问题，也记录在“验证”或“后续”里。
 
 ## 处理记录
+
+### 2026-04-30 - 默认用户与 MySQL 会话持久化
+
+- 分支：`codex/add-mysql-users-sessions`
+- 请求：后端先建立默认用户系统，把聊天会话和消息存入 MySQL；AI 消息的用户 ID 记录模型名称；侧边栏支持切换当前用户的会话并继续聊；MySQL 和 MinIO 配置写入配置文件，MinIO 对象存放规整可迁移。
+- 背景：`main` 尚未包含上一轮 WebSocket 改动，因此本分支从 `codex/fix-chat-websocket` 派生；已按约定先 `git pull --ff-only`。当前仍不做前端用户切换，只固定默认用户 `default-user`。
+- 改动：新增 `app.persistence.chat_repository`，包含内存仓储和 MySQL 仓储；新增 `users`、`chat_sessions`、`chat_messages` 的自动建表逻辑；`ReadingService` 改为从会话消息读取简单聊天记忆并在 HTTP/WS 对话完成后持久化 user/assistant 消息；新增 `/users/current`、`/threads`、`/threads/{thread_id}/messages`；前端侧边栏新增历史会话列表、新建会话和消息回放；`config.yaml` 写入 MySQL 与 MinIO 配置，MinIO 对象名改为 `reading-growth/documents/YYYY/MM/DD/<uuid>-<filename>`；补充 README、前后端文档、`.env.example` 与测试。
+- 验证：先运行目标测试观察到 `app.persistence` 不存在的预期失败；实现后 `pytest -q tests/test_user_sessions.py tests/test_storage_config.py tests/test_frontend.py` 通过，结果为 5 passed；`uv run pytest -q` 通过，结果为 18 passed、120 warnings（既有 LangGraph config 类型提示）。`Test-NetConnection` 确认 `101.43.92.199:3307`、`:9100`、`:9101` 均可达。同步依赖后，用配置中的 MySQL 执行默认用户/建表验证，返回 `default_user=default-user,default,默认用户` 和 `sessions=0`；本地 mock LLM 服务带登录态请求 `/users/current` 和 `/threads` 成功。
+- 后续：安装/同步依赖后可连远程 MySQL 触发自动建库建表；后续用户切换需要在前端增加用户选择，并把认证态和业务用户绑定起来。
 
 ### 2026-04-29 - 普通聊天改为 WebSocket
 

@@ -23,9 +23,11 @@
 - LLM 可替换（`registry` / `mock`）
 - 使用 `registry` + `config.yaml` 管理模型提供方，默认 `qwen`
 - 支持密码登录（单密码，无用户体系），登录后才能进入主页和调用核心接口
+- 后端已有默认用户系统，当前固定为 `default-user`，为后续用户切换预留
+- 普通聊天会话和消息可持久化到 MySQL；AI 消息的 `user_id` 记录模型名称
 - 调试追踪落盘（每次 `/chat` / `/ws/chat` 的 LLM 输入/输出、耗时、最终结果）
 - 普通聊天与成长卡片归档已拆分：前端普通聊天走 `/ws/chat` 实时接收，HTTP `/chat` 保留兼容；点击“生成成长卡片”才归档
-- 文档上传支持本地存储/MinIO，连接配置写在 `src/app/config.yaml`
+- 文档上传支持本地存储/MinIO，MinIO 对象名使用项目/类型/日期前缀，连接配置写在 `src/app/config.yaml`
 
 ## 文档导航
 
@@ -81,6 +83,8 @@ src/
     memory/
       repository.py
       inmemory.py
+    persistence/
+      chat_repository.py
     services/
       reading_service.py
       render_service.py
@@ -145,7 +149,9 @@ flowchart TD
 ### 2) 会话记忆
 
 - LangGraph checkpointer 通过 `thread_id` 保证图状态可持续。
-- 普通 `/chat` / `/ws/chat` 不写入成长卡片，只保留当前进程内的聊天上下文。
+- 普通 `/chat` / `/ws/chat` 不写入成长卡片，但会把聊天消息写入会话仓储。
+- 当前默认用户为 `default-user`；前端可在侧边栏切换该用户下的历史会话并继续聊。
+- MySQL 消息表中，用户消息的 `user_id` 是默认用户 ID，AI 消息的 `user_id` 是模型名称。
 - 点击生成成长卡片时，系统会总结上次归档后的聊天内容。
 - `update_memory_node` 将成长卡片摘要写入 `MemoryRepository`。
 - `history_qa_node` 会真实读取 `session_memory_log`，基于历史沉淀回答问题。
@@ -198,6 +204,17 @@ python -m app.auth.generate_hash "your-new-password"
 - 配置位置：`src/app/config.yaml` 的 `storage` 段。
 - `storage.backend=local` 时上传到 `runtime/uploads/`。
 - `storage.backend=minio` 时使用 `storage.minio` 下的 `endpoint/access_key/secret_key/bucket/secure/public_base_url`。
+- 对象名格式：`reading-growth/documents/YYYY/MM/DD/<uuid>-<filename>`，方便迁移和按日期整理。
+
+### 7) 用户与会话存储
+
+- 配置位置：`src/app/config.yaml` 的 `database` 段。
+- 当前固定默认用户：`default-user` / `default` / `默认用户`。
+- `database.backend=mysql` 时，启动后的首次会话/用户接口访问会自动建库建表。
+- 主要表：
+  - `users`
+  - `chat_sessions`
+  - `chat_messages`
 
 ## 快速开始
 
@@ -279,7 +296,29 @@ curl -X POST "http://127.0.0.1:8000/chat" \
   }'
 ```
 
-### 3) POST `/threads/{thread_id}/cards/generate`
+### 3) GET `/users/current`
+
+```bash
+curl "http://127.0.0.1:8000/users/current"
+```
+
+### 4) GET `/threads`
+
+读取当前默认用户的会话列表。
+
+```bash
+curl "http://127.0.0.1:8000/threads"
+```
+
+### 5) GET `/threads/{thread_id}/messages`
+
+读取指定会话的聊天消息，用于前端切换会话后回放。
+
+```bash
+curl "http://127.0.0.1:8000/threads/t-001/messages"
+```
+
+### 6) POST `/threads/{thread_id}/cards/generate`
 
 把上次归档后的聊天内容总结为成长卡片并写入会话记忆。
 
@@ -293,26 +332,26 @@ curl -X POST "http://127.0.0.1:8000/threads/t-001/cards/generate" \
   }'
 ```
 
-### 4) POST `/documents/upload`
+### 7) POST `/documents/upload`
 
 ```bash
 curl -X POST "http://127.0.0.1:8000/documents/upload" \
   -F "file=@./example.pdf"
 ```
 
-### 5) GET `/threads/{thread_id}/memory`
+### 8) GET `/threads/{thread_id}/memory`
 
 ```bash
 curl "http://127.0.0.1:8000/threads/t-001/memory"
 ```
 
-### 6) GET `/threads/{thread_id}/cards`
+### 9) GET `/threads/{thread_id}/cards`
 
 ```bash
 curl "http://127.0.0.1:8000/threads/t-001/cards"
 ```
 
-### 7) GET `/health`
+### 10) GET `/health`
 
 ```bash
 curl "http://127.0.0.1:8000/health"

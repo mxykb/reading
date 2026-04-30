@@ -1,13 +1,17 @@
-﻿from fastapi.testclient import TestClient
+from pathlib import Path
+
+from fastapi.testclient import TestClient
 
 from app.llm.client import MockReadingCoachLLM
 from app.main import create_app
+from app.services.document_storage import DocumentStorage
 from app.services.reading_service import ReadingService
 
 
-def test_api_health_and_chat_flow() -> None:
+def test_api_health_and_chat_flow(tmp_path: Path) -> None:
     app = create_app(
         service=ReadingService(llm=MockReadingCoachLLM()),
+        document_storage=DocumentStorage({"storage": {"backend": "local", "local_dir": str(tmp_path)}}),
         auth_enabled=False,
     )
     client = TestClient(app)

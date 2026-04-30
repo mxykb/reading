@@ -14,6 +14,13 @@ from app.graph.nodes import GraphNodes
 from app.llm.client import ReadingCoachLLM, create_llm_client
 from app.memory.inmemory import InMemoryGrowthCardRepository, InMemoryMemoryRepository
 from app.memory.repository import GrowthCardRepository, LongTermRepository, MemoryRepository
+from app.persistence.chat_repository import (
+    ChatMessageRecord,
+    ChatRepository,
+    InMemoryChatRepository,
+    UserRecord,
+    build_session_title,
+)
 from app.services.render_service import RenderService
 from app.utils.logging import get_logger
 from app.utils.tracing import (
@@ -58,6 +65,8 @@ class ReadingService:
         renderer: RenderService | None = None,
         checkpointer: Any | None = None,
         trace_writer: SessionTraceWriter | None = None,
+        chat_repository: ChatRepository | None = None,
+        default_user_id: str = "default-user",
     ) -> None:
         # In-memory defaults keep MVP easy to run while preserving repository abstraction.
         self.memory_repo = memory_repo or InMemoryMemoryRepository()
@@ -69,6 +78,8 @@ class ReadingService:
         self.checkpointer = checkpointer or MemorySaver()
         # Session trace writer persists human-readable records by thread_id.
         self.trace_writer = trace_writer or SessionTraceWriter()
+        self.chat_repository = chat_repository or InMemoryChatRepository()
+        self.default_user_id = default_user_id
         # 普通聊天只保存在当前进程内；点击生成卡片时，会总结上次归档后的这段聊天。
         self.conversation_logs: dict[str, list[ConversationEntry]] = {}
         self.last_card_offsets: dict[str, int] = {}
@@ -91,6 +102,28 @@ class ReadingService:
             type(self.checkpointer).__name__,
             type(self.trace_writer).__name__,
         )
+
+    @property
+    def assistant_user_id(self) -> str:
+        model = getattr(self.llm, "model", None)
+        model_name = (
+            getattr(model, "model_name", None)
+            or getattr(model, "model", None)
+            or getattr(self.llm, "model_name", None)
+            or getattr(self.llm, "model", None)
+        )
+        return str(model_name or type(self.llm).__name__)
+
+    def get_current_user(self) -> UserRecord:
+        return self.chat_repository.get_default_user()
+
+    def list_chat_sessions(self):
+        user = self.get_current_user()
+        return self.chat_repository.list_sessions(user_id=user.id)
+
+    def list_chat_messages(self, thread_id: str) -> list[ChatMessageRecord]:
+        user = self.get_current_user()
+        return self.chat_repository.list_messages(session_id=thread_id, user_id=user.id)
 
     def chat(
         self,
@@ -161,6 +194,14 @@ class ReadingService:
             )
             conversation_log = self._format_conversation(thread_id)
             memory_log = self.memory_repo.get_memories(thread_id, limit=12)
+            user = self.get_current_user()
+            self.chat_repository.upsert_session(
+                session_id=thread_id,
+                user_id=user.id,
+                title=build_session_title(message),
+                book_title=book_title,
+                author=author,
+            )
             response = self.llm.chat(
                 user_input=message,
                 book_title=book_title,
@@ -170,6 +211,12 @@ class ReadingService:
             )
             self._append_conversation(thread_id, "user", message)
             self._append_conversation(thread_id, "assistant", response)
+            self._persist_chat_turn(
+                thread_id=thread_id,
+                user_id=user.id,
+                user_message=message,
+                assistant_message=response,
+            )
             trace.end_step(
                 graph_step_idx,
                 output_payload={"response": response},
@@ -281,6 +328,14 @@ class ReadingService:
             )
             conversation_log = self._format_conversation(thread_id)
             memory_log = self.memory_repo.get_memories(thread_id, limit=12)
+            user = self.get_current_user()
+            self.chat_repository.upsert_session(
+                session_id=thread_id,
+                user_id=user.id,
+                title=build_session_title(message),
+                book_title=book_title,
+                author=author,
+            )
             response_parts: list[str] = []
             stream_fn = getattr(self.llm, "chat_stream", None)
             if callable(stream_fn):
@@ -311,6 +366,12 @@ class ReadingService:
             response = "".join(response_parts)
             self._append_conversation(thread_id, "user", message)
             self._append_conversation(thread_id, "assistant", response)
+            self._persist_chat_turn(
+                thread_id=thread_id,
+                user_id=user.id,
+                user_message=message,
+                assistant_message=response,
+            )
             trace.end_step(stream_step_idx, output_payload={"response": response})
             trace.mark_success(
                 final_result={
@@ -426,11 +487,32 @@ class ReadingService:
         entries = self.conversation_logs.setdefault(thread_id, [])
         entries.append(ConversationEntry(role=role, content=content))
 
+    def _persist_chat_turn(
+        self,
+        *,
+        thread_id: str,
+        user_id: str,
+        user_message: str,
+        assistant_message: str,
+    ) -> None:
+        self.chat_repository.append_message(
+            session_id=thread_id,
+            user_id=user_id,
+            role="user",
+            content=user_message,
+        )
+        self.chat_repository.append_message(
+            session_id=thread_id,
+            user_id=self.assistant_user_id,
+            role="assistant",
+            content=assistant_message,
+        )
+
     def _format_conversation(self, thread_id: str) -> list[str]:
-        return [
-            f"{entry.role}: {entry.content}"
-            for entry in self.conversation_logs.get(thread_id, [])
-        ]
+        stored = self.chat_repository.list_recent_messages(session_id=thread_id, limit=12)
+        if stored:
+            return [f"{entry.role}: {entry.content}" for entry in stored]
+        return [f"{entry.role}: {entry.content}" for entry in self.conversation_logs.get(thread_id, [])]
 
 
 

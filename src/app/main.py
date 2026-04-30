@@ -24,6 +24,7 @@ if __package__ in {None, ""}:
 from app.api.routes import router
 from app.auth import build_auth_settings
 from app.config_utils import get_project_config_path, load_project_config
+from app.persistence.chat_repository import build_chat_repository
 from app.services.document_storage import DocumentStorage
 from app.services.reading_service import ReadingService
 from app.utils.logging import configure_logging, get_logger
@@ -37,6 +38,7 @@ def create_app(
     auth_enabled: bool | None = None,
     auth_password_hash: str | None = None,
     auth_session_secret: str | None = None,
+    document_storage: DocumentStorage | None = None,
 ) -> FastAPI:
     load_dotenv()
     configure_logging()
@@ -56,8 +58,10 @@ def create_app(
     logger.info("认证开关：%s", auth_settings.enabled)
 
     app.state.auth_settings = auth_settings
-    app.state.reading_service = service or ReadingService()
-    app.state.document_storage = DocumentStorage(project_config)
+    app.state.reading_service = service or ReadingService(
+        chat_repository=build_chat_repository(project_config),
+    )
+    app.state.document_storage = document_storage or DocumentStorage(project_config)
 
     @app.middleware("http")
     async def request_logging_middleware(request: Request, call_next):

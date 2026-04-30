@@ -218,6 +218,43 @@ label span {
   padding-right: 2px;
 }
 
+.sessions-section {
+  min-height: 0;
+}
+
+.sessions-list {
+  max-height: 190px;
+  overflow: auto;
+  display: grid;
+  gap: 8px;
+  padding-right: 2px;
+}
+
+.session-item {
+  width: 100%;
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.62);
+  color: var(--ink);
+}
+
+.session-item.active {
+  border-color: rgba(69, 107, 88, 0.42);
+  background: rgba(111, 143, 114, 0.14);
+}
+
+.session-item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-item small {
+  color: var(--muted);
+}
+
 .card-item {
   border: 1px solid var(--line);
   border-radius: var(--radius);

@@ -16,7 +16,7 @@
   - 密码输入与登录提交
 - `src/app/web/index.html`
   - 全屏聊天工作台
-  - 左侧会话信息、文档上传、成长卡片列表
+  - 左侧会话信息、历史会话切换、文档上传、成长卡片列表
   - 右侧 AI 聊天流与输入框
 - `src/app/web/assets/styles.css`
   - 全局样式与响应式布局
@@ -58,16 +58,24 @@
 2. 页面立即追加用户气泡，并创建助手占位气泡。
 3. 前端连接 `WebSocket /ws/chat`，发送聊天载荷。
 4. 后端返回 `accepted`、`chunk`、`done` 或 `error` 事件；前端把 `chunk` 逐段追加到助手气泡。
-5. 普通聊天不会生成成长卡片。
+5. 对话完成后刷新左侧历史会话列表。
+6. 普通聊天不会生成成长卡片。
 
-### 5.2 生成成长卡片
+### 5.2 历史会话切换
+
+1. 页面初始化时调用 `GET /threads` 读取当前默认用户的会话列表。
+2. 点击历史会话后调用 `GET /threads/{thread_id}/messages`。
+3. 前端清空当前聊天流并按 `role` 回放消息。
+4. 后续发送继续使用该 `thread_id`。
+
+### 5.3 生成成长卡片
 
 1. 点击左侧“生成成长卡片”。
 2. 前端调用 `POST /threads/{thread_id}/cards/generate`。
 3. 后端总结上次归档后的聊天内容并返回成长卡片。
 4. 前端刷新左侧成长卡片列表。
 
-### 5.3 上传文档
+### 5.4 上传文档
 
 上传按钮调用 `POST /documents/upload`。存储后端由 `src/app/config.yaml` 的 `storage` 段控制。
 
@@ -133,7 +141,32 @@
 | `growth_card` | `object \| null` | 普通聊天为 `null` |
 | `response` | `string` | 助手回复文本 |
 
-### 6.4 归档接口 `POST /threads/{thread_id}/cards/generate`
+### 6.4 当前用户接口 `GET /users/current`
+
+响应：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `user.id` | `string` | 当前默认用户 ID |
+| `user.username` | `string` | 当前默认用户名 |
+| `user.display_name` | `string` | 展示名 |
+
+### 6.5 会话列表接口 `GET /threads`
+
+响应：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `user` | `object` | 当前默认用户 |
+| `threads` | `object[]` | 当前用户的会话列表 |
+
+每个 `thread` 包含：`id/user_id/title/book_title/author/created_at/updated_at/last_message_at/message_count`。
+
+### 6.6 会话消息接口 `GET /threads/{thread_id}/messages`
+
+每条消息包含：`id/session_id/user_id/role/content/created_at`。AI 消息的 `user_id` 是模型名称。
+
+### 6.7 归档接口 `POST /threads/{thread_id}/cards/generate`
 
 请求：
 
@@ -145,7 +178,7 @@
 
 响应：同 `/chat`，但会返回 `analysis_object` 和 `growth_card`。
 
-### 6.5 文档上传接口 `POST /documents/upload`
+### 6.8 文档上传接口 `POST /documents/upload`
 
 请求：`multipart/form-data`，字段名 `file`。
 
@@ -158,7 +191,7 @@
 | `storage_backend` | `string` | 存储后端 |
 | `url` | `string \| null` | 文件位置 |
 
-### 6.6 记忆接口 `GET /threads/{thread_id}/memory`
+### 6.9 记忆接口 `GET /threads/{thread_id}/memory`
 
 响应：
 
@@ -167,7 +200,7 @@
 | `thread_id` | `string` | 会话 ID |
 | `memory` | `string[]` | 记忆摘要列表 |
 
-### 6.7 卡片接口 `GET /threads/{thread_id}/cards`
+### 6.10 卡片接口 `GET /threads/{thread_id}/cards`
 
 响应：
 
@@ -224,6 +257,7 @@ pytest -q tests/test_frontend.py tests/test_auth_login.py
 ## 11. 后续前端扩展建议
 
 - 把 markdown 文本改成真正的 markdown 渲染组件。
-- 增加“历史会话切换”与“卡片筛选/搜索”。
+- 增加用户切换入口与多用户隔离展示。
+- 增加卡片筛选/搜索。
 - 增加加载态骨架屏和错误提示分级展示。
 - 引入前端框架（React/Vue）做状态管理与组件化。

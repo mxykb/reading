@@ -15,7 +15,9 @@ dependencies = [
   "pyhocon>=0.3.61",
   "itsdangerous>=2.2.0",
   "python-multipart>=0.0.9",
-  "minio>=7.2.7"
+  "minio>=7.2.7",
+  "pymysql>=1.1.1",
+  "cryptography>=42.0.0"
 ]
 
 [project.optional-dependencies]

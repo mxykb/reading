@@ -1,5 +1,6 @@
 const form = document.getElementById("chat-form");
 const submitBtn = document.getElementById("submit-btn");
+const newThreadBtn = document.getElementById("new-thread-btn");
 const generateCardBtn = document.getElementById("generate-card-btn");
 const refreshBtn = document.getElementById("refresh-btn");
 const logoutBtn = document.getElementById("logout-btn");
@@ -13,6 +14,8 @@ const messageInput = document.getElementById("message");
 const apiBaseInput = document.getElementById("api-base");
 
 const chatStream = document.getElementById("chat-stream");
+const sessionsList = document.getElementById("sessions-list");
+const sessionsCount = document.getElementById("sessions-count");
 const cardsList = document.getElementById("cards-list");
 const cardsCount = document.getElementById("cards-count");
 const requestStatus = document.getElementById("request-status");
@@ -127,9 +130,21 @@ function appendMessage(role, content) {
   return bubble;
 }
 
+function clearChatStream() {
+  chatStream.innerHTML = "";
+}
+
 function updateMessageBubble(bubble, content) {
   bubble.textContent = content;
   chatStream.scrollTop = chatStream.scrollHeight;
+}
+
+function startNewThread() {
+  threadInput.value = `thread-${Date.now()}`;
+  clearChatStream();
+  appendMessage("assistant", "今天从哪一段文字开始？");
+  renderSessions(window.__readingSessions || []);
+  refreshCards().catch(() => setStatus("就绪"));
 }
 
 function sendChatOverWebSocket(payload, handlers = {}) {
@@ -256,6 +271,80 @@ function renderCards(cards) {
   });
 }
 
+function renderSessions(threads) {
+  window.__readingSessions = threads || [];
+  sessionsList.innerHTML = "";
+  sessionsCount.textContent = String(window.__readingSessions.length);
+  if (!threads || threads.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty-text";
+    empty.textContent = "还没有聊天会话";
+    sessionsList.appendChild(empty);
+    return;
+  }
+
+  const currentThreadId = ensureThreadId();
+  threads.forEach((thread) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `session-item${thread.id === currentThreadId ? " active" : ""}`;
+    const title = document.createElement("span");
+    title.textContent = safeText(thread.title);
+    const meta = document.createElement("small");
+    meta.textContent = `${thread.message_count || 0} 条消息`;
+    button.append(title, meta);
+    button.addEventListener("click", () => {
+      loadThreadMessages(thread.id).catch((error) => {
+        appendMessage("assistant", `读取会话失败：${error instanceof Error ? error.message : "unknown error"}`);
+        setStatus("失败");
+      });
+    });
+    sessionsList.appendChild(button);
+  });
+}
+
+async function loadSessions() {
+  const response = await fetchWithTimeout("/threads");
+  if (response.status === 401) {
+    window.location.href = "/login";
+    return;
+  }
+  if (!response.ok) {
+    throw new Error("无法读取历史会话");
+  }
+  const data = await response.json();
+  renderSessions(data.threads || []);
+}
+
+function renderThreadMessages(messages) {
+  clearChatStream();
+  if (!messages || messages.length === 0) {
+    appendMessage("assistant", "这个会话还没有消息，可以直接继续聊。");
+    return;
+  }
+  messages.forEach((message) => {
+    appendMessage(message.role === "assistant" ? "assistant" : "user", safeText(message.content));
+  });
+}
+
+async function loadThreadMessages(threadId) {
+  threadInput.value = threadId;
+  setStatus("读取会话");
+  const response = await fetchWithTimeout(`/threads/${encodeURIComponent(threadId)}/messages`);
+  if (response.status === 401) {
+    window.location.href = "/login";
+    return;
+  }
+  if (!response.ok) {
+    throw new Error("无法读取会话内容");
+  }
+  const data = await response.json();
+  renderThreadMessages(data.messages || []);
+  await refreshCards();
+  renderSessions(window.__readingSessions || []);
+  setStatus("就绪");
+}
+
 async function refreshCards() {
   const threadId = ensureThreadId();
   setStatus("读取卡片");
@@ -311,6 +400,7 @@ async function submitChat(event) {
     if (!assistantText) {
       updateMessageBubble(assistantBubble, safeText(data.response));
     }
+    await loadSessions();
     setStatus("就绪");
   } catch (error) {
     if (error && error.status === 401) {
@@ -349,6 +439,7 @@ async function generateCard() {
     }
     appendMessage("assistant", safeText(data.response));
     await refreshCards();
+    await loadSessions();
     setStatus("已归档");
   } catch (error) {
     appendMessage("assistant", `归档失败：${error instanceof Error ? error.message : "unknown error"}`);
@@ -405,6 +496,7 @@ messageInput.addEventListener("input", () => {
 });
 
 form.addEventListener("submit", submitChat);
+newThreadBtn.addEventListener("click", startNewThread);
 generateCardBtn.addEventListener("click", generateCard);
 refreshBtn.addEventListener("click", () => refreshCards().catch((error) => {
   appendMessage("assistant", `刷新失败：${error instanceof Error ? error.message : "unknown error"}`);
@@ -420,3 +512,4 @@ if (apiBaseInput) {
 threadInput.value = `thread-${Date.now()}`;
 appendMessage("assistant", "今天从哪一段文字开始？");
 refreshCards().catch(() => setStatus("就绪"));
+loadSessions().catch(() => setStatus("就绪"));

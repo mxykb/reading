@@ -12,14 +12,20 @@ from starlette.websockets import WebSocketDisconnect
 from app.api.schemas import (
     ChatRequest,
     ChatResponse,
+    ChatMessageResponse,
+    ChatSessionResponse,
+    CurrentUserResponse,
     DocumentUploadResponse,
     GenerateCardRequest,
     GenerateCardResponse,
     HealthResponse,
     LoginRequest,
     LoginResponse,
+    ThreadListResponse,
     ThreadCardsResponse,
+    ThreadMessagesResponse,
     ThreadMemoryResponse,
+    UserProfileResponse,
 )
 from app.auth import AuthSettings, verify_password
 from app.services.document_storage import DocumentStorage, StoredDocument
@@ -45,6 +51,39 @@ def _client_host(request: Request) -> str:
 
 def _websocket_client_host(websocket: WebSocket) -> str:
     return websocket.client.host if websocket.client else "unknown"
+
+
+def _user_response(user) -> UserProfileResponse:
+    return UserProfileResponse(
+        id=user.id,
+        username=user.username,
+        display_name=user.display_name,
+    )
+
+
+def _session_response(session) -> ChatSessionResponse:
+    return ChatSessionResponse(
+        id=session.id,
+        user_id=session.user_id,
+        title=session.title,
+        book_title=session.book_title,
+        author=session.author,
+        created_at=session.created_at,
+        updated_at=session.updated_at,
+        last_message_at=session.last_message_at,
+        message_count=session.message_count,
+    )
+
+
+def _message_response(message) -> ChatMessageResponse:
+    return ChatMessageResponse(
+        id=message.id,
+        session_id=message.session_id,
+        user_id=message.user_id,
+        role=message.role,
+        content=message.content,
+        created_at=message.created_at,
+    )
 
 
 def get_service(request: Request) -> ReadingService:
@@ -228,6 +267,43 @@ def auth_status(
         authed,
     )
     return LoginResponse(success=authed, message=message)
+
+
+@router.get("/users/current", response_model=CurrentUserResponse)
+def get_current_user(
+    service: ReadingService = Depends(get_service),
+    _: None = Depends(require_auth),
+) -> CurrentUserResponse:
+    """读取当前业务用户。当前阶段固定为默认用户。"""
+    return CurrentUserResponse(user=_user_response(service.get_current_user()))
+
+
+@router.get("/threads", response_model=ThreadListResponse)
+def list_threads(
+    service: ReadingService = Depends(get_service),
+    _: None = Depends(require_auth),
+) -> ThreadListResponse:
+    """列出当前用户的聊天会话，供前端侧边栏切换。"""
+    user = service.get_current_user()
+    threads = service.list_chat_sessions()
+    return ThreadListResponse(
+        user=_user_response(user),
+        threads=[_session_response(item) for item in threads],
+    )
+
+
+@router.get("/threads/{thread_id}/messages", response_model=ThreadMessagesResponse)
+def list_thread_messages(
+    thread_id: str,
+    service: ReadingService = Depends(get_service),
+    _: None = Depends(require_auth),
+) -> ThreadMessagesResponse:
+    """读取某个会话的聊天消息，AI 消息的 user_id 为模型名称。"""
+    messages = service.list_chat_messages(thread_id)
+    return ThreadMessagesResponse(
+        thread_id=thread_id,
+        messages=[_message_response(item) for item in messages],
+    )
 
 
 @router.post("/chat", response_model=ChatResponse)

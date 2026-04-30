@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlparse
 from uuid import uuid4
 
 from app.config_utils import get_project_config_path, load_project_config
@@ -29,11 +31,12 @@ class DocumentStorage:
         self.backend = str(storage_config.get("backend") or "local").lower()
         self.local_dir = Path(storage_config.get("local_dir") or "runtime/uploads").resolve()
         self.minio_config = storage_config.get("minio", {})
+        self.object_prefix = str(self.minio_config.get("object_prefix") or "reading-growth").strip("/")
         self.local_dir.mkdir(parents=True, exist_ok=True)
         logger.info("初始化文档存储：后端：%s 本地目录：%s", self.backend, self.local_dir)
 
     def save(self, *, filename: str, content: bytes, content_type: str | None = None) -> StoredDocument:
-        object_name = f"{uuid4().hex}-{Path(filename).name}"
+        object_name = self._build_object_name(filename)
         if self.backend == "minio":
             return self._save_to_minio(
                 filename=filename,
@@ -43,8 +46,19 @@ class DocumentStorage:
             )
         return self._save_to_local(filename=filename, object_name=object_name, content=content)
 
+    def _build_object_name(self, filename: str) -> str:
+        now = datetime.now(timezone.utc)
+        safe_name = Path(filename).name.strip().replace("\\", "-").replace("/", "-")
+        safe_name = "-".join(safe_name.split()) or "uploaded-document"
+        return (
+            f"{self.object_prefix}/documents/"
+            f"{now:%Y/%m/%d}/"
+            f"{uuid4().hex}-{safe_name}"
+        )
+
     def _save_to_local(self, *, filename: str, object_name: str, content: bytes) -> StoredDocument:
         target = self.local_dir / object_name
+        target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)
         logger.info("文档保存到本地：%s", target)
         return StoredDocument(
@@ -69,11 +83,13 @@ class DocumentStorage:
         except ImportError as exc:  # pragma: no cover - depends on optional runtime install
             raise RuntimeError("MinIO backend requires `minio` package. Please install dependencies first.") from exc
 
-        endpoint = self.minio_config.get("endpoint")
+        raw_endpoint = str(self.minio_config.get("endpoint") or "")
         access_key = self.minio_config.get("access_key")
         secret_key = self.minio_config.get("secret_key")
         bucket = self.minio_config.get("bucket")
-        secure = bool(self.minio_config.get("secure", False))
+        parsed_endpoint = urlparse(raw_endpoint)
+        endpoint = parsed_endpoint.netloc if parsed_endpoint.scheme else raw_endpoint
+        secure = parsed_endpoint.scheme == "https" if parsed_endpoint.scheme else bool(self.minio_config.get("secure", False))
         if not all([endpoint, access_key, secret_key, bucket]):
             raise RuntimeError("MinIO config requires endpoint/access_key/secret_key/bucket.")
 
