@@ -1,7 +1,9 @@
+from types import SimpleNamespace
+
 from fastapi.testclient import TestClient
 
 from app.auth import hash_password
-from app.llm.client import MockReadingCoachLLM
+from app.llm.client import MockReadingCoachLLM, RegistryReadingCoachLLM
 from app.main import create_app
 from app.services.reading_service import ReadingService
 
@@ -65,4 +67,48 @@ def test_websocket_chat_requires_login_when_auth_enabled() -> None:
         event = websocket.receive_json()
 
     assert event == {"type": "error", "status": 401, "detail": "Unauthorized"}
+
+
+class FlakyStreamModel:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def stream(self, prompt: str):
+        self.calls += 1
+        if self.calls == 1:
+            raise RuntimeError("Connection error.")
+        yield SimpleNamespace(content="连接恢复后的回答")
+
+
+def test_websocket_chat_retries_transient_model_connection_error() -> None:
+    model = FlakyStreamModel()
+    app = create_app(
+        service=ReadingService(llm=RegistryReadingCoachLLM(llm=model, retry_delay_seconds=0)),
+        auth_enabled=False,
+    )
+    client = TestClient(app)
+
+    with client.websocket_connect("/ws/chat") as websocket:
+        websocket.send_json(
+            {
+                "thread_id": "ws-thread-retry",
+                "message": "你读过马伯庸的《太白金星有点烦》吗",
+                "book_title": None,
+                "author": None,
+                "mode": None,
+            }
+        )
+
+        assert websocket.receive_json() == {"type": "accepted", "thread_id": "ws-thread-retry"}
+        events = []
+        done = None
+        while done is None:
+            event = websocket.receive_json()
+            events.append(event)
+            if event["type"] in {"done", "error"}:
+                done = event
+
+    assert model.calls == 2
+    assert all(event["type"] != "error" for event in events)
+    assert done["response"] == "连接恢复后的回答"
 

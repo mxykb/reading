@@ -53,6 +53,7 @@ ADMIN_FILE = WEB_DIR / "admin.html"
 ADMIN_GATE_TRIGGER = "我要进入后台"
 ADMIN_GATE_PENDING_KEY = "admin_gate_pending"
 ADMIN_TICKET_TTL_SECONDS = 300
+ADMIN_GATE_TTL_SECONDS = 300
 
 
 def _request_id(request: Request) -> str:
@@ -275,6 +276,30 @@ def _admin_ticket_store(app) -> dict[str, float]:
     return store
 
 
+def _admin_gate_store(app) -> dict[str, float]:
+    store: dict[str, float] | None = getattr(app.state, "admin_gate_pending_sessions", None)
+    if store is None:
+        store = {}
+        app.state.admin_gate_pending_sessions = store
+    now = time()
+    expired = [key for key, expires_at in store.items() if expires_at <= now]
+    for key in expired:
+        store.pop(key, None)
+    return store
+
+
+def _mark_admin_gate_pending(app, key: str) -> None:
+    _admin_gate_store(app)[key] = time() + ADMIN_GATE_TTL_SECONDS
+
+
+def _is_admin_gate_pending(app, key: str) -> bool:
+    return key in _admin_gate_store(app)
+
+
+def _clear_admin_gate_pending(app, key: str) -> None:
+    _admin_gate_store(app).pop(key, None)
+
+
 def _issue_admin_ticket(app) -> str:
     token = token_urlsafe(24)
     _admin_ticket_store(app)[token] = time() + ADMIN_TICKET_TTL_SECONDS
@@ -294,10 +319,15 @@ def _handle_admin_gate_message(
     message: str,
     admin_auth: AdminAuthSettings,
     ticket_issuer: Callable[[], str] | None = None,
+    is_gate_pending: Callable[[], bool] | None = None,
+    mark_gate_pending: Callable[[], None] | None = None,
+    clear_gate_pending: Callable[[], None] | None = None,
 ) -> ChatResponse | None:
     normalized = (message or "").strip()
     if normalized == ADMIN_GATE_TRIGGER:
         session[ADMIN_GATE_PENDING_KEY] = True
+        if mark_gate_pending is not None:
+            mark_gate_pending()
         return ChatResponse(
             thread_id=thread_id,
             mode=None,
@@ -306,11 +336,14 @@ def _handle_admin_gate_message(
             response="请输入后台密码。这个请求不会保存到聊天记忆中。",
         )
 
-    if not session.get(ADMIN_GATE_PENDING_KEY):
+    pending = bool(session.get(ADMIN_GATE_PENDING_KEY)) or bool(is_gate_pending and is_gate_pending())
+    if not pending:
         return None
 
     if admin_auth.enabled and verify_password(normalized, admin_auth.password_hash):
         session.pop(ADMIN_GATE_PENDING_KEY, None)
+        if clear_gate_pending is not None:
+            clear_gate_pending()
         session[admin_auth.session_key] = True
         admin_url = "/__admin"
         if ticket_issuer is not None:
@@ -324,6 +357,8 @@ def _handle_admin_gate_message(
         )
 
     session[ADMIN_GATE_PENDING_KEY] = True
+    if mark_gate_pending is not None:
+        mark_gate_pending()
     return ChatResponse(
         thread_id=thread_id,
         mode=None,
@@ -683,6 +718,8 @@ async def chat_websocket(websocket: WebSocket) -> None:
         await websocket.close(code=1011)
         return
 
+    session_cookie = websocket.cookies.get("session")
+
     while True:
         try:
             raw_payload = await websocket.receive_json()
@@ -707,6 +744,21 @@ async def chat_websocket(websocket: WebSocket) -> None:
             message=payload.message,
             admin_auth=admin_auth,
             ticket_issuer=lambda: _issue_admin_ticket(websocket.app),
+            is_gate_pending=(
+                (lambda: _is_admin_gate_pending(websocket.app, session_cookie))
+                if session_cookie
+                else None
+            ),
+            mark_gate_pending=(
+                (lambda: _mark_admin_gate_pending(websocket.app, session_cookie))
+                if session_cookie
+                else None
+            ),
+            clear_gate_pending=(
+                (lambda: _clear_admin_gate_pending(websocket.app, session_cookie))
+                if session_cookie
+                else None
+            ),
         )
         if admin_gate_response is not None:
             await websocket.send_json({"type": "accepted", "thread_id": payload.thread_id})

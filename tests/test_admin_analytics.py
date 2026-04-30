@@ -172,3 +172,49 @@ def test_websocket_admin_gate_does_not_persist_messages() -> None:
     admin_status = client.get("/admin/auth/status")
     assert admin_status.status_code == 200
     assert admin_status.json()["success"] is True
+
+
+def test_websocket_admin_gate_survives_frontend_per_message_connections() -> None:
+    client, _ = build_admin_client()
+    assert client.post("/auth/login", json={"password": "user-pass"}).status_code == 200
+
+    with client.websocket_connect("/ws/chat") as websocket:
+        websocket.send_json(
+            {
+                "thread_id": "admin-gate-new-socket",
+                "message": "我要进入后台",
+                "book_title": None,
+                "author": None,
+                "mode": None,
+            }
+        )
+        assert websocket.receive_json() == {"type": "accepted", "thread_id": "admin-gate-new-socket"}
+        gate_done = websocket.receive_json()
+        assert gate_done["type"] == "done"
+        assert "后台密码" in gate_done["response"]
+
+    with client.websocket_connect("/ws/chat") as websocket:
+        websocket.send_json(
+            {
+                "thread_id": "admin-gate-new-socket",
+                "message": "admin-pass",
+                "book_title": None,
+                "author": None,
+                "mode": None,
+            }
+        )
+        assert websocket.receive_json() == {"type": "accepted", "thread_id": "admin-gate-new-socket"}
+        second_events = []
+        done = None
+        while done is None:
+            event = websocket.receive_json()
+            second_events.append(event)
+            if event["type"] == "done":
+                done = event
+
+    assert "/__admin" in done["response"]
+    assert all(event["type"] != "chunk" for event in second_events)
+
+    messages = client.get("/threads/admin-gate-new-socket/messages")
+    assert messages.status_code == 200
+    assert messages.json()["messages"] == []

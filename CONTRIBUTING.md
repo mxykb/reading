@@ -62,6 +62,33 @@
 
 ## 处理记录
 
+### 2026-04-30 - 修复前端发送框被裁剪
+
+- 分支：`codex/fix-chat-connection-error`
+- 请求：用户反馈主界面的发送框不见了，前端看不到输入区域。
+- 背景：本轮继续在当前修复分支上处理；通过 Playwright 复现发现 `textarea` 和“发送”按钮仍在 DOM 中，但 `.chat-panel` 被浏览器按内容撑到约 995px，高于 720px 视口；外层 `.app-shell` 设置了 `overflow: hidden`，导致底部 composer 被裁掉。第一轮只给 `.chat-panel` 和 `.chat-stream` 加收缩约束后仍未解决，进一步确认根因是 `.app-shell` 的隐式 grid 行仍按内容高度计算。
+- 改动：给 `.app-shell` 明确设置 `grid-template-rows: minmax(0, 1fr)`；给 `.chat-panel` 增加 `min-height: 0`、`height: 100%` 和 `overflow: hidden`；给 `.chat-stream` 增加 `min-height: 0`，让聊天流成为可滚动区域并把发送框保留在视口内；前端静态测试增加对应布局契约；`.gitignore` 忽略 Playwright 截图输出目录 `output/`。
+- 验证：先运行 `uv run pytest -q tests/test_frontend.py::test_frontend_login_page_and_assets`，观察到缺少布局约束的预期失败；实现后同一测试通过。使用 Playwright 在 `1280x720` 视口复现并验证，修复后 `.chat-panel` 高度为 720px，`.composer` 位于 y=627、bottom=696，输入框和“发送”按钮均可见。完整 `uv run pytest -q` 通过，结果为 23 passed、170 warnings；`git diff --check` 无空白错误，仅提示 Windows 换行转换。
+- 后续：若后续调整移动端布局，需要额外做窄屏视觉验证。
+
+### 2026-04-30 - 修复聊天模型连接瞬断失败
+
+- 分支：`codex/fix-chat-connection-error`
+- 请求：用户发送“你读过马伯庸的《太白金星有点烦》吗”后，前端显示“请求失败：chat failed: Connection error.”，需要避免普通聊天因为模型连接瞬断直接失败。
+- 背景：已按约定读取 `AGENTS.md` 和本文件；`git pull --ff-only` 因上一轮本地任务分支没有 upstream 失败，随后执行 `git fetch origin` 并切到本轮分支。trace 显示请求已经进入 `/ws/chat` 并通过参数校验，失败点是模型流式普通对话阶段的 `Connection error.`；同一 DashScope 端点的 TCP/HTTP 探测和后续真实模型调用可成功，判断为上游模型连接瞬时失败而非前端未发送或中文书名解析错误。
+- 改动：在 `RegistryReadingCoachLLM` 中增加仅针对连接/超时类瞬时错误的有限重试；流式输出尚未产生任何 chunk 时允许重试，已输出内容后不重试，避免重复内容；新增 WebSocket 回归测试，覆盖第一次模型 stream 抛出 `Connection error.`、第二次恢复后前端收到正常 `done` 响应。
+- 验证：先运行 `uv run pytest -q tests/test_websocket_chat.py::test_websocket_chat_retries_transient_model_connection_error`，观察到旧行为只调用一次模型并返回 error 的预期失败；实现后同一测试通过。随后运行 `uv run pytest -q tests/test_websocket_chat.py tests/test_admin_analytics.py tests/test_frontend.py`，结果为 8 passed、90 warnings；完整 `uv run pytest -q` 通过，结果为 23 passed、170 warnings。`git diff --check` 无空白错误，仅提示 Windows 换行转换。使用当前真实 DashScope 配置直接调用用户原句，确认可返回“你好。马伯庸的《太白金星有点...”开头的模型响应。测试前发现旧 uvicorn 进程占用 `.venv` 导致 `xxhash` 半卸载，已停止本项目旧进程并通过 `uv sync` 修复环境；最后用当前分支重启 `127.0.0.1:8011` 并确认 `/health` 返回 200。
+- 后续：如果模型服务持续不可达，重试后仍会返回错误；后续可增加多 provider 自动降级或更友好的模型不可用提示。
+
+### 2026-04-30 - 修复后台暗门 WebSocket 密码丢失
+
+- 分支：`codex/fix-admin-gate-websocket-password`
+- 请求：用户在主界面输入“我要进入后台”后，第二次输入后台密码却被大模型处理，需要修复。
+- 背景：当前 `main` 已包含隐藏后台功能；主前端每次发送都会新建 WebSocket。第一次 WebSocket 里写入的 `admin_gate_pending` 不会通过 HTTP 响应写回 cookie，因此第二次新 WebSocket 不知道该拦截后台密码。
+- 改动：新增复现测试，覆盖两次独立 WebSocket 连接的暗门流程；后端新增按登录 session cookie 绑定的短期后台暗门 pending store，第一次触发后 5 分钟内同一 session 的新 WebSocket 会把下一条消息当后台密码处理，成功后清理 pending 并返回带 ticket 的 `/__admin` 链接。
+- 验证：先运行 `uv run pytest -q tests/test_admin_analytics.py::test_websocket_admin_gate_survives_frontend_per_message_connections` 观察到密码被 Mock LLM 回复的预期失败；实现后同一测试通过。
+- 后续：完整测试在本轮最终验证中执行；如后续改为前端复用单个 WebSocket，本后端保护仍可保留作为兜底。
+
 ### 2026-04-30 - 隐藏后台与会话统计
 
 - 分支：`codex/add-admin-session-analytics`

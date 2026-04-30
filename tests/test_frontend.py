@@ -42,7 +42,11 @@ def test_frontend_login_page_and_assets() -> None:
 
     styles = client.get("/assets/styles.css")
     assert styles.status_code == 200
-    assert "--accent" in styles.text
+    styles_text = styles.text.replace("\r\n", "\n")
+    assert "--accent" in styles_text
+    assert ".app-shell {\n  height: 100vh;\n  display: grid;\n  grid-template-columns: 340px minmax(0, 1fr);\n  grid-template-rows: minmax(0, 1fr);" in styles_text
+    assert ".chat-panel {\n  min-width: 0;\n  min-height: 0;\n  height: 100%;" in styles_text
+    assert ".chat-stream {\n  min-height: 0;" in styles_text
 
     admin_page = client.get("/__admin")
     assert admin_page.status_code == 200

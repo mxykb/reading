@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from time import sleep
 from typing import Any, Protocol
 
 from pydantic import BaseModel
@@ -17,6 +18,24 @@ from app.utils.logging import get_logger
 from app.utils.tracing import get_active_trace_collector
 
 logger = get_logger(__name__)
+
+TRANSIENT_LLM_ERROR_KEYWORDS = (
+    "connection error",
+    "connect error",
+    "connection reset",
+    "connection aborted",
+    "timed out",
+    "timeout",
+    "temporarily unavailable",
+)
+
+
+def _is_transient_llm_error(exc: Exception) -> bool:
+    exc_name = type(exc).__name__.lower()
+    message = str(exc).lower()
+    if "connection" in exc_name or "timeout" in exc_name:
+        return True
+    return any(keyword in message for keyword in TRANSIENT_LLM_ERROR_KEYWORDS)
 
 
 class ClassificationResult(BaseModel):
@@ -74,11 +93,15 @@ class RegistryReadingCoachLLM:
         *,
         llm: Any,
         prompt_manager: PromptManager | None = None,
+        connection_retry_attempts: int = 2,
+        retry_delay_seconds: float = 0.5,
     ) -> None:
         # Prompt manager handles loading and rendering prompt templates.
         self.prompt_manager = prompt_manager or PromptManager()
         # Concrete LangChain chat model, e.g. Qwen/DeepSeek OpenAI-compatible model.
         self.model = llm
+        self.connection_retry_attempts = max(1, connection_retry_attempts)
+        self.retry_delay_seconds = max(0.0, retry_delay_seconds)
 
         model_name = getattr(llm, "model_name", None) or getattr(llm, "model", None)
         logger.info(
@@ -86,6 +109,24 @@ class RegistryReadingCoachLLM:
             type(llm).__name__,
             model_name,
         )
+
+    def _invoke_with_connection_retry(self, action: Callable[[], Any], *, operation: str) -> Any:
+        for attempt in range(1, self.connection_retry_attempts + 1):
+            try:
+                return action()
+            except Exception as exc:
+                if attempt >= self.connection_retry_attempts or not _is_transient_llm_error(exc):
+                    raise
+                logger.warning(
+                    "模型连接失败，准备重试：操作：%s 尝试：%d/%d 错误：%s",
+                    operation,
+                    attempt + 1,
+                    self.connection_retry_attempts,
+                    exc,
+                )
+                if self.retry_delay_seconds > 0:
+                    sleep(self.retry_delay_seconds)
+        raise RuntimeError("unreachable LLM retry state")
 
     def _render_chat_prompt(
         self,
@@ -160,7 +201,10 @@ class RegistryReadingCoachLLM:
             )
 
         try:
-            raw = self.model.invoke(prompt)
+            raw = self._invoke_with_connection_retry(
+                lambda: self.model.invoke(prompt),
+                operation="普通对话",
+            )
             answer = str(getattr(raw, "content", raw)).strip()
             logger.info("普通对话完成：回复长度：%d", len(answer))
             if collector is not None and trace_step_idx is not None:
@@ -223,12 +267,30 @@ class RegistryReadingCoachLLM:
                 response_parts.append(response)
                 yield response
             else:
-                for raw_chunk in stream(prompt):
-                    text = self._chunk_to_text(raw_chunk)
-                    if not text:
-                        continue
-                    response_parts.append(text)
-                    yield text
+                for attempt in range(1, self.connection_retry_attempts + 1):
+                    try:
+                        for raw_chunk in stream(prompt):
+                            text = self._chunk_to_text(raw_chunk)
+                            if not text:
+                                continue
+                            response_parts.append(text)
+                            yield text
+                        break
+                    except Exception as exc:
+                        if (
+                            response_parts
+                            or attempt >= self.connection_retry_attempts
+                            or not _is_transient_llm_error(exc)
+                        ):
+                            raise
+                        logger.warning(
+                            "流式模型连接失败且尚未输出内容，准备重试：尝试：%d/%d 错误：%s",
+                            attempt + 1,
+                            self.connection_retry_attempts,
+                            exc,
+                        )
+                        if self.retry_delay_seconds > 0:
+                            sleep(self.retry_delay_seconds)
         except Exception as exc:
             if collector is not None and trace_step_idx is not None:
                 collector.end_step(trace_step_idx, error=str(exc))
