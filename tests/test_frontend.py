@@ -30,6 +30,7 @@ def test_frontend_login_page_and_assets() -> None:
     assert app_script.status_code == 200
     assert "/ws/chat" in app_script.text
     assert "new WebSocket" in app_script.text
+    assert "__admin" not in app_script.text
     user_bubble_index = app_script.text.find('appendMessage("user", message)')
     websocket_send_index = app_script.text.find("const data = await sendChatOverWebSocket")
     assert user_bubble_index != -1
@@ -42,3 +43,11 @@ def test_frontend_login_page_and_assets() -> None:
     styles = client.get("/assets/styles.css")
     assert styles.status_code == 200
     assert "--accent" in styles.text
+
+    admin_page = client.get("/__admin")
+    assert admin_page.status_code == 200
+    assert "admin-app" in admin_page.text
+
+    admin_script = client.get("/assets/admin.js")
+    assert admin_script.status_code == 200
+    assert "/admin/users" in admin_script.text

@@ -25,6 +25,7 @@
 - 支持密码登录（单密码，无用户体系），登录后才能进入主页和调用核心接口
 - 后端已有默认用户系统，当前固定为 `default-user`，为后续用户切换预留
 - 普通聊天会话和消息可持久化到 MySQL；AI 消息的 `user_id` 记录模型名称
+- 隐藏后台 `/__admin` 可按用户/会话查看逐轮 token、耗时和模式统计，需独立后台密码
 - 调试追踪落盘（每次 `/chat` / `/ws/chat` 的 LLM 输入/输出、耗时、最终结果）
 - 普通聊天与成长卡片归档已拆分：前端普通聊天走 `/ws/chat` 实时接收，HTTP `/chat` 保留兼容；点击“生成成长卡片”才归档
 - 文档上传支持本地存储/MinIO，MinIO 对象名使用项目/类型/日期前缀，连接配置写在 `src/app/config.yaml`
@@ -48,10 +49,12 @@ src/
     web/
       index.html
       login.html
+      admin.html
       assets/
         styles.css
         app.js
         login.js
+        admin.js
     registry/
       __init__.py
       registrable.py
@@ -152,6 +155,8 @@ flowchart TD
 - 普通 `/chat` / `/ws/chat` 不写入成长卡片，但会把聊天消息写入会话仓储。
 - 当前默认用户为 `default-user`；前端可在侧边栏切换该用户下的历史会话并继续聊。
 - MySQL 消息表中，用户消息的 `user_id` 是默认用户 ID，AI 消息的 `user_id` 是模型名称。
+- AI 消息会额外记录后台统计字段：识别模式、估算 token、耗时。
+- 输入 `我要进入后台` 会触发隐藏后台验证流程，触发语和后台密码尝试不会写入聊天记忆。
 - 点击生成成长卡片时，系统会总结上次归档后的聊天内容。
 - `update_memory_node` 将成长卡片摘要写入 `MemoryRepository`。
 - `history_qa_node` 会真实读取 `session_memory_log`，基于历史沉淀回答问题。

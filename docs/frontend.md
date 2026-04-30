@@ -6,6 +6,7 @@
 
 - 登录页：`/login`
 - 主页面：`/`
+- 隐藏后台：`/__admin`
 - 静态资源：`/assets/*`
 
 目标是快速支撑 MVP 的输入、结果展示与会话回看。
@@ -18,12 +19,17 @@
   - 全屏聊天工作台
   - 左侧会话信息、历史会话切换、文档上传、成长卡片列表
   - 右侧 AI 聊天流与输入框
+- `src/app/web/admin.html`
+  - 隐藏后台页面，主界面不提供入口
+  - 左侧用户/会话导航，右侧逐轮 token、耗时、模式统计
 - `src/app/web/assets/styles.css`
   - 全局样式与响应式布局
 - `src/app/web/assets/login.js`
   - 登录逻辑
 - `src/app/web/assets/app.js`
   - 主页面交互逻辑
+- `src/app/web/assets/admin.js`
+  - 隐藏后台登录、用户/会话切换和统计渲染
 
 ## 3. 页面状态机
 
@@ -42,6 +48,13 @@
 - `ready`：渲染聊天回复或刷新成长卡片
 - `error`：展示错误信息
 
+### 隐藏后台状态
+
+- `locked`：等待输入后台密码
+- `loading`：读取用户、会话或轮次统计
+- `ready`：显示用户统计和当前会话逐轮明细
+- `error`：后台密码错误或统计接口失败
+
 ## 4. 登录流程
 
 1. 用户访问 `/`，未登录会被后端重定向到 `/login`。
@@ -49,6 +62,8 @@
 3. 登录成功后跳回 `/`。
 4. 前端在业务请求遇到 `401` 时自动跳转 `/login`。
 5. 点击“退出登录”调用 `POST /auth/logout`。
+
+后台登录不复用普通登录密码；`/__admin` 页面调用 `POST /admin/auth/login`，成功后才能读取 `/admin/*` 统计接口。
 
 ## 5. 主页面交互流程
 
@@ -78,6 +93,17 @@
 ### 5.4 上传文档
 
 上传按钮调用 `POST /documents/upload`。存储后端由 `src/app/config.yaml` 的 `storage` 段控制。
+
+### 5.5 隐藏后台
+
+1. 用户直接访问 `/__admin`，或在聊天中输入 `我要进入后台` 并通过后台密码验证后获得隐藏链接。
+2. 后台页不在主界面展示入口。
+3. 输入后台密码后调用 `POST /admin/auth/login`。
+4. 登录成功后读取 `GET /admin/users`。
+5. 点击用户后读取 `GET /admin/users/{user_id}/sessions`。
+6. 点击会话后读取 `GET /admin/sessions/{session_id}/turns`，展示每轮对话的 token、耗时和识别模式。
+
+暗门触发语和后台密码尝试由后端在普通聊天落库前拦截，不保存到聊天记忆。
 
 ## 6. 前后端数据契约（字段逐项）
 
@@ -209,6 +235,25 @@
 | `thread_id` | `string` | 会话 ID |
 | `cards` | `object[]` | 卡片列表 |
 
+### 6.11 隐藏后台接口
+
+后台登录接口：
+
+| 接口 | 前端用途 |
+|---|---|
+| `GET /admin/auth/status` | 判断是否已进入后台 |
+| `POST /admin/auth/login` | 后台密码登录 |
+| `POST /admin/auth/logout` | 退出后台 |
+| `POST /admin/auth/ticket` | 消费聊天暗门返回的短期票据 |
+
+后台统计接口：
+
+| 接口 | 前端用途 |
+|---|---|
+| `GET /admin/users` | 渲染左侧用户列表和用户级统计 |
+| `GET /admin/users/{user_id}/sessions` | 渲染所选用户的会话列表 |
+| `GET /admin/sessions/{session_id}/turns` | 渲染所选会话逐轮明细 |
+
 ## 7. 前端错误处理规范
 
 ### 7.1 状态码处理
@@ -230,7 +275,7 @@
 ## 8. 样式与布局说明
 
 - 视觉：简洁、留白、半透明面板，偏文艺和 Apple 风
-- 布局：桌面左侧功能栏 + 右侧全屏聊天，移动端上下排列
+- 布局：主页面为桌面左侧功能栏 + 右侧全屏聊天；后台为左侧用户/会话导航 + 右侧统计明细，移动端上下排列
 - 字体：中文优先，英文 fallback
 - 动效：轻量 reveal 动画（首屏展示）
 
@@ -247,6 +292,7 @@
 
 - 登录页与静态资源可访问：`tests/test_frontend.py`
 - 登录门禁与接口访问：`tests/test_auth_login.py`
+- 隐藏后台静态资源和主界面不暴露后台入口：`tests/test_frontend.py`
 
 执行：
 

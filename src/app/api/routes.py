@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
+from secrets import token_urlsafe
+from time import time
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, WebSocket
@@ -10,6 +13,13 @@ from starlette.concurrency import iterate_in_threadpool
 from starlette.websockets import WebSocketDisconnect
 
 from app.api.schemas import (
+    AdminChatTurnResponse,
+    AdminSessionListResponse,
+    AdminSessionSummaryResponse,
+    AdminSessionTurnsResponse,
+    AdminTicketRequest,
+    AdminUserListResponse,
+    AdminUserSummaryResponse,
     ChatRequest,
     ChatResponse,
     ChatMessageResponse,
@@ -27,7 +37,7 @@ from app.api.schemas import (
     ThreadMemoryResponse,
     UserProfileResponse,
 )
-from app.auth import AuthSettings, verify_password
+from app.auth import AdminAuthSettings, AuthSettings, verify_password
 from app.services.document_storage import DocumentStorage, StoredDocument
 from app.services.reading_service import ReadingService
 from app.utils.logging import get_logger
@@ -39,6 +49,10 @@ router = APIRouter()
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 INDEX_FILE = WEB_DIR / "index.html"
 LOGIN_FILE = WEB_DIR / "login.html"
+ADMIN_FILE = WEB_DIR / "admin.html"
+ADMIN_GATE_TRIGGER = "我要进入后台"
+ADMIN_GATE_PENDING_KEY = "admin_gate_pending"
+ADMIN_TICKET_TTL_SECONDS = 300
 
 
 def _request_id(request: Request) -> str:
@@ -86,6 +100,52 @@ def _message_response(message) -> ChatMessageResponse:
     )
 
 
+def _admin_user_summary_response(summary) -> AdminUserSummaryResponse:
+    return AdminUserSummaryResponse(
+        id=summary.id,
+        username=summary.username,
+        display_name=summary.display_name,
+        session_count=summary.session_count,
+        message_count=summary.message_count,
+        turn_count=summary.turn_count,
+        total_tokens=summary.total_tokens,
+        avg_duration_ms=summary.avg_duration_ms,
+        last_message_at=summary.last_message_at,
+    )
+
+
+def _admin_session_summary_response(session) -> AdminSessionSummaryResponse:
+    return AdminSessionSummaryResponse(
+        id=session.id,
+        user_id=session.user_id,
+        title=session.title,
+        book_title=session.book_title,
+        author=session.author,
+        created_at=session.created_at,
+        updated_at=session.updated_at,
+        last_message_at=session.last_message_at,
+        message_count=session.message_count,
+        turn_count=session.turn_count,
+        total_tokens=session.total_tokens,
+        avg_duration_ms=session.avg_duration_ms,
+    )
+
+
+def _admin_turn_response(turn) -> AdminChatTurnResponse:
+    return AdminChatTurnResponse(
+        session_id=turn.session_id,
+        turn_index=turn.turn_index,
+        user_message=_message_response(turn.user_message),
+        assistant_message=_message_response(turn.assistant_message) if turn.assistant_message else None,
+        mode=turn.mode,
+        prompt_tokens=turn.prompt_tokens,
+        completion_tokens=turn.completion_tokens,
+        total_tokens=turn.total_tokens,
+        duration_ms=turn.duration_ms,
+        created_at=turn.created_at,
+    )
+
+
 def get_service(request: Request) -> ReadingService:
     """从 FastAPI app state 中读取 ReadingService 单例。"""
     service: ReadingService | None = getattr(request.app.state, "reading_service", None)
@@ -125,6 +185,19 @@ def get_auth_settings(request: Request) -> AuthSettings:
     return settings
 
 
+def get_admin_auth_settings(request: Request) -> AdminAuthSettings:
+    """读取隐藏后台认证配置。"""
+    settings: AdminAuthSettings | None = getattr(request.app.state, "admin_auth_settings", None)
+    if settings is None:
+        logger.error(
+            "读取后台认证配置失败：请求ID：%s 路径：%s",
+            _request_id(request),
+            request.url.path,
+        )
+        raise HTTPException(status_code=500, detail="Admin auth settings not initialized")
+    return settings
+
+
 def require_auth(
     request: Request,
     auth: AuthSettings = Depends(get_auth_settings),
@@ -155,6 +228,26 @@ def require_auth(
     raise HTTPException(status_code=401, detail="Unauthorized")
 
 
+def require_admin_auth(
+    request: Request,
+    admin_auth: AdminAuthSettings = Depends(get_admin_auth_settings),
+) -> None:
+    """隐藏后台接口认证依赖。普通登录不会通过这里。"""
+    if not admin_auth.enabled:
+        raise HTTPException(status_code=404, detail="Admin disabled")
+
+    if request.session.get(admin_auth.session_key):
+        return
+
+    logger.warning(
+        "后台认证失败：请求ID：%s 路径：%s 客户端：%s",
+        _request_id(request),
+        request.url.path,
+        _client_host(request),
+    )
+    raise HTTPException(status_code=401, detail="Admin unauthorized")
+
+
 async def _send_websocket_error(
     websocket: WebSocket,
     *,
@@ -167,6 +260,76 @@ async def _send_websocket_error(
             "status": status_code,
             "detail": detail,
         }
+    )
+
+
+def _admin_ticket_store(app) -> dict[str, float]:
+    store: dict[str, float] | None = getattr(app.state, "admin_access_tickets", None)
+    if store is None:
+        store = {}
+        app.state.admin_access_tickets = store
+    now = time()
+    expired = [token for token, expires_at in store.items() if expires_at <= now]
+    for token in expired:
+        store.pop(token, None)
+    return store
+
+
+def _issue_admin_ticket(app) -> str:
+    token = token_urlsafe(24)
+    _admin_ticket_store(app)[token] = time() + ADMIN_TICKET_TTL_SECONDS
+    return token
+
+
+def _consume_admin_ticket(app, token: str) -> bool:
+    store = _admin_ticket_store(app)
+    expires_at = store.pop(token, None)
+    return bool(expires_at and expires_at > time())
+
+
+def _handle_admin_gate_message(
+    *,
+    session: dict,
+    thread_id: str,
+    message: str,
+    admin_auth: AdminAuthSettings,
+    ticket_issuer: Callable[[], str] | None = None,
+) -> ChatResponse | None:
+    normalized = (message or "").strip()
+    if normalized == ADMIN_GATE_TRIGGER:
+        session[ADMIN_GATE_PENDING_KEY] = True
+        return ChatResponse(
+            thread_id=thread_id,
+            mode=None,
+            analysis_object=None,
+            growth_card=None,
+            response="请输入后台密码。这个请求不会保存到聊天记忆中。",
+        )
+
+    if not session.get(ADMIN_GATE_PENDING_KEY):
+        return None
+
+    if admin_auth.enabled and verify_password(normalized, admin_auth.password_hash):
+        session.pop(ADMIN_GATE_PENDING_KEY, None)
+        session[admin_auth.session_key] = True
+        admin_url = "/__admin"
+        if ticket_issuer is not None:
+            admin_url = f"/__admin?ticket={ticket_issuer()}"
+        return ChatResponse(
+            thread_id=thread_id,
+            mode=None,
+            analysis_object=None,
+            growth_card=None,
+            response=f"后台验证通过。隐藏后台地址：{admin_url}",
+        )
+
+    session[ADMIN_GATE_PENDING_KEY] = True
+    return ChatResponse(
+        thread_id=thread_id,
+        mode=None,
+        analysis_object=None,
+        growth_card=None,
+        response="后台密码错误，请重新输入后台密码。这个请求不会保存到聊天记忆中。",
     )
 
 
@@ -269,6 +432,113 @@ def auth_status(
     return LoginResponse(success=authed, message=message)
 
 
+@router.get("/__admin", include_in_schema=False)
+def admin_page(request: Request):
+    """隐藏后台页面。主界面不提供入口。"""
+    if not ADMIN_FILE.exists():
+        logger.error("后台页面文件不存在：%s", ADMIN_FILE)
+        raise HTTPException(status_code=500, detail="admin.html not found")
+    logger.info(
+        "返回隐藏后台页面：请求ID：%s 客户端：%s",
+        _request_id(request),
+        _client_host(request),
+    )
+    return FileResponse(ADMIN_FILE)
+
+
+@router.get("/admin/auth/status", response_model=LoginResponse, include_in_schema=False)
+def admin_auth_status(
+    request: Request,
+    admin_auth: AdminAuthSettings = Depends(get_admin_auth_settings),
+) -> LoginResponse:
+    authed = admin_auth.enabled and bool(request.session.get(admin_auth.session_key))
+    return LoginResponse(success=authed, message="后台已登录" if authed else "后台未登录")
+
+
+@router.post("/admin/auth/login", response_model=LoginResponse, include_in_schema=False)
+def admin_login(
+    payload: LoginRequest,
+    request: Request,
+    admin_auth: AdminAuthSettings = Depends(get_admin_auth_settings),
+) -> LoginResponse:
+    if not admin_auth.enabled:
+        raise HTTPException(status_code=404, detail="Admin disabled")
+    if verify_password(payload.password, admin_auth.password_hash):
+        request.session[admin_auth.session_key] = True
+        request.session.pop(ADMIN_GATE_PENDING_KEY, None)
+        logger.info(
+            "后台登录成功：请求ID：%s 客户端：%s",
+            _request_id(request),
+            _client_host(request),
+        )
+        return LoginResponse(success=True, message="后台登录成功")
+    logger.warning(
+        "后台登录失败：请求ID：%s 客户端：%s",
+        _request_id(request),
+        _client_host(request),
+    )
+    raise HTTPException(status_code=401, detail="后台密码错误")
+
+
+@router.post("/admin/auth/ticket", response_model=LoginResponse, include_in_schema=False)
+def admin_login_with_ticket(
+    payload: AdminTicketRequest,
+    request: Request,
+    admin_auth: AdminAuthSettings = Depends(get_admin_auth_settings),
+) -> LoginResponse:
+    if not admin_auth.enabled:
+        raise HTTPException(status_code=404, detail="Admin disabled")
+    if not _consume_admin_ticket(request.app, payload.token):
+        raise HTTPException(status_code=401, detail="后台票据无效或已过期")
+    request.session[admin_auth.session_key] = True
+    request.session.pop(ADMIN_GATE_PENDING_KEY, None)
+    return LoginResponse(success=True, message="后台票据验证成功")
+
+
+@router.post("/admin/auth/logout", response_model=LoginResponse, include_in_schema=False)
+def admin_logout(
+    request: Request,
+    admin_auth: AdminAuthSettings = Depends(get_admin_auth_settings),
+) -> LoginResponse:
+    request.session.pop(admin_auth.session_key, None)
+    request.session.pop(ADMIN_GATE_PENDING_KEY, None)
+    return LoginResponse(success=True, message="后台已退出")
+
+
+@router.get("/admin/users", response_model=AdminUserListResponse, include_in_schema=False)
+def admin_list_users(
+    service: ReadingService = Depends(get_service),
+    _: None = Depends(require_admin_auth),
+) -> AdminUserListResponse:
+    return AdminUserListResponse(
+        users=[_admin_user_summary_response(item) for item in service.list_admin_user_summaries()]
+    )
+
+
+@router.get("/admin/users/{user_id}/sessions", response_model=AdminSessionListResponse, include_in_schema=False)
+def admin_list_user_sessions(
+    user_id: str,
+    service: ReadingService = Depends(get_service),
+    _: None = Depends(require_admin_auth),
+) -> AdminSessionListResponse:
+    return AdminSessionListResponse(
+        user_id=user_id,
+        sessions=[_admin_session_summary_response(item) for item in service.list_admin_sessions(user_id)],
+    )
+
+
+@router.get("/admin/sessions/{session_id}/turns", response_model=AdminSessionTurnsResponse, include_in_schema=False)
+def admin_list_session_turns(
+    session_id: str,
+    service: ReadingService = Depends(get_service),
+    _: None = Depends(require_admin_auth),
+) -> AdminSessionTurnsResponse:
+    return AdminSessionTurnsResponse(
+        session_id=session_id,
+        turns=[_admin_turn_response(item) for item in service.list_admin_session_turns(session_id)],
+    )
+
+
 @router.get("/users/current", response_model=CurrentUserResponse)
 def get_current_user(
     service: ReadingService = Depends(get_service),
@@ -311,10 +581,25 @@ def chat(
     payload: ChatRequest,
     request: Request,
     service: ReadingService = Depends(get_service),
+    admin_auth: AdminAuthSettings = Depends(get_admin_auth_settings),
     _: None = Depends(require_auth),
 ) -> ChatResponse:
     """主对话接口：调用图流程并返回结构化结果 + markdown。"""
     request_id = _request_id(request)
+    admin_gate_response = _handle_admin_gate_message(
+        session=request.session,
+        thread_id=payload.thread_id,
+        message=payload.message,
+        admin_auth=admin_auth,
+    )
+    if admin_gate_response is not None:
+        logger.info(
+            "后台暗门请求已拦截且不进入记忆：请求ID：%s 线程：%s",
+            request_id,
+            payload.thread_id,
+        )
+        return admin_gate_response
+
     logger.info(
         "收到聊天请求：请求ID：%s 线程：%s 模式提示：%s 消息长度：%d",
         request_id,
@@ -384,6 +669,13 @@ async def chat_websocket(websocket: WebSocket) -> None:
         await websocket.close(code=1008)
         return
 
+    admin_auth: AdminAuthSettings | None = getattr(websocket.app.state, "admin_auth_settings", None)
+    if admin_auth is None:
+        logger.error("WebSocket 后台认证配置不存在：请求ID：%s", request_id)
+        await _send_websocket_error(websocket, status_code=500, detail="Admin auth settings not initialized")
+        await websocket.close(code=1011)
+        return
+
     service: ReadingService | None = getattr(websocket.app.state, "reading_service", None)
     if service is None:
         logger.error("WebSocket 读取服务实例失败：请求ID：%s", request_id)
@@ -407,6 +699,32 @@ async def chat_websocket(websocket: WebSocket) -> None:
         except ValidationError as exc:
             logger.warning("WebSocket 请求参数错误：请求ID：%s 错误：%s", request_id, exc)
             await _send_websocket_error(websocket, status_code=422, detail="Invalid chat payload")
+            continue
+
+        admin_gate_response = _handle_admin_gate_message(
+            session=websocket.session,
+            thread_id=payload.thread_id,
+            message=payload.message,
+            admin_auth=admin_auth,
+            ticket_issuer=lambda: _issue_admin_ticket(websocket.app),
+        )
+        if admin_gate_response is not None:
+            await websocket.send_json({"type": "accepted", "thread_id": payload.thread_id})
+            await websocket.send_json(
+                {
+                    "type": "done",
+                    "thread_id": payload.thread_id,
+                    "mode": None,
+                    "analysis_object": None,
+                    "growth_card": None,
+                    "response": admin_gate_response.response,
+                }
+            )
+            logger.info(
+                "WebSocket 后台暗门请求已拦截且不进入记忆：请求ID：%s 线程：%s",
+                request_id,
+                payload.thread_id,
+            )
             continue
 
         logger.info(

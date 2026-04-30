@@ -39,6 +39,54 @@ class ChatMessageRecord:
     role: str
     content: str
     created_at: datetime
+    mode: str | None = None
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+    duration_ms: int = 0
+
+
+@dataclass(frozen=True)
+class AdminUserSummaryRecord:
+    id: str
+    username: str
+    display_name: str
+    session_count: int
+    message_count: int
+    turn_count: int
+    total_tokens: int
+    avg_duration_ms: int
+    last_message_at: datetime | None
+
+
+@dataclass(frozen=True)
+class AdminSessionSummaryRecord:
+    id: str
+    user_id: str
+    title: str
+    book_title: str | None
+    author: str | None
+    created_at: datetime
+    updated_at: datetime
+    last_message_at: datetime | None
+    message_count: int
+    turn_count: int
+    total_tokens: int
+    avg_duration_ms: int
+
+
+@dataclass(frozen=True)
+class ChatTurnRecord:
+    session_id: str
+    turn_index: int
+    user_message: ChatMessageRecord
+    assistant_message: ChatMessageRecord | None
+    mode: str | None
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    duration_ms: int
+    created_at: datetime
 
 
 class ChatRepository(Protocol):
@@ -64,6 +112,11 @@ class ChatRepository(Protocol):
         role: str,
         content: str,
         created_at: datetime | None = None,
+        mode: str | None = None,
+        prompt_tokens: int = 0,
+        completion_tokens: int = 0,
+        total_tokens: int = 0,
+        duration_ms: int = 0,
     ) -> ChatMessageRecord:
         ...
 
@@ -74,6 +127,18 @@ class ChatRepository(Protocol):
         ...
 
     def list_recent_messages(self, *, session_id: str, limit: int = 12) -> list[ChatMessageRecord]:
+        ...
+
+    def list_users(self) -> list[UserRecord]:
+        ...
+
+    def list_admin_user_summaries(self) -> list[AdminUserSummaryRecord]:
+        ...
+
+    def list_admin_sessions(self, *, user_id: str) -> list[AdminSessionSummaryRecord]:
+        ...
+
+    def list_session_turns(self, *, session_id: str) -> list[ChatTurnRecord]:
         ...
 
 
@@ -155,6 +220,11 @@ class InMemoryChatRepository(ChatRepository):
         role: str,
         content: str,
         created_at: datetime | None = None,
+        mode: str | None = None,
+        prompt_tokens: int = 0,
+        completion_tokens: int = 0,
+        total_tokens: int = 0,
+        duration_ms: int = 0,
     ) -> ChatMessageRecord:
         created_at = created_at or utcnow()
         with self._lock:
@@ -165,6 +235,11 @@ class InMemoryChatRepository(ChatRepository):
                 role=role,
                 content=content,
                 created_at=created_at,
+                mode=mode,
+                prompt_tokens=max(0, int(prompt_tokens or 0)),
+                completion_tokens=max(0, int(completion_tokens or 0)),
+                total_tokens=max(0, int(total_tokens or 0)),
+                duration_ms=max(0, int(duration_ms or 0)),
             )
             self._messages.setdefault(session_id, []).append(record)
             session = self._sessions.get(session_id)
@@ -198,6 +273,97 @@ class InMemoryChatRepository(ChatRepository):
     def list_recent_messages(self, *, session_id: str, limit: int = 12) -> list[ChatMessageRecord]:
         rows = self.list_messages(session_id=session_id)
         return rows[-limit:]
+
+    def list_users(self) -> list[UserRecord]:
+        with self._lock:
+            return sorted(self._users.values(), key=lambda item: item.username)
+
+    def list_admin_user_summaries(self) -> list[AdminUserSummaryRecord]:
+        with self._lock:
+            users = list(self._users.values())
+            sessions = list(self._sessions.values())
+            messages_by_session = {
+                session_id: list(rows)
+                for session_id, rows in self._messages.items()
+            }
+
+        summaries: list[AdminUserSummaryRecord] = []
+        for user in users:
+            user_sessions = [item for item in sessions if item.user_id == user.id]
+            user_messages = [
+                message
+                for session in user_sessions
+                for message in messages_by_session.get(session.id, [])
+            ]
+            assistant_messages = [message for message in user_messages if message.role == "assistant"]
+            duration_rows = [message.duration_ms for message in assistant_messages if message.duration_ms > 0]
+            last_message_at = max((message.created_at for message in user_messages), default=None)
+            summaries.append(
+                AdminUserSummaryRecord(
+                    id=user.id,
+                    username=user.username,
+                    display_name=user.display_name,
+                    session_count=len(user_sessions),
+                    message_count=len(user_messages),
+                    turn_count=len(assistant_messages),
+                    total_tokens=sum(message.total_tokens for message in assistant_messages),
+                    avg_duration_ms=int(sum(duration_rows) / len(duration_rows)) if duration_rows else 0,
+                    last_message_at=last_message_at,
+                )
+            )
+        return sorted(summaries, key=lambda item: item.last_message_at or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+
+    def list_admin_sessions(self, *, user_id: str) -> list[AdminSessionSummaryRecord]:
+        sessions = self.list_sessions(user_id=user_id)
+        rows: list[AdminSessionSummaryRecord] = []
+        for session in sessions:
+            messages = self.list_messages(session_id=session.id)
+            assistant_messages = [message for message in messages if message.role == "assistant"]
+            duration_rows = [message.duration_ms for message in assistant_messages if message.duration_ms > 0]
+            rows.append(
+                AdminSessionSummaryRecord(
+                    id=session.id,
+                    user_id=session.user_id,
+                    title=session.title,
+                    book_title=session.book_title,
+                    author=session.author,
+                    created_at=session.created_at,
+                    updated_at=session.updated_at,
+                    last_message_at=session.last_message_at,
+                    message_count=len(messages),
+                    turn_count=len(assistant_messages),
+                    total_tokens=sum(message.total_tokens for message in assistant_messages),
+                    avg_duration_ms=int(sum(duration_rows) / len(duration_rows)) if duration_rows else 0,
+                )
+            )
+        return rows
+
+    def list_session_turns(self, *, session_id: str) -> list[ChatTurnRecord]:
+        messages = self.list_messages(session_id=session_id)
+        turns: list[ChatTurnRecord] = []
+        pending_user: ChatMessageRecord | None = None
+        for message in messages:
+            if message.role == "user":
+                pending_user = message
+                continue
+            if message.role != "assistant" or pending_user is None:
+                continue
+            turns.append(
+                ChatTurnRecord(
+                    session_id=session_id,
+                    turn_index=len(turns) + 1,
+                    user_message=pending_user,
+                    assistant_message=message,
+                    mode=message.mode or pending_user.mode,
+                    prompt_tokens=message.prompt_tokens,
+                    completion_tokens=message.completion_tokens,
+                    total_tokens=message.total_tokens,
+                    duration_ms=message.duration_ms,
+                    created_at=message.created_at,
+                )
+            )
+            pending_user = None
+        return turns
 
 
 class MySQLChatRepository(ChatRepository):
@@ -300,14 +466,43 @@ class MySQLChatRepository(ChatRepository):
                               role VARCHAR(32) NOT NULL,
                               content MEDIUMTEXT NOT NULL,
                               created_at DATETIME(6) NOT NULL,
+                              mode VARCHAR(64) NULL,
+                              prompt_tokens INT NOT NULL DEFAULT 0,
+                              completion_tokens INT NOT NULL DEFAULT 0,
+                              total_tokens INT NOT NULL DEFAULT 0,
+                              duration_ms INT NOT NULL DEFAULT 0,
                               INDEX idx_chat_messages_session_time (session_id, created_at),
                               INDEX idx_chat_messages_user_time (user_id, created_at),
                               CONSTRAINT fk_chat_messages_session FOREIGN KEY (session_id) REFERENCES chat_sessions(id)
                             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                             """
                         )
+                self._ensure_chat_message_columns()
             self._initialized = True
         self._ensure_default_user()
+
+    def _ensure_chat_message_columns(self) -> None:
+        columns = {
+            "mode": "VARCHAR(64) NULL",
+            "prompt_tokens": "INT NOT NULL DEFAULT 0",
+            "completion_tokens": "INT NOT NULL DEFAULT 0",
+            "total_tokens": "INT NOT NULL DEFAULT 0",
+            "duration_ms": "INT NOT NULL DEFAULT 0",
+        }
+        with self._connect(database=self.database) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT COLUMN_NAME
+                    FROM INFORMATION_SCHEMA.COLUMNS
+                    WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'chat_messages'
+                    """,
+                    (self.database,),
+                )
+                existing = {row["COLUMN_NAME"] for row in cursor.fetchall()}
+                for column, definition in columns.items():
+                    if column not in existing:
+                        cursor.execute(f"ALTER TABLE chat_messages ADD COLUMN {column} {definition}")
 
     def _ensure_default_user(self) -> None:
         now = utcnow().replace(tzinfo=None)
@@ -378,19 +573,43 @@ class MySQLChatRepository(ChatRepository):
         role: str,
         content: str,
         created_at: datetime | None = None,
+        mode: str | None = None,
+        prompt_tokens: int = 0,
+        completion_tokens: int = 0,
+        total_tokens: int = 0,
+        duration_ms: int = 0,
     ) -> ChatMessageRecord:
         self._initialize()
         created_at = created_at or utcnow()
         db_created_at = created_at.replace(tzinfo=None)
         record_id = uuid4().hex
+        prompt_tokens = max(0, int(prompt_tokens or 0))
+        completion_tokens = max(0, int(completion_tokens or 0))
+        total_tokens = max(0, int(total_tokens or 0))
+        duration_ms = max(0, int(duration_ms or 0))
         with self._connect(database=self.database) as conn:
             with conn.cursor() as cursor:
                 cursor.execute(
                     """
-                    INSERT INTO chat_messages (id, session_id, user_id, role, content, created_at)
-                    VALUES (%s, %s, %s, %s, %s, %s)
+                    INSERT INTO chat_messages (
+                      id, session_id, user_id, role, content, created_at,
+                      mode, prompt_tokens, completion_tokens, total_tokens, duration_ms
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """,
-                    (record_id, session_id, user_id, role, content, db_created_at),
+                    (
+                        record_id,
+                        session_id,
+                        user_id,
+                        role,
+                        content,
+                        db_created_at,
+                        mode,
+                        prompt_tokens,
+                        completion_tokens,
+                        total_tokens,
+                        duration_ms,
+                    ),
                 )
                 cursor.execute(
                     """
@@ -407,6 +626,11 @@ class MySQLChatRepository(ChatRepository):
             role=role,
             content=content,
             created_at=created_at,
+            mode=mode,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=total_tokens,
+            duration_ms=duration_ms,
         )
 
     def list_sessions(self, *, user_id: str) -> list[ChatSessionRecord]:
@@ -459,7 +683,9 @@ class MySQLChatRepository(ChatRepository):
             with conn.cursor() as cursor:
                 cursor.execute(
                     """
-                    SELECT id, session_id, user_id, role, content, created_at
+                    SELECT
+                      id, session_id, user_id, role, content, created_at,
+                      mode, prompt_tokens, completion_tokens, total_tokens, duration_ms
                     FROM chat_messages
                     WHERE session_id = %s
                     ORDER BY created_at ASC
@@ -475,6 +701,11 @@ class MySQLChatRepository(ChatRepository):
                 role=row["role"],
                 content=row["content"],
                 created_at=self._as_aware(row["created_at"]) or utcnow(),
+                mode=row.get("mode"),
+                prompt_tokens=int(row.get("prompt_tokens") or 0),
+                completion_tokens=int(row.get("completion_tokens") or 0),
+                total_tokens=int(row.get("total_tokens") or 0),
+                duration_ms=int(row.get("duration_ms") or 0),
             )
             for row in rows
         ]
@@ -485,7 +716,9 @@ class MySQLChatRepository(ChatRepository):
             with conn.cursor() as cursor:
                 cursor.execute(
                     """
-                    SELECT id, session_id, user_id, role, content, created_at
+                    SELECT
+                      id, session_id, user_id, role, content, created_at,
+                      mode, prompt_tokens, completion_tokens, total_tokens, duration_ms
                     FROM chat_messages
                     WHERE session_id = %s
                     ORDER BY created_at DESC
@@ -502,9 +735,149 @@ class MySQLChatRepository(ChatRepository):
                 role=row["role"],
                 content=row["content"],
                 created_at=self._as_aware(row["created_at"]) or utcnow(),
+                mode=row.get("mode"),
+                prompt_tokens=int(row.get("prompt_tokens") or 0),
+                completion_tokens=int(row.get("completion_tokens") or 0),
+                total_tokens=int(row.get("total_tokens") or 0),
+                duration_ms=int(row.get("duration_ms") or 0),
             )
             for row in rows
         ]
+
+    def list_users(self) -> list[UserRecord]:
+        self._initialize()
+        with self._connect(database=self.database) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT id, username, display_name
+                    FROM users
+                    WHERE is_active = 1
+                    ORDER BY username ASC
+                    """
+                )
+                rows = cursor.fetchall()
+        return [
+            UserRecord(
+                id=row["id"],
+                username=row["username"],
+                display_name=row["display_name"],
+            )
+            for row in rows
+        ]
+
+    def list_admin_user_summaries(self) -> list[AdminUserSummaryRecord]:
+        self._initialize()
+        with self._connect(database=self.database) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT
+                      u.id,
+                      u.username,
+                      u.display_name,
+                      COUNT(DISTINCT s.id) AS session_count,
+                      COUNT(m.id) AS message_count,
+                      SUM(CASE WHEN m.role = 'assistant' THEN 1 ELSE 0 END) AS turn_count,
+                      COALESCE(SUM(CASE WHEN m.role = 'assistant' THEN m.total_tokens ELSE 0 END), 0) AS total_tokens,
+                      COALESCE(AVG(CASE WHEN m.role = 'assistant' AND m.duration_ms > 0 THEN m.duration_ms ELSE NULL END), 0) AS avg_duration_ms,
+                      MAX(m.created_at) AS last_message_at
+                    FROM users u
+                    LEFT JOIN chat_sessions s ON s.user_id = u.id
+                    LEFT JOIN chat_messages m ON m.session_id = s.id
+                    WHERE u.is_active = 1
+                    GROUP BY u.id, u.username, u.display_name
+                    ORDER BY last_message_at DESC, u.username ASC
+                    """
+                )
+                rows = cursor.fetchall()
+        return [
+            AdminUserSummaryRecord(
+                id=row["id"],
+                username=row["username"],
+                display_name=row["display_name"],
+                session_count=int(row.get("session_count") or 0),
+                message_count=int(row.get("message_count") or 0),
+                turn_count=int(row.get("turn_count") or 0),
+                total_tokens=int(row.get("total_tokens") or 0),
+                avg_duration_ms=int(row.get("avg_duration_ms") or 0),
+                last_message_at=self._as_aware(row.get("last_message_at")),
+            )
+            for row in rows
+        ]
+
+    def list_admin_sessions(self, *, user_id: str) -> list[AdminSessionSummaryRecord]:
+        self._initialize()
+        with self._connect(database=self.database) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT
+                      s.id,
+                      s.user_id,
+                      s.title,
+                      s.book_title,
+                      s.author,
+                      s.created_at,
+                      s.updated_at,
+                      s.last_message_at,
+                      COUNT(m.id) AS message_count,
+                      SUM(CASE WHEN m.role = 'assistant' THEN 1 ELSE 0 END) AS turn_count,
+                      COALESCE(SUM(CASE WHEN m.role = 'assistant' THEN m.total_tokens ELSE 0 END), 0) AS total_tokens,
+                      COALESCE(AVG(CASE WHEN m.role = 'assistant' AND m.duration_ms > 0 THEN m.duration_ms ELSE NULL END), 0) AS avg_duration_ms
+                    FROM chat_sessions s
+                    LEFT JOIN chat_messages m ON m.session_id = s.id
+                    WHERE s.user_id = %s
+                    GROUP BY s.id, s.user_id, s.title, s.book_title, s.author, s.created_at, s.updated_at, s.last_message_at
+                    ORDER BY COALESCE(s.last_message_at, s.updated_at) DESC
+                    """,
+                    (user_id,),
+                )
+                rows = cursor.fetchall()
+        return [
+            AdminSessionSummaryRecord(
+                id=row["id"],
+                user_id=row["user_id"],
+                title=row["title"],
+                book_title=row.get("book_title"),
+                author=row.get("author"),
+                created_at=self._as_aware(row["created_at"]) or utcnow(),
+                updated_at=self._as_aware(row["updated_at"]) or utcnow(),
+                last_message_at=self._as_aware(row.get("last_message_at")),
+                message_count=int(row.get("message_count") or 0),
+                turn_count=int(row.get("turn_count") or 0),
+                total_tokens=int(row.get("total_tokens") or 0),
+                avg_duration_ms=int(row.get("avg_duration_ms") or 0),
+            )
+            for row in rows
+        ]
+
+    def list_session_turns(self, *, session_id: str) -> list[ChatTurnRecord]:
+        messages = self.list_messages(session_id=session_id)
+        turns: list[ChatTurnRecord] = []
+        pending_user: ChatMessageRecord | None = None
+        for message in messages:
+            if message.role == "user":
+                pending_user = message
+                continue
+            if message.role != "assistant" or pending_user is None:
+                continue
+            turns.append(
+                ChatTurnRecord(
+                    session_id=session_id,
+                    turn_index=len(turns) + 1,
+                    user_message=pending_user,
+                    assistant_message=message,
+                    mode=message.mode or pending_user.mode,
+                    prompt_tokens=message.prompt_tokens,
+                    completion_tokens=message.completion_tokens,
+                    total_tokens=message.total_tokens,
+                    duration_ms=message.duration_ms,
+                    created_at=message.created_at,
+                )
+            )
+            pending_user = None
+        return turns
 
 
 def build_chat_repository(config: dict[str, Any]) -> ChatRepository:

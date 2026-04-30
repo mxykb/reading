@@ -16,6 +16,15 @@ class AuthSettings:
     session_secret: str
 
 
+@dataclass(frozen=True)
+class AdminAuthSettings:
+    """Runtime auth settings for hidden admin access."""
+
+    enabled: bool
+    password_hash: str
+    session_key: str = "admin_authenticated"
+
+
 def hash_password(password: str, *, iterations: int = 390000, salt: bytes | None = None) -> str:
     """Hash password using PBKDF2-HMAC-SHA256.
 
@@ -83,4 +92,29 @@ def build_auth_settings(
         enabled=enabled,
         password_hash=password_hash,
         session_secret=session_secret,
+    )
+
+
+def build_admin_auth_settings(
+    admin_config: dict,
+    *,
+    password_hash_override: str | None = None,
+) -> AdminAuthSettings:
+    """Build hidden admin auth settings from config and optional overrides."""
+
+    password_hash = (
+        admin_config.get("password_hash", "")
+        if password_hash_override is None
+        else password_hash_override
+    )
+    enabled = bool(admin_config.get("enabled", bool(password_hash)))
+    session_key = str(admin_config.get("session_key", "admin_authenticated"))
+
+    if enabled and not password_hash:
+        raise ValueError("admin auth is enabled but admin.password_hash is empty")
+
+    return AdminAuthSettings(
+        enabled=enabled,
+        password_hash=password_hash,
+        session_key=session_key,
     )

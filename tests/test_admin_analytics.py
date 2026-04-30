@@ -1,0 +1,174 @@
+from urllib.parse import parse_qs, urlparse
+
+from fastapi.testclient import TestClient
+
+from app.auth import hash_password
+from app.llm.client import MockReadingCoachLLM
+from app.main import create_app
+from app.persistence.chat_repository import InMemoryChatRepository
+from app.services.reading_service import ReadingService
+
+
+def build_admin_client() -> tuple[TestClient, InMemoryChatRepository]:
+    chat_repo = InMemoryChatRepository()
+    app = create_app(
+        service=ReadingService(
+            llm=MockReadingCoachLLM(),
+            chat_repository=chat_repo,
+        ),
+        auth_enabled=True,
+        auth_password_hash=hash_password("user-pass", salt=b"0123456789abcdef"),
+        auth_session_secret="test-session-secret",
+        admin_password_hash=hash_password("admin-pass", salt=b"fedcba9876543210"),
+    )
+    return TestClient(app), chat_repo
+
+
+def test_admin_apis_require_separate_admin_password_and_expose_turn_analytics() -> None:
+    client, _ = build_admin_client()
+
+    normal_login = client.post("/auth/login", json={"password": "user-pass"})
+    assert normal_login.status_code == 200
+
+    blocked_users = client.get("/admin/users")
+    assert blocked_users.status_code == 401
+
+    chat = client.post(
+        "/chat",
+        json={
+            "thread_id": "admin-thread-1",
+            "message": "What does this passage ask me to do next?",
+            "book_title": "The Practice",
+            "author": "Reader",
+            "mode": None,
+        },
+    )
+    assert chat.status_code == 200
+
+    admin_page = client.get("/__admin")
+    assert admin_page.status_code == 200
+    assert "admin-app" in admin_page.text
+    assert "/assets/admin.js" in admin_page.text
+
+    bad_admin_login = client.post("/admin/auth/login", json={"password": "user-pass"})
+    assert bad_admin_login.status_code == 401
+
+    good_admin_login = client.post("/admin/auth/login", json={"password": "admin-pass"})
+    assert good_admin_login.status_code == 200
+    assert good_admin_login.json()["success"] is True
+
+    users = client.get("/admin/users")
+    assert users.status_code == 200
+    user_rows = users.json()["users"]
+    assert len(user_rows) == 1
+    assert user_rows[0]["id"] == "default-user"
+    assert user_rows[0]["session_count"] == 1
+    assert user_rows[0]["turn_count"] == 1
+    assert user_rows[0]["total_tokens"] > 0
+    assert user_rows[0]["avg_duration_ms"] >= 0
+
+    sessions = client.get("/admin/users/default-user/sessions")
+    assert sessions.status_code == 200
+    session_rows = sessions.json()["sessions"]
+    assert len(session_rows) == 1
+    assert session_rows[0]["id"] == "admin-thread-1"
+    assert session_rows[0]["turn_count"] == 1
+    assert session_rows[0]["total_tokens"] > 0
+
+    turns = client.get("/admin/sessions/admin-thread-1/turns")
+    assert turns.status_code == 200
+    turn_rows = turns.json()["turns"]
+    assert len(turn_rows) == 1
+    assert turn_rows[0]["user_message"]["content"] == "What does this passage ask me to do next?"
+    assert turn_rows[0]["assistant_message"]["role"] == "assistant"
+    assert turn_rows[0]["mode"] == "excerpt_reflection"
+    assert turn_rows[0]["prompt_tokens"] > 0
+    assert turn_rows[0]["completion_tokens"] > 0
+    assert turn_rows[0]["total_tokens"] == turn_rows[0]["prompt_tokens"] + turn_rows[0]["completion_tokens"]
+    assert turn_rows[0]["duration_ms"] >= 0
+
+
+def test_admin_gate_chat_messages_are_not_persisted_or_sent_to_model() -> None:
+    client, _ = build_admin_client()
+    assert client.post("/auth/login", json={"password": "user-pass"}).status_code == 200
+
+    gate = client.post(
+        "/chat",
+        json={
+            "thread_id": "admin-gate-thread",
+            "message": "我要进入后台",
+            "book_title": None,
+            "author": None,
+            "mode": None,
+        },
+    )
+    assert gate.status_code == 200
+    assert "后台密码" in gate.json()["response"]
+
+    password = client.post(
+        "/chat",
+        json={
+            "thread_id": "admin-gate-thread",
+            "message": "admin-pass",
+            "book_title": None,
+            "author": None,
+            "mode": None,
+        },
+    )
+    assert password.status_code == 200
+    assert "/__admin" in password.json()["response"]
+
+    messages = client.get("/threads/admin-gate-thread/messages")
+    assert messages.status_code == 200
+    assert messages.json()["messages"] == []
+
+    threads = client.get("/threads")
+    assert threads.status_code == 200
+    assert all(item["id"] != "admin-gate-thread" for item in threads.json()["threads"])
+
+
+def test_websocket_admin_gate_does_not_persist_messages() -> None:
+    client, _ = build_admin_client()
+    assert client.post("/auth/login", json={"password": "user-pass"}).status_code == 200
+
+    with client.websocket_connect("/ws/chat") as websocket:
+        websocket.send_json(
+            {
+                "thread_id": "admin-gate-ws",
+                "message": "我要进入后台",
+                "book_title": None,
+                "author": None,
+                "mode": None,
+            }
+        )
+        assert websocket.receive_json() == {"type": "accepted", "thread_id": "admin-gate-ws"}
+        gate_done = websocket.receive_json()
+        assert gate_done["type"] == "done"
+        assert "后台密码" in gate_done["response"]
+
+        websocket.send_json(
+            {
+                "thread_id": "admin-gate-ws",
+                "message": "admin-pass",
+                "book_title": None,
+                "author": None,
+                "mode": None,
+            }
+        )
+        assert websocket.receive_json() == {"type": "accepted", "thread_id": "admin-gate-ws"}
+        password_done = websocket.receive_json()
+        assert password_done["type"] == "done"
+        assert "/__admin" in password_done["response"]
+        admin_link = password_done["response"].split("隐藏后台地址：", 1)[1]
+
+    messages = client.get("/threads/admin-gate-ws/messages")
+    assert messages.status_code == 200
+    assert messages.json()["messages"] == []
+
+    ticket = parse_qs(urlparse(admin_link).query)["ticket"][0]
+    ticket_login = client.post("/admin/auth/ticket", json={"token": ticket})
+    assert ticket_login.status_code == 200
+
+    admin_status = client.get("/admin/auth/status")
+    assert admin_status.status_code == 200
+    assert admin_status.json()["success"] is True

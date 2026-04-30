@@ -119,6 +119,72 @@ class ChatMessageResponse(BaseModel):
     created_at: datetime
 
 
+class AdminUserSummaryResponse(BaseModel):
+    """后台用户统计摘要。"""
+
+    id: str
+    username: str
+    display_name: str
+    session_count: int
+    message_count: int
+    turn_count: int
+    total_tokens: int
+    avg_duration_ms: int
+    last_message_at: datetime | None = None
+
+
+class AdminUserListResponse(BaseModel):
+    """后台用户列表。"""
+
+    users: list[AdminUserSummaryResponse]
+
+
+class AdminSessionSummaryResponse(BaseModel):
+    """后台会话统计摘要。"""
+
+    id: str
+    user_id: str
+    title: str
+    book_title: str | None = None
+    author: str | None = None
+    created_at: datetime
+    updated_at: datetime
+    last_message_at: datetime | None = None
+    message_count: int
+    turn_count: int
+    total_tokens: int
+    avg_duration_ms: int
+
+
+class AdminSessionListResponse(BaseModel):
+    """某个用户的后台会话列表。"""
+
+    user_id: str
+    sessions: list[AdminSessionSummaryResponse]
+
+
+class AdminChatTurnResponse(BaseModel):
+    """后台展示的一轮用户/AI 对话及其观测数据。"""
+
+    session_id: str
+    turn_index: int
+    user_message: ChatMessageResponse
+    assistant_message: ChatMessageResponse | None = None
+    mode: ReadingMode | None = None
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    duration_ms: int
+    created_at: datetime
+
+
+class AdminSessionTurnsResponse(BaseModel):
+    """某个会话的逐轮统计明细。"""
+
+    session_id: str
+    turns: list[AdminChatTurnResponse]
+
+
 class ThreadMessagesResponse(BaseModel):
     """会话聊天内容回放。"""
 
@@ -143,3 +209,9 @@ class LoginResponse(BaseModel):
 
     success: bool
     message: str
+
+
+class AdminTicketRequest(BaseModel):
+    """WebSocket 暗门返回的后台短期票据。"""
+
+    token: str = Field(..., min_length=1)

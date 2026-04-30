@@ -1,7 +1,10 @@
 from app.persistence.chat_repository import (
+    AdminSessionSummaryRecord,
+    AdminUserSummaryRecord,
     ChatMessageRecord,
     ChatRepository,
     ChatSessionRecord,
+    ChatTurnRecord,
     InMemoryChatRepository,
     MySQLChatRepository,
     UserRecord,
@@ -9,9 +12,12 @@ from app.persistence.chat_repository import (
 )
 
 __all__ = [
+    "AdminSessionSummaryRecord",
+    "AdminUserSummaryRecord",
     "ChatMessageRecord",
     "ChatRepository",
     "ChatSessionRecord",
+    "ChatTurnRecord",
     "InMemoryChatRepository",
     "MySQLChatRepository",
     "UserRecord",

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+from time import perf_counter
 from typing import Any
 
 from langchain_core.messages import HumanMessage
@@ -125,6 +126,15 @@ class ReadingService:
         user = self.get_current_user()
         return self.chat_repository.list_messages(session_id=thread_id, user_id=user.id)
 
+    def list_admin_user_summaries(self):
+        return self.chat_repository.list_admin_user_summaries()
+
+    def list_admin_sessions(self, user_id: str):
+        return self.chat_repository.list_admin_sessions(user_id=user_id)
+
+    def list_admin_session_turns(self, session_id: str):
+        return self.chat_repository.list_session_turns(session_id=session_id)
+
     def chat(
         self,
         *,
@@ -202,6 +212,15 @@ class ReadingService:
                 book_title=book_title,
                 author=author,
             )
+            detected_mode = self._detect_turn_mode(message=message, mode=mode)
+            prompt_tokens = self._estimate_prompt_tokens(
+                message=message,
+                book_title=book_title,
+                author=author,
+                memory_log=memory_log,
+                conversation_log=conversation_log,
+            )
+            started = perf_counter()
             response = self.llm.chat(
                 user_input=message,
                 book_title=book_title,
@@ -209,6 +228,8 @@ class ReadingService:
                 memory_log=memory_log,
                 conversation_log=conversation_log,
             )
+            duration_ms = int((perf_counter() - started) * 1000)
+            completion_tokens = self._estimate_tokens(response)
             self._append_conversation(thread_id, "user", message)
             self._append_conversation(thread_id, "assistant", response)
             self._persist_chat_turn(
@@ -216,10 +237,20 @@ class ReadingService:
                 user_id=user.id,
                 user_message=message,
                 assistant_message=response,
+                mode=detected_mode.value if detected_mode else None,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                duration_ms=duration_ms,
             )
             trace.end_step(
                 graph_step_idx,
-                output_payload={"response": response},
+                output_payload={
+                    "response": response,
+                    "detected_mode": detected_mode.value if detected_mode else None,
+                    "prompt_tokens": prompt_tokens,
+                    "completion_tokens": completion_tokens,
+                    "duration_ms": duration_ms,
+                },
             )
 
             trace.mark_success(
@@ -336,8 +367,17 @@ class ReadingService:
                 book_title=book_title,
                 author=author,
             )
+            detected_mode = self._detect_turn_mode(message=message, mode=mode)
+            prompt_tokens = self._estimate_prompt_tokens(
+                message=message,
+                book_title=book_title,
+                author=author,
+                memory_log=memory_log,
+                conversation_log=conversation_log,
+            )
             response_parts: list[str] = []
             stream_fn = getattr(self.llm, "chat_stream", None)
+            started = perf_counter()
             if callable(stream_fn):
                 chunks = stream_fn(
                     user_input=message,
@@ -364,6 +404,8 @@ class ReadingService:
                 yield chunk
 
             response = "".join(response_parts)
+            duration_ms = int((perf_counter() - started) * 1000)
+            completion_tokens = self._estimate_tokens(response)
             self._append_conversation(thread_id, "user", message)
             self._append_conversation(thread_id, "assistant", response)
             self._persist_chat_turn(
@@ -371,8 +413,21 @@ class ReadingService:
                 user_id=user.id,
                 user_message=message,
                 assistant_message=response,
+                mode=detected_mode.value if detected_mode else None,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                duration_ms=duration_ms,
             )
-            trace.end_step(stream_step_idx, output_payload={"response": response})
+            trace.end_step(
+                stream_step_idx,
+                output_payload={
+                    "response": response,
+                    "detected_mode": detected_mode.value if detected_mode else None,
+                    "prompt_tokens": prompt_tokens,
+                    "completion_tokens": completion_tokens,
+                    "duration_ms": duration_ms,
+                },
+            )
             trace.mark_success(
                 final_result={
                     "mode": None,
@@ -494,6 +549,10 @@ class ReadingService:
         user_id: str,
         user_message: str,
         assistant_message: str,
+        mode: str | None = None,
+        prompt_tokens: int = 0,
+        completion_tokens: int = 0,
+        duration_ms: int = 0,
     ) -> None:
         self.chat_repository.append_message(
             session_id=thread_id,
@@ -501,11 +560,17 @@ class ReadingService:
             role="user",
             content=user_message,
         )
+        total_tokens = max(0, int(prompt_tokens or 0)) + max(0, int(completion_tokens or 0))
         self.chat_repository.append_message(
             session_id=thread_id,
             user_id=self.assistant_user_id,
             role="assistant",
             content=assistant_message,
+            mode=mode,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=total_tokens,
+            duration_ms=duration_ms,
         )
 
     def _format_conversation(self, thread_id: str) -> list[str]:
@@ -513,6 +578,54 @@ class ReadingService:
         if stored:
             return [f"{entry.role}: {entry.content}" for entry in stored]
         return [f"{entry.role}: {entry.content}" for entry in self.conversation_logs.get(thread_id, [])]
+
+    def _detect_turn_mode(self, *, message: str, mode: str | None) -> ReadingMode | None:
+        if mode:
+            try:
+                return ReadingMode(mode)
+            except ValueError:
+                logger.warning("未知模式提示，跳过后台模式记录：%s", mode)
+                return None
+        try:
+            return self.llm.classify_mode(user_input=message, source_text=message)
+        except Exception as exc:
+            logger.warning("后台统计模式识别失败，继续普通聊天：%s", exc)
+            return None
+
+    @staticmethod
+    def _estimate_tokens(text: str | None) -> int:
+        if not text:
+            return 0
+        cjk_count = sum(1 for char in text if "\u4e00" <= char <= "\u9fff")
+        ascii_word_count = 0
+        in_word = False
+        for char in text:
+            if char.isascii() and char.isalnum():
+                if not in_word:
+                    ascii_word_count += 1
+                in_word = True
+            else:
+                in_word = False
+        punctuation_budget = max(0, len(text) - cjk_count) // 12
+        return max(1, cjk_count + ascii_word_count + punctuation_budget)
+
+    def _estimate_prompt_tokens(
+        self,
+        *,
+        message: str,
+        book_title: str | None,
+        author: str | None,
+        memory_log: list[str],
+        conversation_log: list[str],
+    ) -> int:
+        prompt_parts = [
+            message or "",
+            book_title or "",
+            author or "",
+            "\n".join(memory_log),
+            "\n".join(conversation_log),
+        ]
+        return self._estimate_tokens("\n".join(prompt_parts))
 
 
 

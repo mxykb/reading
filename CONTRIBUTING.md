@@ -62,6 +62,15 @@
 
 ## 处理记录
 
+### 2026-04-30 - 隐藏后台与会话统计
+
+- 分支：`codex/add-admin-session-analytics`
+- 请求：增加一个隐藏后台，按用户和会话查看每轮对话的 token、耗时、识别模式等统计；后台需要独立复杂密码，主界面不可见，并支持通过“我要进入后台”暗门验证后返回跳转链接，暗门内容不进入记忆。
+- 背景：本轮从已合并本地 `main` 创建功能分支；已按约定读取 `AGENTS.md` 和本文件，并执行 `git pull --ff-only`。当前仍只有默认业务用户，但后台接口按多用户列表设计。
+- 改动：新增后台设计和计划文档；扩展 `chat_messages` 仓储记录 `mode`、`prompt_tokens`、`completion_tokens`、`total_tokens`、`duration_ms`；新增后台用户/会话/逐轮统计读取；新增独立后台认证配置、`/__admin` 隐藏页面、`/admin/auth/*` 和 `/admin/*` 统计接口；新增 `admin.html`、`admin.js` 和后台样式；普通 HTTP/WS 聊天在落库前拦截“我要进入后台”和随后的后台密码尝试，不写入 MySQL 或聊天记忆；补充 README、前后端文档和测试。
+- 验证：先运行 `uv run pytest -q tests/test_admin_analytics.py` 观察到 `create_app()` 不支持 `admin_password_hash` 的预期失败；实现后同一测试通过，结果为 2 passed；补充 WebSocket 暗门测试时观察到 WebSocket session 不能可靠写回 cookie，随后改为短期 ticket 链接并验证通过；`uv run pytest -q tests/test_admin_analytics.py tests/test_frontend.py` 通过，结果为 4 passed、50 warnings（既有 LangGraph config 类型提示）。完整测试在本轮最终验证中执行。
+- 后续：当前 token 为本地估算值，后续可接入模型 provider 返回的真实 usage；后台只做查看，不做用户管理、会话删除或权限分级。
+
 ### 2026-04-30 - 默认用户与 MySQL 会话持久化
 
 - 分支：`codex/add-mysql-users-sessions`

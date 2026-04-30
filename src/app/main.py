@@ -22,7 +22,7 @@ if __package__ in {None, ""}:
         sys.path.insert(0, str(src_dir))
 
 from app.api.routes import router
-from app.auth import build_auth_settings
+from app.auth import build_admin_auth_settings, build_auth_settings
 from app.config_utils import get_project_config_path, load_project_config
 from app.persistence.chat_repository import build_chat_repository
 from app.services.document_storage import DocumentStorage
@@ -38,6 +38,7 @@ def create_app(
     auth_enabled: bool | None = None,
     auth_password_hash: str | None = None,
     auth_session_secret: str | None = None,
+    admin_password_hash: str | None = None,
     document_storage: DocumentStorage | None = None,
 ) -> FastAPI:
     load_dotenv()
@@ -56,8 +57,15 @@ def create_app(
         session_secret_override=auth_session_secret,
     )
     logger.info("认证开关：%s", auth_settings.enabled)
+    admin_auth_settings = build_admin_auth_settings(
+        project_config.get("admin", {}),
+        password_hash_override=admin_password_hash,
+    )
+    logger.info("后台认证开关：%s", admin_auth_settings.enabled)
 
     app.state.auth_settings = auth_settings
+    app.state.admin_auth_settings = admin_auth_settings
+    app.state.admin_access_tickets = {}
     app.state.reading_service = service or ReadingService(
         chat_repository=build_chat_repository(project_config),
     )

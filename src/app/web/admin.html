@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>后台统计</title>
+    <link rel="stylesheet" href="/assets/styles.css" />
+  </head>
+  <body>
+    <main id="admin-app" class="admin-shell">
+      <aside class="admin-sidebar">
+        <section class="brand-block">
+          <p class="eyebrow">Private Console</p>
+          <h1>后台统计</h1>
+        </section>
+
+        <form id="admin-login-form" class="admin-login">
+          <label>
+            <span>后台密码</span>
+            <input id="admin-password" type="password" autocomplete="current-password" />
+          </label>
+          <button id="admin-login-btn" type="submit">进入后台</button>
+          <p id="admin-login-error" class="error"></p>
+        </form>
+
+        <section id="admin-content-nav" class="admin-nav" hidden>
+          <div class="section-title">
+            <h2>用户</h2>
+            <span id="admin-user-count">0</span>
+          </div>
+          <div id="admin-users-list" class="admin-list"></div>
+
+          <div class="section-title">
+            <h2>会话</h2>
+            <span id="admin-session-count">0</span>
+          </div>
+          <div id="admin-sessions-list" class="admin-list"></div>
+        </section>
+
+        <button id="admin-logout-btn" type="button" class="quiet-button" hidden>退出后台</button>
+      </aside>
+
+      <section class="admin-main">
+        <header class="admin-header">
+          <div>
+            <p class="eyebrow">Session Telemetry</p>
+            <h2 id="admin-title">等待登录</h2>
+          </div>
+          <p id="admin-status" class="status-pill">未登录</p>
+        </header>
+
+        <section id="admin-stats" class="admin-stats" hidden>
+          <div>
+            <strong id="stat-sessions">0</strong>
+            <span>会话</span>
+          </div>
+          <div>
+            <strong id="stat-turns">0</strong>
+            <span>轮次</span>
+          </div>
+          <div>
+            <strong id="stat-tokens">0</strong>
+            <span>Token</span>
+          </div>
+          <div>
+            <strong id="stat-duration">0ms</strong>
+            <span>平均耗时</span>
+          </div>
+        </section>
+
+        <section id="admin-turns" class="admin-turns"></section>
+      </section>
+    </main>
+
+    <script src="/assets/admin.js" defer></script>
+  </body>
+</html>
