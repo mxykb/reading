@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -214,6 +215,132 @@ class ReadingService:
             raise
         finally:
             reset_active_trace_collector(trace_token)
+            self.trace_writer.write(trace)
+
+    def stream_chat(
+        self,
+        *,
+        thread_id: str,
+        message: str,
+        book_title: str | None = None,
+        author: str | None = None,
+        mode: str | None = None,
+        request_id: str | None = None,
+    ) -> Iterator[str]:
+        """Stream a normal chat response and persist the completed turn."""
+        logger.info(
+            "开始流式处理聊天：线程：%s 请求ID：%s 模式提示：%s 消息长度：%d",
+            thread_id,
+            request_id,
+            mode,
+            len(message or ""),
+        )
+
+        trace = ChatTraceCollector(
+            thread_id=thread_id,
+            user_input=message or "",
+            mode_hint=mode,
+            request_id=request_id,
+        )
+        stream_step_idx: int | None = None
+
+        try:
+            validate_step_idx = trace.start_step(
+                name="参数校验",
+                input_payload={"thread_id": thread_id, "message": message},
+            )
+            if not message or not message.strip():
+                response = "## 输入为空\n\n请输入要分析的阅读内容或问题。"
+                trace.end_step(
+                    validate_step_idx,
+                    output_payload={"ok": False, "reason": "empty_message"},
+                )
+                trace.mark_error(
+                    error="empty_input",
+                    final_result={
+                        "mode": None,
+                        "analysis_object": None,
+                        "growth_card": None,
+                        "response": response,
+                    },
+                )
+                logger.warning("流式聊天输入为空：线程：%s 请求ID：%s", thread_id, request_id)
+                yield response
+                return
+            trace.end_step(validate_step_idx, output_payload={"ok": True})
+
+            stream_step_idx = trace.start_step(
+                name="WebSocket 普通对话",
+                input_payload={
+                    "thread_id": thread_id,
+                    "user_input": message,
+                    "book_title": book_title,
+                    "author": author,
+                    "mode_hint": mode,
+                },
+            )
+            conversation_log = self._format_conversation(thread_id)
+            memory_log = self.memory_repo.get_memories(thread_id, limit=12)
+            response_parts: list[str] = []
+            stream_fn = getattr(self.llm, "chat_stream", None)
+            if callable(stream_fn):
+                chunks = stream_fn(
+                    user_input=message,
+                    book_title=book_title,
+                    author=author,
+                    memory_log=memory_log,
+                    conversation_log=conversation_log,
+                )
+            else:
+                chunks = [
+                    self.llm.chat(
+                        user_input=message,
+                        book_title=book_title,
+                        author=author,
+                        memory_log=memory_log,
+                        conversation_log=conversation_log,
+                    )
+                ]
+
+            for chunk in chunks:
+                if not chunk:
+                    continue
+                response_parts.append(chunk)
+                yield chunk
+
+            response = "".join(response_parts)
+            self._append_conversation(thread_id, "user", message)
+            self._append_conversation(thread_id, "assistant", response)
+            trace.end_step(stream_step_idx, output_payload={"response": response})
+            trace.mark_success(
+                final_result={
+                    "mode": None,
+                    "analysis_object": None,
+                    "growth_card": None,
+                    "response": response,
+                }
+            )
+
+            logger.info(
+                "流式聊天处理完成：线程：%s 请求ID：%s 回复长度：%d 追踪ID：%s",
+                thread_id,
+                request_id,
+                len(response),
+                trace.trace_id,
+            )
+        except Exception as exc:
+            if stream_step_idx is not None:
+                trace.end_step(stream_step_idx, error=str(exc))
+            trace.mark_error(error=str(exc))
+            logger.exception(
+                "流式聊天处理失败：线程：%s 请求ID：%s 模式提示：%s 错误：%s",
+                thread_id,
+                request_id,
+                mode,
+                exc,
+            )
+            raise
+        finally:
             self.trace_writer.write(trace)
 
     def generate_growth_card(

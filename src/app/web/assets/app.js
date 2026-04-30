@@ -10,6 +10,7 @@ const modeSelect = document.getElementById("mode");
 const bookTitleInput = document.getElementById("book-title");
 const authorInput = document.getElementById("author");
 const messageInput = document.getElementById("message");
+const apiBaseInput = document.getElementById("api-base");
 
 const chatStream = document.getElementById("chat-stream");
 const cardsList = document.getElementById("cards-list");
@@ -17,6 +18,7 @@ const cardsCount = document.getElementById("cards-count");
 const requestStatus = document.getElementById("request-status");
 
 const DEFAULT_TIMEOUT_MS = 130000;
+const API_BASE_STORAGE_KEY = "reading_assistant_api_base";
 
 function ensureThreadId() {
   const raw = (threadInput.value || "").trim();
@@ -45,11 +47,58 @@ function safeText(value) {
   return String(value);
 }
 
+function normalizeApiBase(raw) {
+  const value = (raw || "").trim();
+  if (!value) {
+    return "";
+  }
+  return value.replace(/\/+$/, "");
+}
+
+function getApiBase() {
+  const fromInput = normalizeApiBase(apiBaseInput ? apiBaseInput.value : "");
+  if (fromInput) {
+    return fromInput;
+  }
+  const fromStorage = normalizeApiBase(window.localStorage.getItem(API_BASE_STORAGE_KEY) || "");
+  if (fromStorage) {
+    return fromStorage;
+  }
+  return "";
+}
+
+function persistApiBase() {
+  const base = normalizeApiBase(apiBaseInput ? apiBaseInput.value : "");
+  if (!base) {
+    window.localStorage.removeItem(API_BASE_STORAGE_KEY);
+    return;
+  }
+  window.localStorage.setItem(API_BASE_STORAGE_KEY, base);
+}
+
+function buildApiUrl(path) {
+  const base = getApiBase();
+  return base ? `${base}${path}` : path;
+}
+
+function buildWebSocketUrl(path) {
+  const base = getApiBase();
+  if (base) {
+    const url = new URL(path, base);
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    return url.toString();
+  }
+
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  const host = window.location.host || "127.0.0.1:8000";
+  return `${protocol}//${host}${path}`;
+}
+
 async function fetchWithTimeout(path, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(path, {
+    const response = await fetch(buildApiUrl(path), {
       ...options,
       signal: controller.signal,
     });
@@ -75,6 +124,111 @@ function appendMessage(role, content) {
   item.appendChild(bubble);
   chatStream.appendChild(item);
   chatStream.scrollTop = chatStream.scrollHeight;
+  return bubble;
+}
+
+function updateMessageBubble(bubble, content) {
+  bubble.textContent = content;
+  chatStream.scrollTop = chatStream.scrollHeight;
+}
+
+function sendChatOverWebSocket(payload, handlers = {}) {
+  return new Promise((resolve, reject) => {
+    const socket = new WebSocket(buildWebSocketUrl("/ws/chat"));
+    let settled = false;
+    const timer = setTimeout(() => {
+      finishWithError(new Error(`请求超时（>${Math.floor(DEFAULT_TIMEOUT_MS / 1000)}s）`));
+    }, DEFAULT_TIMEOUT_MS);
+
+    function cleanup() {
+      clearTimeout(timer);
+      socket.removeEventListener("open", handleOpen);
+      socket.removeEventListener("message", handleMessage);
+      socket.removeEventListener("error", handleError);
+      socket.removeEventListener("close", handleClose);
+    }
+
+    function finishWithError(error) {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      cleanup();
+      try {
+        socket.close();
+      } catch (_) {
+        // Closing an already-failed socket is harmless.
+      }
+      reject(error);
+    }
+
+    function finishWithData(data) {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      cleanup();
+      socket.close();
+      resolve(data);
+    }
+
+    function handleOpen() {
+      socket.send(JSON.stringify(payload));
+    }
+
+    function handleMessage(event) {
+      let data;
+      try {
+        data = JSON.parse(event.data);
+      } catch (_) {
+        finishWithError(new Error("WebSocket 响应不是合法 JSON"));
+        return;
+      }
+
+      if (data.type === "accepted") {
+        if (handlers.onAccepted) {
+          handlers.onAccepted(data);
+        }
+        return;
+      }
+
+      if (data.type === "chunk") {
+        if (handlers.onChunk) {
+          handlers.onChunk(data.content || "");
+        }
+        return;
+      }
+
+      if (data.type === "done") {
+        finishWithData(data);
+        return;
+      }
+
+      if (data.type === "error") {
+        const error = new Error(data.detail || "请求失败");
+        error.status = data.status;
+        finishWithError(error);
+        return;
+      }
+
+      finishWithError(new Error(`未知 WebSocket 事件：${safeText(data.type)}`));
+    }
+
+    function handleError() {
+      finishWithError(new Error("WebSocket 连接失败，请检查后端地址和服务状态"));
+    }
+
+    function handleClose(event) {
+      if (!settled) {
+        finishWithError(new Error(`WebSocket 已断开（${event.code || "unknown"}）`));
+      }
+    }
+
+    socket.addEventListener("open", handleOpen);
+    socket.addEventListener("message", handleMessage);
+    socket.addEventListener("error", handleError);
+    socket.addEventListener("close", handleClose);
+  });
 }
 
 function renderCards(cards) {
@@ -120,6 +274,7 @@ async function refreshCards() {
 
 async function submitChat(event) {
   event.preventDefault();
+  persistApiBase();
   const message = messageInput.value.trim();
   if (!message) {
     return;
@@ -129,34 +284,40 @@ async function submitChat(event) {
   appendMessage("user", message);
   messageInput.value = "";
   messageInput.style.height = "auto";
+  const assistantBubble = appendMessage("assistant", "连接中...");
 
   setBusy(true);
-  setStatus("思考中");
+  setStatus("连接中");
 
   try {
-    const response = await fetchWithTimeout("/chat", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({
+    let assistantText = "";
+    const data = await sendChatOverWebSocket(
+      {
         thread_id: threadId,
         message,
         book_title: bookTitleInput.value || null,
         author: authorInput.value || null,
         mode: null,
-      }),
-    });
-    const data = await response.json();
-    if (response.status === 401) {
+      },
+      {
+        onAccepted: () => setStatus("已发送"),
+        onChunk: (chunk) => {
+          assistantText += chunk;
+          updateMessageBubble(assistantBubble, assistantText || "思考中...");
+          setStatus("接收中");
+        },
+      },
+    );
+    if (!assistantText) {
+      updateMessageBubble(assistantBubble, safeText(data.response));
+    }
+    setStatus("就绪");
+  } catch (error) {
+    if (error && error.status === 401) {
       window.location.href = "/login";
       return;
     }
-    if (!response.ok) {
-      throw new Error(data.detail || "请求失败");
-    }
-    appendMessage("assistant", safeText(data.response));
-    setStatus("就绪");
-  } catch (error) {
-    appendMessage("assistant", `请求失败：${error instanceof Error ? error.message : "unknown error"}`);
+    updateMessageBubble(assistantBubble, `请求失败：${error instanceof Error ? error.message : "unknown error"}`);
     setStatus("失败");
   } finally {
     setBusy(false);
@@ -164,6 +325,7 @@ async function submitChat(event) {
 }
 
 async function generateCard() {
+  persistApiBase();
   const threadId = ensureThreadId();
   setBusy(true, "发送");
   setStatus("归档中");
@@ -197,6 +359,7 @@ async function generateCard() {
 }
 
 async function uploadDocument() {
+  persistApiBase();
   const file = uploadInput.files && uploadInput.files[0];
   if (!file) {
     return;
@@ -228,6 +391,7 @@ async function uploadDocument() {
 }
 
 async function handleLogout() {
+  persistApiBase();
   try {
     await fetchWithTimeout("/auth/logout", {method: "POST"}, 10000);
   } finally {
@@ -247,6 +411,11 @@ refreshBtn.addEventListener("click", () => refreshCards().catch((error) => {
 }));
 uploadInput.addEventListener("change", uploadDocument);
 logoutBtn.addEventListener("click", handleLogout);
+
+if (apiBaseInput) {
+  apiBaseInput.value = window.localStorage.getItem(API_BASE_STORAGE_KEY) || "";
+  apiBaseInput.addEventListener("change", persistApiBase);
+}
 
 threadInput.value = `thread-${Date.now()}`;
 appendMessage("assistant", "今天从哪一段文字开始？");

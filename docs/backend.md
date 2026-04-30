@@ -5,7 +5,7 @@
 读书成长助手后端基于 `FastAPI + LangGraph`，核心职责是：
 
 - 接收阅读输入并识别模式
-- 支持普通多轮聊天
+- 支持 WebSocket 普通多轮聊天，并保留 HTTP 兼容接口
 - 在用户主动归档时执行状态化分析流程
 - 生成结构化分析结果与成长卡片
 - 在 `thread_id` 维度保留会话记忆
@@ -47,9 +47,9 @@
 
 ## 4. 请求处理流程
 
-1. 客户端发起 `/chat` 请求。
-2. `require_auth` 检查会话认证状态。
-3. `ReadingService.chat()` 调用普通对话 LLM，并把本轮 user/assistant 写入进程内会话上下文。
+1. 客户端发起 `/ws/chat` WebSocket 消息，或使用兼容的 `POST /chat` 请求。
+2. HTTP 请求由 `require_auth` 检查会话认证状态；WebSocket 连接读取同一个 session 进行认证。
+3. `ReadingService.stream_chat()` 或 `ReadingService.chat()` 调用普通对话 LLM，并把本轮 user/assistant 写入进程内会话上下文。
 4. 用户点击生成卡片后调用 `/threads/{thread_id}/cards/generate`。
 5. `ReadingService.generate_growth_card()` 取出上次归档后的聊天内容并调用 LangGraph：
    - `normalize_input`
@@ -79,6 +79,7 @@
 
 ### 业务接口
 
+- `WebSocket /ws/chat`
 - `POST /chat`
 - `POST /threads/{thread_id}/cards/generate`
 - `POST /documents/upload`
@@ -105,7 +106,32 @@
 | `success` | `boolean` | 是否登录成功 |
 | `message` | `string` | 结果提示文本 |
 
-### 6.2 `POST /chat`
+### 6.2 `WebSocket /ws/chat`
+
+普通聊天的前端默认通道。连接建立后，客户端发送与 `POST /chat` 相同的 JSON 字段：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---:|---|
+| `thread_id` | `string` | 是 | 会话线程 ID，同一 ID 共享历史记忆 |
+| `message` | `string` | 是 | 本轮输入（摘抄/章节/追问） |
+| `book_title` | `string \| null` | 否 | 书名 |
+| `author` | `string \| null` | 否 | 作者 |
+| `mode` | `string \| null` | 否 | 当前普通聊天不使用，保留兼容 |
+
+服务端事件：
+
+| `type` | 说明 |
+|---|---|
+| `accepted` | 后端已收到消息，包含 `thread_id` |
+| `chunk` | 助手回复片段，字段为 `content` |
+| `done` | 完整回复结束，包含 `thread_id`、`response`、`mode`、`analysis_object`、`growth_card` |
+| `error` | 请求失败，包含 `status` 和 `detail` |
+
+认证启用时，未登录连接会收到 `{"type": "error", "status": 401, "detail": "Unauthorized"}`，随后连接关闭。
+
+### 6.3 `POST /chat`
+
+HTTP 兼容接口，适合脚本、测试和不需要流式接收的客户端。
 
 请求体：
 
@@ -134,7 +160,7 @@
 | `growth_card` | `object \| null` | 普通聊天为 `null` |
 | `response` | `string` | 面向前端展示的回复文本 |
 
-### 6.3 `POST /threads/{thread_id}/cards/generate`
+### 6.4 `POST /threads/{thread_id}/cards/generate`
 
 请求体：
 
@@ -179,7 +205,7 @@
 | `micro_action` | `string` | 微行动 |
 | `created_at` | `string` | 创建时间（ISO 格式） |
 
-### 6.4 `POST /documents/upload`
+### 6.5 `POST /documents/upload`
 
 `multipart/form-data` 上传字段：
 
@@ -196,7 +222,7 @@
 | `storage_backend` | `string` | `local` 或 `minio` |
 | `url` | `string \| null` | 本地路径或公开访问地址 |
 
-### 6.5 `GET /threads/{thread_id}/memory`
+### 6.6 `GET /threads/{thread_id}/memory`
 
 响应体：
 
@@ -205,7 +231,7 @@
 | `thread_id` | `string` | 会话 ID |
 | `memory` | `string[]` | 会话记忆摘要列表 |
 
-### 6.6 `GET /threads/{thread_id}/cards`
+### 6.7 `GET /threads/{thread_id}/cards`
 
 响应体：
 
@@ -214,7 +240,7 @@
 | `thread_id` | `string` | 会话 ID |
 | `cards` | `object[]` | 成长卡片数组（结构同 `growth_card`） |
 
-### 6.7 `GET /health`
+### 6.8 `GET /health`
 
 响应体：
 
@@ -309,7 +335,7 @@
 - 环境变量 `TRACE_OUTPUT_DIR`：trace 输出目录（默认 `runtime/traces/`）
 - 环境变量 `TRACE_FILE_PATH`：兼容旧配置，若是文件路径则自动使用其父目录
 - 每个 `thread_id`（session）会写入单独的 Markdown 文件：`<TRACE_OUTPUT_DIR>/<thread_id>.md`
-- 每条 `/chat` 会以“可读段落”追加到对应 session 文件，包含：
+- 每条 `/chat` / `/ws/chat` 会以“可读段落”追加到对应 session 文件，包含：
   - `thread_id`、`request_id`、用户输入
   - `steps`（每个步骤的输入、输出、耗时、错误）
   - `final_result`（最终模式、分析对象、成长卡片、返回 markdown）

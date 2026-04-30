@@ -37,7 +37,7 @@
 ### 主页状态
 
 - `idle`：等待用户输入
-- `loading`：调用 `/chat`
+- `loading`：通过 `/ws/chat` 建立 WebSocket 并接收回复
 - `archiving`：调用 `/threads/{thread_id}/cards/generate`
 - `ready`：渲染聊天回复或刷新成长卡片
 - `error`：展示错误信息
@@ -55,9 +55,10 @@
 ### 5.1 普通聊天
 
 1. 右侧输入框发送内容。
-2. 前端调用 `POST /chat`。
-3. 页面直接追加用户气泡和助手气泡。
-4. 普通聊天不会生成成长卡片。
+2. 页面立即追加用户气泡，并创建助手占位气泡。
+3. 前端连接 `WebSocket /ws/chat`，发送聊天载荷。
+4. 后端返回 `accepted`、`chunk`、`done` 或 `error` 事件；前端把 `chunk` 逐段追加到助手气泡。
+5. 普通聊天不会生成成长卡片。
 
 ### 5.2 生成成长卡片
 
@@ -87,7 +88,30 @@
 | `success` | `boolean` | 是否成功 |
 | `message` | `string` | 提示信息 |
 
-### 6.2 对话接口 `POST /chat`
+### 6.2 对话 WebSocket `/ws/chat`
+
+前端默认普通聊天通道。WebSocket 地址由“后端地址”输入框决定；为空时使用当前页面同源地址。
+
+客户端发送 JSON：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---:|---|
+| `thread_id` | `string` | 是 | 会话 ID，用于记忆绑定 |
+| `message` | `string` | 是 | 本轮输入 |
+| `book_title` | `string \| null` | 否 | 书名 |
+| `author` | `string \| null` | 否 | 作者 |
+| `mode` | `string \| null` | 否 | 普通聊天保留兼容，归档时才使用 |
+
+服务端事件：
+
+| `type` | 字段 | 说明 |
+|---|---|---|
+| `accepted` | `thread_id` | 后端已收到消息 |
+| `chunk` | `content` | 助手回复片段 |
+| `done` | `thread_id` / `response` / `analysis_object` / `growth_card` | 完整回复结束，普通聊天的分析对象和成长卡片为空 |
+| `error` | `status` / `detail` | 认证、参数或服务错误 |
+
+### 6.3 HTTP 兼容接口 `POST /chat`
 
 请求：
 
@@ -109,7 +133,7 @@
 | `growth_card` | `object \| null` | 普通聊天为 `null` |
 | `response` | `string` | 助手回复文本 |
 
-### 6.3 归档接口 `POST /threads/{thread_id}/cards/generate`
+### 6.4 归档接口 `POST /threads/{thread_id}/cards/generate`
 
 请求：
 
@@ -121,7 +145,7 @@
 
 响应：同 `/chat`，但会返回 `analysis_object` 和 `growth_card`。
 
-### 6.4 文档上传接口 `POST /documents/upload`
+### 6.5 文档上传接口 `POST /documents/upload`
 
 请求：`multipart/form-data`，字段名 `file`。
 
@@ -134,7 +158,7 @@
 | `storage_backend` | `string` | 存储后端 |
 | `url` | `string \| null` | 文件位置 |
 
-### 6.5 记忆接口 `GET /threads/{thread_id}/memory`
+### 6.6 记忆接口 `GET /threads/{thread_id}/memory`
 
 响应：
 
@@ -143,7 +167,7 @@
 | `thread_id` | `string` | 会话 ID |
 | `memory` | `string[]` | 记忆摘要列表 |
 
-### 6.6 卡片接口 `GET /threads/{thread_id}/cards`
+### 6.7 卡片接口 `GET /threads/{thread_id}/cards`
 
 响应：
 

@@ -11,6 +11,7 @@ ENV/
 
 # Test and coverage artifacts
 .pytest_cache/
+.playwright-cli/
 .coverage
 .coverage.*
 htmlcov/

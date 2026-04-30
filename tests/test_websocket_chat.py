@@ -1,0 +1,68 @@
+from fastapi.testclient import TestClient
+
+from app.auth import hash_password
+from app.llm.client import MockReadingCoachLLM
+from app.main import create_app
+from app.services.reading_service import ReadingService
+
+
+def test_websocket_chat_streams_response_and_keeps_conversation_for_cards() -> None:
+    app = create_app(
+        service=ReadingService(llm=MockReadingCoachLLM()),
+        auth_enabled=False,
+    )
+    client = TestClient(app)
+
+    with client.websocket_connect("/ws/chat") as websocket:
+        websocket.send_json(
+            {
+                "thread_id": "ws-thread-1",
+                "message": "你知道毛泽东的论持久战这本书吗",
+                "book_title": "论持久战",
+                "author": "毛泽东",
+                "mode": None,
+            }
+        )
+
+        accepted = websocket.receive_json()
+        assert accepted == {"type": "accepted", "thread_id": "ws-thread-1"}
+
+        chunks: list[str] = []
+        done = None
+        while done is None:
+            event = websocket.receive_json()
+            if event["type"] == "chunk":
+                chunks.append(event["content"])
+            elif event["type"] == "done":
+                done = event
+
+        streamed_response = "".join(chunks)
+        assert streamed_response
+        assert done["thread_id"] == "ws-thread-1"
+        assert done["response"] == streamed_response
+        assert done["analysis_object"] is None
+        assert done["growth_card"] is None
+
+    generate_resp = client.post(
+        "/threads/ws-thread-1/cards/generate",
+        json={"book_title": "论持久战", "author": "毛泽东", "mode": None},
+    )
+    assert generate_resp.status_code == 200
+    assert generate_resp.json()["growth_card"] is not None
+
+
+def test_websocket_chat_requires_login_when_auth_enabled() -> None:
+    encoded = hash_password("test-pass", salt=b"0123456789abcdef")
+    app = create_app(
+        service=ReadingService(llm=MockReadingCoachLLM()),
+        auth_enabled=True,
+        auth_password_hash=encoded,
+        auth_session_secret="test-session-secret",
+    )
+    client = TestClient(app)
+
+    with client.websocket_connect("/ws/chat") as websocket:
+        event = websocket.receive_json()
+
+    assert event == {"type": "error", "status": 401, "detail": "Unauthorized"}
+

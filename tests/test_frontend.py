@@ -26,6 +26,16 @@ def test_frontend_login_page_and_assets() -> None:
     assert script.status_code == 200
     assert "doLogin" in script.text
 
+    app_script = client.get("/assets/app.js")
+    assert app_script.status_code == 200
+    assert "/ws/chat" in app_script.text
+    assert "new WebSocket" in app_script.text
+    user_bubble_index = app_script.text.find('appendMessage("user", message)')
+    websocket_send_index = app_script.text.find("const data = await sendChatOverWebSocket")
+    assert user_bubble_index != -1
+    assert websocket_send_index != -1
+    assert user_bubble_index < websocket_send_index
+
     styles = client.get("/assets/styles.css")
     assert styles.status_code == 200
     assert "--accent" in styles.text

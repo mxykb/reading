@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 from pathlib import Path
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, WebSocket
 from fastapi.responses import FileResponse, RedirectResponse
+from pydantic import ValidationError
+from starlette.concurrency import iterate_in_threadpool
+from starlette.websockets import WebSocketDisconnect
 
 from app.api.schemas import (
     ChatRequest,
@@ -37,6 +41,10 @@ def _request_id(request: Request) -> str:
 
 def _client_host(request: Request) -> str:
     return request.client.host if request.client else "unknown"
+
+
+def _websocket_client_host(websocket: WebSocket) -> str:
+    return websocket.client.host if websocket.client else "unknown"
 
 
 def get_service(request: Request) -> ReadingService:
@@ -106,6 +114,21 @@ def require_auth(
         _client_host(request),
     )
     raise HTTPException(status_code=401, detail="Unauthorized")
+
+
+async def _send_websocket_error(
+    websocket: WebSocket,
+    *,
+    status_code: int,
+    detail: str,
+) -> None:
+    await websocket.send_json(
+        {
+            "type": "error",
+            "status": status_code,
+            "detail": detail,
+        }
+    )
 
 
 @router.get("/", include_in_schema=False)
@@ -254,6 +277,113 @@ def chat(
             exc,
         )
         raise HTTPException(status_code=500, detail=f"chat failed: {exc}") from exc
+
+
+@router.websocket("/ws/chat")
+async def chat_websocket(websocket: WebSocket) -> None:
+    """WebSocket chat endpoint for immediate send feedback and streamed responses."""
+    request_id = websocket.headers.get("x-request-id", "") or uuid4().hex[:12]
+    await websocket.accept()
+    logger.info(
+        "WebSocket 连接已建立：请求ID：%s 路径：%s 客户端：%s",
+        request_id,
+        websocket.url.path,
+        _websocket_client_host(websocket),
+    )
+
+    auth: AuthSettings | None = getattr(websocket.app.state, "auth_settings", None)
+    if auth is None:
+        logger.error("WebSocket 认证配置不存在：请求ID：%s", request_id)
+        await _send_websocket_error(websocket, status_code=500, detail="Auth settings not initialized")
+        await websocket.close(code=1011)
+        return
+
+    if auth.enabled and not websocket.session.get("authenticated"):
+        logger.warning(
+            "WebSocket 认证失败：请求ID：%s 客户端：%s",
+            request_id,
+            _websocket_client_host(websocket),
+        )
+        await _send_websocket_error(websocket, status_code=401, detail="Unauthorized")
+        await websocket.close(code=1008)
+        return
+
+    service: ReadingService | None = getattr(websocket.app.state, "reading_service", None)
+    if service is None:
+        logger.error("WebSocket 读取服务实例失败：请求ID：%s", request_id)
+        await _send_websocket_error(websocket, status_code=500, detail="ReadingService not initialized")
+        await websocket.close(code=1011)
+        return
+
+    while True:
+        try:
+            raw_payload = await websocket.receive_json()
+        except WebSocketDisconnect:
+            logger.info("WebSocket 客户端断开：请求ID：%s", request_id)
+            return
+        except Exception as exc:
+            logger.warning("WebSocket 请求体解析失败：请求ID：%s 错误：%s", request_id, exc)
+            await _send_websocket_error(websocket, status_code=400, detail="Invalid JSON payload")
+            continue
+
+        try:
+            payload = ChatRequest.model_validate(raw_payload)
+        except ValidationError as exc:
+            logger.warning("WebSocket 请求参数错误：请求ID：%s 错误：%s", request_id, exc)
+            await _send_websocket_error(websocket, status_code=422, detail="Invalid chat payload")
+            continue
+
+        logger.info(
+            "收到 WebSocket 聊天请求：请求ID：%s 线程：%s 模式提示：%s 消息长度：%d",
+            request_id,
+            payload.thread_id,
+            payload.mode.value if payload.mode else None,
+            len(payload.message),
+        )
+        await websocket.send_json({"type": "accepted", "thread_id": payload.thread_id})
+
+        response_parts: list[str] = []
+        try:
+            stream = service.stream_chat(
+                thread_id=payload.thread_id,
+                message=payload.message,
+                book_title=payload.book_title,
+                author=payload.author,
+                mode=payload.mode.value if payload.mode else None,
+                request_id=request_id,
+            )
+            async for chunk in iterate_in_threadpool(stream):
+                response_parts.append(chunk)
+                await websocket.send_json({"type": "chunk", "content": chunk})
+
+            response = "".join(response_parts)
+            await websocket.send_json(
+                {
+                    "type": "done",
+                    "thread_id": payload.thread_id,
+                    "mode": None,
+                    "analysis_object": None,
+                    "growth_card": None,
+                    "response": response,
+                }
+            )
+            logger.info(
+                "WebSocket 聊天请求处理成功：请求ID：%s 线程：%s 回复长度：%d",
+                request_id,
+                payload.thread_id,
+                len(response),
+            )
+        except WebSocketDisconnect:
+            logger.info("WebSocket 客户端处理中断开：请求ID：%s 线程：%s", request_id, payload.thread_id)
+            return
+        except Exception as exc:
+            logger.exception(
+                "WebSocket 聊天请求处理失败：请求ID：%s 线程：%s 错误：%s",
+                request_id,
+                payload.thread_id,
+                exc,
+            )
+            await _send_websocket_error(websocket, status_code=500, detail=f"chat failed: {exc}")
 
 
 @router.post("/threads/{thread_id}/cards/generate", response_model=GenerateCardResponse)

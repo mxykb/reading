@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from collections.abc import Iterator
 from typing import Any, Protocol
 
 from pydantic import BaseModel
@@ -36,6 +37,17 @@ class ReadingCoachLLM(Protocol):
         memory_log: list[str],
         conversation_log: list[str],
     ) -> str:
+        ...
+
+    def chat_stream(
+        self,
+        *,
+        user_input: str,
+        book_title: str | None,
+        author: str | None,
+        memory_log: list[str],
+        conversation_log: list[str],
+    ) -> Iterator[str]:
         ...
 
     def classify_mode(self, *, user_input: str, source_text: str) -> ReadingMode:
@@ -75,6 +87,40 @@ class RegistryReadingCoachLLM:
             model_name,
         )
 
+    def _render_chat_prompt(
+        self,
+        *,
+        user_input: str,
+        book_title: str | None,
+        author: str | None,
+        memory_log: list[str],
+        conversation_log: list[str],
+    ) -> str:
+        return self.prompt_manager.render(
+            "general_chat_prompt",
+            user_input=user_input,
+            source_text="",
+            book_title=book_title or "未知书名",
+            author=author or "未知作者",
+            memory_context="\n".join(memory_log) if memory_log else "暂无已归档成长卡片",
+            conversation_context="\n".join(conversation_log[-12:]) if conversation_log else "暂无会话上下文",
+        )
+
+    @staticmethod
+    def _chunk_to_text(chunk: Any) -> str:
+        content = getattr(chunk, "content", chunk)
+        if content is None:
+            return ""
+        if isinstance(content, list):
+            parts: list[str] = []
+            for item in content:
+                if isinstance(item, dict):
+                    parts.append(str(item.get("text", "")))
+                else:
+                    parts.append(str(item))
+            return "".join(parts)
+        return str(content)
+
     def chat(
         self,
         *,
@@ -90,14 +136,12 @@ class RegistryReadingCoachLLM:
             len(memory_log),
             len(conversation_log),
         )
-        prompt = self.prompt_manager.render(
-            "general_chat_prompt",
+        prompt = self._render_chat_prompt(
             user_input=user_input,
-            source_text="",
-            book_title=book_title or "未知书名",
-            author=author or "未知作者",
-            memory_context="\n".join(memory_log) if memory_log else "暂无已归档成长卡片",
-            conversation_context="\n".join(conversation_log[-12:]) if conversation_log else "暂无会话上下文",
+            book_title=book_title,
+            author=author,
+            memory_log=memory_log,
+            conversation_log=conversation_log,
         )
 
         collector = get_active_trace_collector()
@@ -126,6 +170,74 @@ class RegistryReadingCoachLLM:
             if collector is not None and trace_step_idx is not None:
                 collector.end_step(trace_step_idx, error=str(exc))
             raise
+
+    def chat_stream(
+        self,
+        *,
+        user_input: str,
+        book_title: str | None,
+        author: str | None,
+        memory_log: list[str],
+        conversation_log: list[str],
+    ) -> Iterator[str]:
+        logger.info(
+            "开始流式普通对话：输入长度：%d 记忆数量：%d 历史轮数：%d",
+            len(user_input),
+            len(memory_log),
+            len(conversation_log),
+        )
+        prompt = self._render_chat_prompt(
+            user_input=user_input,
+            book_title=book_title,
+            author=author,
+            memory_log=memory_log,
+            conversation_log=conversation_log,
+        )
+
+        collector = get_active_trace_collector()
+        trace_step_idx: int | None = None
+        if collector:
+            trace_step_idx = collector.start_step(
+                name="流式普通对话",
+                input_payload={
+                    "user_input": user_input,
+                    "book_title": book_title,
+                    "author": author,
+                    "memory_log": memory_log,
+                    "conversation_log": conversation_log[-12:],
+                    "prompt": prompt,
+                },
+            )
+
+        response_parts: list[str] = []
+        try:
+            stream = getattr(self.model, "stream", None)
+            if not callable(stream):
+                response = self.chat(
+                    user_input=user_input,
+                    book_title=book_title,
+                    author=author,
+                    memory_log=memory_log,
+                    conversation_log=conversation_log,
+                )
+                response_parts.append(response)
+                yield response
+            else:
+                for raw_chunk in stream(prompt):
+                    text = self._chunk_to_text(raw_chunk)
+                    if not text:
+                        continue
+                    response_parts.append(text)
+                    yield text
+        except Exception as exc:
+            if collector is not None and trace_step_idx is not None:
+                collector.end_step(trace_step_idx, error=str(exc))
+            raise
+        else:
+            answer = "".join(response_parts).strip()
+            logger.info("流式普通对话完成：回复长度：%d", len(answer))
+            if collector is not None and trace_step_idx is not None:
+                collector.end_step(trace_step_idx, output_payload={"response": answer})
 
     @staticmethod
     def _ensure_json_keyword(prompt: str) -> str:
@@ -309,6 +421,25 @@ class MockReadingCoachLLM:
         if collector is not None and trace_step_idx is not None:
             collector.end_step(trace_step_idx, output_payload={"response": response})
         return response
+
+    def chat_stream(
+        self,
+        *,
+        user_input: str,
+        book_title: str | None,
+        author: str | None,
+        memory_log: list[str],
+        conversation_log: list[str],
+    ) -> Iterator[str]:
+        response = self.chat(
+            user_input=user_input,
+            book_title=book_title,
+            author=author,
+            memory_log=memory_log,
+            conversation_log=conversation_log,
+        )
+        for line in response.splitlines(keepends=True):
+            yield line
 
     def classify_mode(self, *, user_input: str, source_text: str) -> ReadingMode:
         text = (user_input or source_text or "").strip()

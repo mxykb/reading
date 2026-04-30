@@ -23,8 +23,8 @@
 - LLM 可替换（`registry` / `mock`）
 - 使用 `registry` + `config.yaml` 管理模型提供方，默认 `qwen`
 - 支持密码登录（单密码，无用户体系），登录后才能进入主页和调用核心接口
-- 调试追踪落盘（每次 `/chat` 的 LLM 输入/输出、耗时、最终结果）
-- 普通聊天与成长卡片归档已拆分：`/chat` 只对话，点击“生成成长卡片”才归档
+- 调试追踪落盘（每次 `/chat` / `/ws/chat` 的 LLM 输入/输出、耗时、最终结果）
+- 普通聊天与成长卡片归档已拆分：前端普通聊天走 `/ws/chat` 实时接收，HTTP `/chat` 保留兼容；点击“生成成长卡片”才归档
 - 文档上传支持本地存储/MinIO，连接配置写在 `src/app/config.yaml`
 
 ## 文档导航
@@ -145,7 +145,7 @@ flowchart TD
 ### 2) 会话记忆
 
 - LangGraph checkpointer 通过 `thread_id` 保证图状态可持续。
-- 普通 `/chat` 不写入成长卡片，只保留当前进程内的聊天上下文。
+- 普通 `/chat` / `/ws/chat` 不写入成长卡片，只保留当前进程内的聊天上下文。
 - 点击生成成长卡片时，系统会总结上次归档后的聊天内容。
 - `update_memory_node` 将成长卡片摘要写入 `MemoryRepository`。
 - `history_qa_node` 会真实读取 `session_memory_log`，基于历史沉淀回答问题。
@@ -170,7 +170,7 @@ flowchart TD
 
 - 追踪目录默认：`runtime/traces/`
 - 每个 `thread_id`（session）对应一个独立文件：`runtime/traces/<thread_id>.md`
-- 每次 `/chat` 会向该 session 文件追加可读记录，包含：
+- 每次 `/chat` / `/ws/chat` 会向该 session 文件追加可读记录，包含：
   - 用户输入与 `thread_id`
   - 每个 LLM 节点输入/输出
   - 每个步骤耗时
@@ -252,9 +252,20 @@ http://127.0.0.1:8000/
 
 ## API 示例
 
-### 1) POST `/chat`
+### 1) WebSocket `/ws/chat`
 
-普通聊天接口，只返回助手回复，不生成成长卡片。
+前端普通聊天默认使用 WebSocket。点击发送后会先渲染用户消息，再通过 WebSocket 接收：
+
+- `accepted`：后端已收到本轮消息。
+- `chunk`：助手回复片段。
+- `done`：完整回复结束。
+- `error`：认证、参数或服务错误。
+
+发送载荷与 `POST /chat` 相同。
+
+### 2) POST `/chat`
+
+HTTP 兼容聊天接口，只返回助手回复，不生成成长卡片。
 
 ```bash
 curl -X POST "http://127.0.0.1:8000/chat" \
@@ -268,7 +279,7 @@ curl -X POST "http://127.0.0.1:8000/chat" \
   }'
 ```
 
-### 2) POST `/threads/{thread_id}/cards/generate`
+### 3) POST `/threads/{thread_id}/cards/generate`
 
 把上次归档后的聊天内容总结为成长卡片并写入会话记忆。
 
@@ -282,26 +293,26 @@ curl -X POST "http://127.0.0.1:8000/threads/t-001/cards/generate" \
   }'
 ```
 
-### 3) POST `/documents/upload`
+### 4) POST `/documents/upload`
 
 ```bash
 curl -X POST "http://127.0.0.1:8000/documents/upload" \
   -F "file=@./example.pdf"
 ```
 
-### 4) GET `/threads/{thread_id}/memory`
+### 5) GET `/threads/{thread_id}/memory`
 
 ```bash
 curl "http://127.0.0.1:8000/threads/t-001/memory"
 ```
 
-### 5) GET `/threads/{thread_id}/cards`
+### 6) GET `/threads/{thread_id}/cards`
 
 ```bash
 curl "http://127.0.0.1:8000/threads/t-001/cards"
 ```
 
-### 6) GET `/health`
+### 7) GET `/health`
 
 ```bash
 curl "http://127.0.0.1:8000/health"
