@@ -29,6 +29,8 @@ def test_frontend_login_page_and_assets() -> None:
     favicon = client.get("/assets/favicon.svg")
     assert favicon.status_code == 200
     assert "<svg" in favicon.text
+    assert "读书成长助手标签图标" in favicon.text
+    assert "浏览器标签页使用的高对比开书与对话符号" in favicon.text
 
     # 通过真实登录流程拿到 session，确保首页断言覆盖的是生产态访问路径。
     login = client.post("/auth/login", json={"password": "test-pass"})
