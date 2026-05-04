@@ -71,6 +71,15 @@
 - 验证：本轮后续运行前端静态测试和空白检查。
 - 后续：如需兼容极旧浏览器，可后续再导出 `.ico` 版本。
 
+### 2026-05-04 - 改为使用现有 PNG favicon 并补根路径兼容
+
+- 分支：`codex/improve-tab-favicon`
+- 请求：用户反馈标签页图标仍未显示，要求直接改为使用 `src/app/web/assets` 目录中的 `favicon.png`。
+- 背景：当前分支已重绘过 `favicon.svg`，但浏览器标签页实际显示受缓存、浏览器兼容性和根路径 favicon 请求行为影响；仓库目录中已有一个可直接使用的 `favicon.png`。
+- 改动：把主页、登录页和后台页的 `<link rel="icon">` 全部改为 `type=\"image/png\"` 指向 `/assets/favicon.png`；新增后端 `/favicon.ico` 兼容路由，直接返回同一 PNG 文件；更新前端测试，改为校验 `/assets/favicon.png` 和 `/favicon.ico` 都可返回 `image/png`。
+- 验证：本轮后续运行前端静态测试和空白检查。
+- 后续：如浏览器仍显示旧图标，需清理标签页缓存或强制刷新后再次验证。
+
 ### 2026-05-04 - 增加注释约定并补齐前端关键注释
 
 - 分支：`codex/add-site-icon-simplify-ui`

@@ -24,13 +24,15 @@ def test_frontend_login_page_and_assets() -> None:
     login_page = client.get("/login")
     assert login_page.status_code == 200
     assert "登录读书成长助手" in login_page.text
-    assert "/assets/favicon.svg" in login_page.text
+    assert "/assets/favicon.png" in login_page.text
 
-    favicon = client.get("/assets/favicon.svg")
+    favicon = client.get("/assets/favicon.png")
     assert favicon.status_code == 200
-    assert "<svg" in favicon.text
-    assert "读书成长助手标签图标" in favicon.text
-    assert "浏览器标签页使用的高对比开书与对话符号" in favicon.text
+    assert favicon.headers["content-type"].startswith("image/png")
+
+    favicon_root = client.get("/favicon.ico")
+    assert favicon_root.status_code == 200
+    assert favicon_root.headers["content-type"].startswith("image/png")
 
     # 通过真实登录流程拿到 session，确保首页断言覆盖的是生产态访问路径。
     login = client.post("/auth/login", json={"password": "test-pass"})
@@ -38,7 +40,7 @@ def test_frontend_login_page_and_assets() -> None:
 
     home_page = client.get("/", follow_redirects=False)
     assert home_page.status_code == 200
-    assert "/assets/favicon.svg" in home_page.text
+    assert "/assets/favicon.png" in home_page.text
     assert "brand-mark" in home_page.text
     assert 'id="thread-id"' not in home_page.text
     assert 'id="api-base"' not in home_page.text
@@ -81,7 +83,7 @@ def test_frontend_login_page_and_assets() -> None:
     admin_page = client.get("/__admin")
     assert admin_page.status_code == 200
     assert "admin-app" in admin_page.text
-    assert "/assets/favicon.svg" in admin_page.text
+    assert "/assets/favicon.png" in admin_page.text
 
     admin_script = client.get("/assets/admin.js")
     assert admin_script.status_code == 200

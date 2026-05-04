@@ -50,6 +50,7 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 INDEX_FILE = WEB_DIR / "index.html"
 LOGIN_FILE = WEB_DIR / "login.html"
 ADMIN_FILE = WEB_DIR / "admin.html"
+FAVICON_PNG_FILE = WEB_DIR / "assets" / "favicon.png"
 ADMIN_GATE_TRIGGER = "我要进入后台"
 ADMIN_GATE_PENDING_KEY = "admin_gate_pending"
 ADMIN_TICKET_TTL_SECONDS = 300
@@ -389,6 +390,15 @@ def home(request: Request, auth: AuthSettings = Depends(get_auth_settings)):
         _client_host(request),
     )
     return FileResponse(INDEX_FILE)
+
+
+@router.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    """兼容优先请求根路径 favicon 的浏览器。"""
+    if not FAVICON_PNG_FILE.exists():
+        logger.error("favicon 文件不存在：%s", FAVICON_PNG_FILE)
+        raise HTTPException(status_code=500, detail="favicon.png not found")
+    return FileResponse(FAVICON_PNG_FILE, media_type="image/png")
 
 
 @router.get("/login", include_in_schema=False)
