@@ -17,7 +17,7 @@
   - 密码输入与登录提交
 - `src/app/web/index.html`
   - 全屏聊天工作台
-  - 左侧会话信息、历史会话切换、文档上传、成长卡片列表
+  - 左侧品牌区、历史会话切换、文档上传和书籍上下文输入
   - 右侧 AI 聊天流与输入框
 - `src/app/web/admin.html`
   - 隐藏后台页面，主界面不提供入口
@@ -44,8 +44,7 @@
 
 - `idle`：等待用户输入
 - `loading`：通过 `/ws/chat` 建立 WebSocket 并接收回复
-- `archiving`：调用 `/threads/{thread_id}/cards/generate`
-- `ready`：渲染聊天回复或刷新成长卡片
+- `ready`：渲染聊天回复或刷新历史会话列表
 - `error`：展示错误信息
 
 ### 隐藏后台状态
@@ -74,7 +73,7 @@
 3. 前端连接 `WebSocket /ws/chat`，发送聊天载荷。
 4. 后端返回 `accepted`、`chunk`、`done` 或 `error` 事件；前端把 `chunk` 逐段追加到助手气泡。
 5. 对话完成后刷新左侧历史会话列表。
-6. 普通聊天不会生成成长卡片。
+6. 主界面不提供成长卡片归档入口，普通聊天也不会生成成长卡片。
 
 ### 5.2 历史会话切换
 
@@ -83,18 +82,11 @@
 3. 前端清空当前聊天流并按 `role` 回放消息。
 4. 后续发送继续使用该 `thread_id`。
 
-### 5.3 生成成长卡片
-
-1. 点击左侧“生成成长卡片”。
-2. 前端调用 `POST /threads/{thread_id}/cards/generate`。
-3. 后端总结上次归档后的聊天内容并返回成长卡片。
-4. 前端刷新左侧成长卡片列表。
-
-### 5.4 上传文档
+### 5.3 上传文档
 
 上传按钮调用 `POST /documents/upload`。存储后端由 `src/app/config.yaml` 的 `storage` 段控制。
 
-### 5.5 隐藏后台
+### 5.4 隐藏后台
 
 1. 用户直接访问 `/__admin`，或在聊天中输入 `我要进入后台` 并通过后台密码验证后获得隐藏链接。
 2. 后台页不在主界面展示入口。
@@ -124,7 +116,7 @@
 
 ### 6.2 对话 WebSocket `/ws/chat`
 
-前端默认普通聊天通道。WebSocket 地址由“后端地址”输入框决定；为空时使用当前页面同源地址。
+前端默认普通聊天通道，固定使用当前页面同源地址拼接 `WebSocket /ws/chat`。
 
 客户端发送 JSON：
 
@@ -134,7 +126,7 @@
 | `message` | `string` | 是 | 本轮输入 |
 | `book_title` | `string \| null` | 否 | 书名 |
 | `author` | `string \| null` | 否 | 作者 |
-| `mode` | `string \| null` | 否 | 普通聊天保留兼容，归档时才使用 |
+| `mode` | `string \| null` | 否 | 主界面普通聊天固定传 `null`，为兼容接口保留 |
 
 服务端事件：
 
@@ -193,6 +185,8 @@
 每条消息包含：`id/session_id/user_id/role/content/created_at`。AI 消息的 `user_id` 是模型名称。
 
 ### 6.7 归档接口 `POST /threads/{thread_id}/cards/generate`
+
+主界面当前不展示该入口，但接口仍保留，便于后续重新接入或由其他客户端调用。
 
 请求：
 

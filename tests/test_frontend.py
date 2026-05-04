@@ -1,15 +1,18 @@
 ﻿from fastapi.testclient import TestClient
 
+from app.auth import hash_password
 from app.llm.client import MockReadingCoachLLM
 from app.main import create_app
 from app.services.reading_service import ReadingService
 
 
 def test_frontend_login_page_and_assets() -> None:
+    # 直接用测试里可复现的明文密码生成 hash，避免依赖难以辨认的硬编码密文。
+    encoded = hash_password("test-pass", salt=b"0123456789abcdef")
     app = create_app(
         service=ReadingService(llm=MockReadingCoachLLM()),
         auth_enabled=True,
-        auth_password_hash="pbkdf2_sha256$390000$Xuk222I80CVzoZwOS_CU_w==$F0Pf1f0KxbzYFXApX3phRj6PiPmNidNfCByVS1Kamwg=",
+        auth_password_hash=encoded,
         auth_session_secret="test-session-secret",
     )
     client = TestClient(app)
@@ -21,6 +24,26 @@ def test_frontend_login_page_and_assets() -> None:
     login_page = client.get("/login")
     assert login_page.status_code == 200
     assert "登录读书成长助手" in login_page.text
+    assert "/assets/favicon.svg" in login_page.text
+
+    favicon = client.get("/assets/favicon.svg")
+    assert favicon.status_code == 200
+    assert "<svg" in favicon.text
+
+    # 通过真实登录流程拿到 session，确保首页断言覆盖的是生产态访问路径。
+    login = client.post("/auth/login", json={"password": "test-pass"})
+    assert login.status_code == 200
+
+    home_page = client.get("/", follow_redirects=False)
+    assert home_page.status_code == 200
+    assert "/assets/favicon.svg" in home_page.text
+    assert "brand-mark" in home_page.text
+    assert 'id="thread-id"' not in home_page.text
+    assert 'id="api-base"' not in home_page.text
+    assert 'id="mode"' not in home_page.text
+    assert 'id="generate-card-btn"' not in home_page.text
+    assert 'id="refresh-btn"' not in home_page.text
+    assert 'id="cards-list"' not in home_page.text
 
     script = client.get("/assets/login.js")
     assert script.status_code == 200
@@ -31,6 +54,11 @@ def test_frontend_login_page_and_assets() -> None:
     assert "/ws/chat" in app_script.text
     assert "new WebSocket" in app_script.text
     assert "__admin" not in app_script.text
+    assert "api-base" not in app_script.text
+    assert "thread-id" not in app_script.text
+    assert "generateCard" not in app_script.text
+    assert "refreshCards" not in app_script.text
+    assert "/cards/generate" not in app_script.text
     user_bubble_index = app_script.text.find('appendMessage("user", message)')
     websocket_send_index = app_script.text.find("const data = await sendChatOverWebSocket")
     assert user_bubble_index != -1
@@ -51,6 +79,7 @@ def test_frontend_login_page_and_assets() -> None:
     admin_page = client.get("/__admin")
     assert admin_page.status_code == 200
     assert "admin-app" in admin_page.text
+    assert "/assets/favicon.svg" in admin_page.text
 
     admin_script = client.get("/assets/admin.js")
     assert admin_script.status_code == 200

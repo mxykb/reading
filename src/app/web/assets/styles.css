@@ -1,3 +1,4 @@
+/* Base theme and shared primitives */
 :root {
   --bg: #f7f6f2;
   --surface: rgba(255, 255, 255, 0.78);
@@ -100,6 +101,7 @@ label span {
   font-size: 0.82rem;
 }
 
+/* Main app shell and left sidebar */
 .app-shell {
   height: 100vh;
   display: grid;
@@ -116,6 +118,27 @@ label span {
   border-right: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.56);
   backdrop-filter: blur(18px);
+}
+
+.brand-mark {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.84);
+  border: 1px solid rgba(31, 37, 40, 0.08);
+  box-shadow: 0 12px 24px rgba(31, 37, 40, 0.06);
+}
+
+.brand-mark img {
+  width: 32px;
+  height: 32px;
+  display: block;
+}
+
+.login-mark {
+  margin-bottom: 18px;
 }
 
 .brand-block h1,
@@ -157,11 +180,10 @@ label span {
 }
 
 .actions {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
 }
 
 .actions button:first-child {
-  grid-column: 1 / -1;
   background: var(--accent-strong);
 }
 
@@ -206,25 +228,13 @@ label span {
   font-size: 0.78rem;
 }
 
-.cards-section {
+.sessions-section {
   min-height: 0;
   flex: 1;
 }
 
-.cards-list {
-  min-height: 0;
-  overflow: auto;
-  display: grid;
-  gap: 10px;
-  padding-right: 2px;
-}
-
-.sessions-section {
-  min-height: 0;
-}
-
 .sessions-list {
-  max-height: 190px;
+  min-height: 0;
   overflow: auto;
   display: grid;
   gap: 8px;
@@ -256,21 +266,7 @@ label span {
   color: var(--muted);
 }
 
-.card-item {
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  padding: 12px;
-  box-shadow: 0 10px 28px rgba(31, 37, 40, 0.05);
-}
-
-.card-item h3 {
-  margin: 0 0 6px;
-  font-size: 0.96rem;
-}
-
-.card-item p,
-.card-item small,
+/* Chat stream and composer */
 .empty-text {
   margin: 0;
   color: var(--muted);
@@ -357,6 +353,7 @@ label span {
   min-width: 84px;
 }
 
+/* Login and shared card surfaces */
 .login-wrap {
   max-width: 520px;
   margin: 8vh auto;
@@ -399,6 +396,7 @@ label span {
   display: none;
 }
 
+/* Hidden admin console */
 .admin-shell {
   height: 100vh;
   display: grid;
@@ -546,6 +544,7 @@ label span {
   color: var(--muted);
 }
 
+/* Responsive overrides */
 @media (max-width: 920px) {
   .app-shell {
     height: auto;

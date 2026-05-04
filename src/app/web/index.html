@@ -4,25 +4,21 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>读书成长助手</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
     <link rel="stylesheet" href="/assets/styles.css" />
   </head>
   <body>
     <main class="app-shell">
       <aside class="sidebar">
         <section class="brand-block">
+          <div class="brand-mark" aria-hidden="true">
+            <img src="/assets/favicon.svg" alt="" />
+          </div>
           <p class="eyebrow">Reading Companion</p>
           <h1>读书成长助手</h1>
         </section>
 
         <section class="side-section">
-          <label>
-            <span>会话</span>
-            <input id="thread-id" type="text" />
-          </label>
-          <label>
-            <span>后端地址</span>
-            <input id="api-base" type="url" placeholder="同源或 http://127.0.0.1:8000" />
-          </label>
           <div class="meta-grid">
             <label>
               <span>书名</span>
@@ -33,22 +29,10 @@
               <input id="author" type="text" placeholder="凯利" />
             </label>
           </div>
-          <label>
-            <span>归档模式</span>
-            <select id="mode">
-              <option value="">自动识别</option>
-              <option value="excerpt_reflection">摘抄反思</option>
-              <option value="chapter_deep_read">章节精读</option>
-              <option value="book_review">整书复盘</option>
-              <option value="history_qa">历史问答</option>
-            </select>
-          </label>
         </section>
 
         <section class="side-section actions">
           <button id="new-thread-btn" type="button">新建会话</button>
-          <button id="generate-card-btn" type="button">生成成长卡片</button>
-          <button id="refresh-btn" type="button" class="secondary">刷新卡片</button>
           <label class="upload-button secondary" for="document-file">上传文档</label>
           <input id="document-file" class="visually-hidden" type="file" />
         </section>
@@ -59,14 +43,6 @@
             <span id="sessions-count">0</span>
           </div>
           <div id="sessions-list" class="sessions-list"></div>
-        </section>
-
-        <section class="side-section cards-section">
-          <div class="section-title">
-            <h2>成长卡片</h2>
-            <span id="cards-count">0</span>
-          </div>
-          <div id="cards-list" class="cards-list"></div>
         </section>
 
         <button id="logout-btn" type="button" class="quiet-button">退出登录</button>

@@ -1,36 +1,28 @@
 const form = document.getElementById("chat-form");
 const submitBtn = document.getElementById("submit-btn");
 const newThreadBtn = document.getElementById("new-thread-btn");
-const generateCardBtn = document.getElementById("generate-card-btn");
-const refreshBtn = document.getElementById("refresh-btn");
 const logoutBtn = document.getElementById("logout-btn");
 const uploadInput = document.getElementById("document-file");
 
-const threadInput = document.getElementById("thread-id");
-const modeSelect = document.getElementById("mode");
 const bookTitleInput = document.getElementById("book-title");
 const authorInput = document.getElementById("author");
 const messageInput = document.getElementById("message");
-const apiBaseInput = document.getElementById("api-base");
 
 const chatStream = document.getElementById("chat-stream");
 const sessionsList = document.getElementById("sessions-list");
 const sessionsCount = document.getElementById("sessions-count");
-const cardsList = document.getElementById("cards-list");
-const cardsCount = document.getElementById("cards-count");
 const requestStatus = document.getElementById("request-status");
 
 const DEFAULT_TIMEOUT_MS = 130000;
-const API_BASE_STORAGE_KEY = "reading_assistant_api_base";
+// 主界面不再暴露会话 ID 输入框，因此当前线程只在前端内存里维护。
+let currentThreadId = "";
 
 function ensureThreadId() {
-  const raw = (threadInput.value || "").trim();
-  if (raw) {
-    return raw;
+  if (currentThreadId) {
+    return currentThreadId;
   }
-  const generated = `thread-${Date.now()}`;
-  threadInput.value = generated;
-  return generated;
+  currentThreadId = `thread-${Date.now()}`;
+  return currentThreadId;
 }
 
 function setStatus(text) {
@@ -39,7 +31,6 @@ function setStatus(text) {
 
 function setBusy(isBusy, label = "发送") {
   submitBtn.disabled = isBusy;
-  generateCardBtn.disabled = isBusy;
   submitBtn.textContent = isBusy ? "等待中" : label;
 }
 
@@ -50,53 +41,17 @@ function safeText(value) {
   return String(value);
 }
 
-function normalizeApiBase(raw) {
-  const value = (raw || "").trim();
-  if (!value) {
-    return "";
-  }
-  return value.replace(/\/+$/, "");
-}
-
-function getApiBase() {
-  const fromInput = normalizeApiBase(apiBaseInput ? apiBaseInput.value : "");
-  if (fromInput) {
-    return fromInput;
-  }
-  const fromStorage = normalizeApiBase(window.localStorage.getItem(API_BASE_STORAGE_KEY) || "");
-  if (fromStorage) {
-    return fromStorage;
-  }
-  return "";
-}
-
-function persistApiBase() {
-  const base = normalizeApiBase(apiBaseInput ? apiBaseInput.value : "");
-  if (!base) {
-    window.localStorage.removeItem(API_BASE_STORAGE_KEY);
-    return;
-  }
-  window.localStorage.setItem(API_BASE_STORAGE_KEY, base);
-}
-
 function buildApiUrl(path) {
-  const base = getApiBase();
-  return base ? `${base}${path}` : path;
+  return path;
 }
 
 function buildWebSocketUrl(path) {
-  const base = getApiBase();
-  if (base) {
-    const url = new URL(path, base);
-    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-    return url.toString();
-  }
-
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   const host = window.location.host || "127.0.0.1:8000";
   return `${protocol}//${host}${path}`;
 }
 
+// 所有普通 HTTP 请求统一走同一个超时包装，避免某个接口卡死后界面一直没有反馈。
 async function fetchWithTimeout(path, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -139,14 +94,26 @@ function updateMessageBubble(bubble, content) {
   chatStream.scrollTop = chatStream.scrollHeight;
 }
 
-function startNewThread() {
-  threadInput.value = `thread-${Date.now()}`;
-  clearChatStream();
-  appendMessage("assistant", "今天从哪一段文字开始？");
-  renderSessions(window.__readingSessions || []);
-  refreshCards().catch(() => setStatus("就绪"));
+function createThreadId() {
+  return `thread-${Date.now()}`;
 }
 
+// 新会话会立刻切到一个新的 thread_id，并把聊天区重置到初始引导状态。
+function startNewThread(showGreeting = true) {
+  currentThreadId = createThreadId();
+  clearChatStream();
+  if (showGreeting) {
+    appendMessage("assistant", "今天从哪一段文字开始？");
+  }
+  renderSessions(window.__readingSessions || []);
+  setStatus("就绪");
+}
+
+// WebSocket 对话被封装成一个 Promise：
+// - accepted / chunk 通过回调实时驱动 UI
+// - done 统一 resolve
+// - error / close / timeout 统一 reject
+// 这样调用方只需要处理一次成功/失败分支，同时还能拿到流式增量内容。
 function sendChatOverWebSocket(payload, handlers = {}) {
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(buildWebSocketUrl("/ws/chat"));
@@ -155,6 +122,7 @@ function sendChatOverWebSocket(payload, handlers = {}) {
       finishWithError(new Error(`请求超时（>${Math.floor(DEFAULT_TIMEOUT_MS / 1000)}s）`));
     }, DEFAULT_TIMEOUT_MS);
 
+    // Promise 一旦 settle，就把所有事件监听和超时计时器一起回收，避免重复响应。
     function cleanup() {
       clearTimeout(timer);
       socket.removeEventListener("open", handleOpen);
@@ -187,6 +155,7 @@ function sendChatOverWebSocket(payload, handlers = {}) {
       resolve(data);
     }
 
+    // 只有连接真正建立后才发送首包，避免浏览器在 CONNECTING 状态下丢消息。
     function handleOpen() {
       socket.send(JSON.stringify(payload));
     }
@@ -200,6 +169,8 @@ function sendChatOverWebSocket(payload, handlers = {}) {
         return;
       }
 
+      // 普通聊天只关心四类协议事件：accepted / chunk / done / error。
+      // 其它事件一律视为协议不兼容，直接走失败分支，避免界面停在半完成状态。
       if (data.type === "accepted") {
         if (handlers.onAccepted) {
           handlers.onAccepted(data);
@@ -230,7 +201,7 @@ function sendChatOverWebSocket(payload, handlers = {}) {
     }
 
     function handleError() {
-      finishWithError(new Error("WebSocket 连接失败，请检查后端地址和服务状态"));
+      finishWithError(new Error("WebSocket 连接失败，请检查服务状态"));
     }
 
     function handleClose(event) {
@@ -246,31 +217,7 @@ function sendChatOverWebSocket(payload, handlers = {}) {
   });
 }
 
-function renderCards(cards) {
-  cardsList.innerHTML = "";
-  cardsCount.textContent = String((cards || []).length);
-  if (!cards || cards.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "empty-text";
-    empty.textContent = "还没有归档的成长卡片";
-    cardsList.appendChild(empty);
-    return;
-  }
-
-  cards.forEach((card) => {
-    const item = document.createElement("article");
-    item.className = "card-item";
-    const title = document.createElement("h3");
-    title.textContent = safeText(card.title);
-    const summary = document.createElement("p");
-    summary.textContent = safeText(card.summary);
-    const action = document.createElement("small");
-    action.textContent = `微行动：${safeText(card.micro_action)}`;
-    item.append(title, summary, action);
-    cardsList.appendChild(item);
-  });
-}
-
+// 历史会话列表始终以服务端返回结果为准，前端只负责高亮当前会话并回放消息。
 function renderSessions(threads) {
   window.__readingSessions = threads || [];
   sessionsList.innerHTML = "";
@@ -283,11 +230,11 @@ function renderSessions(threads) {
     return;
   }
 
-  const currentThreadId = ensureThreadId();
+  const activeThreadId = ensureThreadId();
   threads.forEach((thread) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = `session-item${thread.id === currentThreadId ? " active" : ""}`;
+    button.className = `session-item${thread.id === activeThreadId ? " active" : ""}`;
     const title = document.createElement("span");
     title.textContent = safeText(thread.title);
     const meta = document.createElement("small");
@@ -328,7 +275,7 @@ function renderThreadMessages(messages) {
 }
 
 async function loadThreadMessages(threadId) {
-  threadInput.value = threadId;
+  currentThreadId = threadId;
   setStatus("读取会话");
   const response = await fetchWithTimeout(`/threads/${encodeURIComponent(threadId)}/messages`);
   if (response.status === 401) {
@@ -340,30 +287,14 @@ async function loadThreadMessages(threadId) {
   }
   const data = await response.json();
   renderThreadMessages(data.messages || []);
-  await refreshCards();
   renderSessions(window.__readingSessions || []);
   setStatus("就绪");
 }
 
-async function refreshCards() {
-  const threadId = ensureThreadId();
-  setStatus("读取卡片");
-  const response = await fetchWithTimeout(`/threads/${encodeURIComponent(threadId)}/cards`);
-  if (response.status === 401) {
-    window.location.href = "/login";
-    return;
-  }
-  if (!response.ok) {
-    throw new Error("无法读取成长卡片");
-  }
-  const data = await response.json();
-  renderCards(data.cards || []);
-  setStatus("就绪");
-}
-
+// 发送动作先把用户气泡落到界面上，再去建立 WebSocket，
+// 这样即使网络稍慢，用户也能立刻看到“消息已经发出”的反馈。
 async function submitChat(event) {
   event.preventDefault();
-  persistApiBase();
   const message = messageInput.value.trim();
   if (!message) {
     return;
@@ -414,43 +345,8 @@ async function submitChat(event) {
   }
 }
 
-async function generateCard() {
-  persistApiBase();
-  const threadId = ensureThreadId();
-  setBusy(true, "发送");
-  setStatus("归档中");
-  try {
-    const response = await fetchWithTimeout(`/threads/${encodeURIComponent(threadId)}/cards/generate`, {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({
-        book_title: bookTitleInput.value || null,
-        author: authorInput.value || null,
-        mode: modeSelect.value || null,
-      }),
-    });
-    const data = await response.json();
-    if (response.status === 401) {
-      window.location.href = "/login";
-      return;
-    }
-    if (!response.ok) {
-      throw new Error(data.detail || "生成失败");
-    }
-    appendMessage("assistant", safeText(data.response));
-    await refreshCards();
-    await loadSessions();
-    setStatus("已归档");
-  } catch (error) {
-    appendMessage("assistant", `归档失败：${error instanceof Error ? error.message : "unknown error"}`);
-    setStatus("失败");
-  } finally {
-    setBusy(false);
-  }
-}
-
+// 上传流程单独走 FormData，保持和聊天主链路隔离，避免文件上传影响当前会话状态。
 async function uploadDocument() {
-  persistApiBase();
   const file = uploadInput.files && uploadInput.files[0];
   if (!file) {
     return;
@@ -482,7 +378,6 @@ async function uploadDocument() {
 }
 
 async function handleLogout() {
-  persistApiBase();
   try {
     await fetchWithTimeout("/auth/logout", {method: "POST"}, 10000);
   } finally {
@@ -490,6 +385,7 @@ async function handleLogout() {
   }
 }
 
+// 输入框高度跟随内容增长，但限制最大高度，避免长文本把发送按钮挤出视口。
 messageInput.addEventListener("input", () => {
   messageInput.style.height = "auto";
   messageInput.style.height = `${Math.min(messageInput.scrollHeight, 160)}px`;
@@ -497,19 +393,8 @@ messageInput.addEventListener("input", () => {
 
 form.addEventListener("submit", submitChat);
 newThreadBtn.addEventListener("click", startNewThread);
-generateCardBtn.addEventListener("click", generateCard);
-refreshBtn.addEventListener("click", () => refreshCards().catch((error) => {
-  appendMessage("assistant", `刷新失败：${error instanceof Error ? error.message : "unknown error"}`);
-}));
 uploadInput.addEventListener("change", uploadDocument);
 logoutBtn.addEventListener("click", handleLogout);
 
-if (apiBaseInput) {
-  apiBaseInput.value = window.localStorage.getItem(API_BASE_STORAGE_KEY) || "";
-  apiBaseInput.addEventListener("change", persistApiBase);
-}
-
-threadInput.value = `thread-${Date.now()}`;
-appendMessage("assistant", "今天从哪一段文字开始？");
-refreshCards().catch(() => setStatus("就绪"));
+startNewThread();
 loadSessions().catch(() => setStatus("就绪"));
