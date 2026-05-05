@@ -48,6 +48,7 @@ def test_frontend_login_page_and_assets() -> None:
     assert 'id="generate-card-btn"' not in home_page.text
     assert 'id="refresh-btn"' not in home_page.text
     assert 'id="cards-list"' not in home_page.text
+    assert 'id="archives-list"' in home_page.text
 
     script = client.get("/assets/login.js")
     assert script.status_code == 200
@@ -70,6 +71,10 @@ def test_frontend_login_page_and_assets() -> None:
     assert user_bubble_index < websocket_send_index
     assert "loadSessions" in app_script.text
     assert "loadThreadMessages" in app_script.text
+    assert "loadArchives" in app_script.text
+    assert "deleteThread" in app_script.text
+    assert "/archives" in app_script.text
+    assert "DELETE" in app_script.text
     assert "/threads/${encodeURIComponent(threadId)}/messages" in app_script.text
 
     styles = client.get("/assets/styles.css")

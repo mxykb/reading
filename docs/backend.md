@@ -9,7 +9,7 @@
 - 提供默认用户系统，为后续用户切换预留
 - 将聊天会话和消息持久化到 MySQL
 - 提供隐藏后台，按用户/会话查看逐轮 token、耗时和模式统计
-- 在用户主动归档时执行状态化分析流程
+- 支持当前会话阶段性归档，并以用户级 JSON 对象保存到 MinIO/本地存储
 - 生成结构化分析结果与成长卡片
 - 在 `thread_id` 维度保留会话记忆
 - 上传文档到本地存储或 MinIO
@@ -37,6 +37,10 @@
   - 普通聊天、归档卡片、图调用入口与结果聚合
 - `src/app/services/document_storage.py`
   - 文档上传存储，本地/MinIO 后端适配
+- `src/app/services/archive_storage.py`
+  - 用户级读书归档存储，本地/MinIO 后端适配
+- `src/app/services/trace_storage.py`
+  - 调试 trace Markdown 存储，本地/MinIO 后端适配
 - `src/app/persistence/chat_repository.py`
   - 默认用户、聊天会话、聊天消息、后台统计读取的内存/MySQL 仓储实现
 - `src/app/graph/*`
@@ -56,15 +60,18 @@
 2. HTTP 请求由 `require_auth` 检查会话认证状态；WebSocket 连接读取同一个 session 进行认证。
 3. `ReadingService.stream_chat()` 或 `ReadingService.chat()` 先读取该 `thread_id` 的近期 MySQL 消息作为简单聊天记忆，再调用普通对话 LLM。
 4. 普通对话会为后台统计记录一次模式识别、估算 token 和后端耗时；对话完成后写入 `chat_messages`：用户消息的 `user_id` 是默认用户 ID，AI 消息的 `user_id` 是模型名称并携带本轮统计字段。
-5. 用户点击生成卡片后调用 `/threads/{thread_id}/cards/generate`。
-6. `ReadingService.generate_growth_card()` 取出上次归档后的聊天内容并调用 LangGraph：
+5. 用户点击“归档当前想法”或输入明确归档触发语时，调用 `/threads/{thread_id}/archive` 或在 `/ws/chat` 内直接触发 `archive_current_thread()`。
+6. 当前最小版归档只总结当前会话消息，生成 `UserArchive`，并把 JSON 写入 `<object_prefix>/archives/<user_id>/YYYY/MM/DD/<archive_id>.json`。
+7. 每次 HTTP/WS 聊天完成后会渲染一份独立 trace Markdown，并写入 `<object_prefix>/traces/<thread_id>/YYYY/MM/DD/<timestamp>-<request_id>-<trace_id>.md`。
+8. 旧成长卡片接口仍保留；用户点击生成卡片后调用 `/threads/{thread_id}/cards/generate`。
+9. `ReadingService.generate_growth_card()` 取出上次归档后的聊天内容并调用 LangGraph：
    - `normalize_input`
    - `classify_mode`
    - 模式节点（摘抄/章节/整书/历史问答）
    - `build_growth_card_node`
    - `update_memory_node`
    - `render_response_node`
-7. 返回归档结果并写入成长卡片仓储和会话记忆。
+10. 返回归档结果并写入成长卡片仓储和会话记忆。
 
 ## 5. API 清单
 
@@ -98,7 +105,10 @@
 - `WebSocket /ws/chat`
 - `POST /chat`
 - `GET /threads`
+- `DELETE /threads/{thread_id}`
 - `GET /threads/{thread_id}/messages`
+- `POST /threads/{thread_id}/archive`
+- `GET /archives`
 - `POST /threads/{thread_id}/cards/generate`
 - `POST /documents/upload`
 - `GET /threads/{thread_id}/memory`
@@ -195,7 +205,18 @@
 | `content` | `string` | 消息内容 |
 | `created_at` | `string` | ISO 时间 |
 
-### 6.6 `POST /chat`
+### 6.6 `DELETE /threads/{thread_id}`
+
+假删除当前用户的会话，只从用户侧列表隐藏，不删除 `chat_messages`。
+
+响应体：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `success` | `boolean` | 是否删除成功 |
+| `thread_id` | `string` | 被隐藏的会话 ID |
+
+### 6.7 `POST /chat`
 
 HTTP 兼容接口，适合脚本、测试和不需要流式接收的客户端。
 
@@ -224,9 +245,41 @@ HTTP 兼容接口，适合脚本、测试和不需要流式接收的客户端。
 | `mode` | `string \| null` | 普通聊天为 `null` |
 | `analysis_object` | `object \| null` | 普通聊天为 `null` |
 | `growth_card` | `object \| null` | 普通聊天为 `null` |
+| `archive` | `object \| null` | 明确归档触发时返回用户级归档 |
 | `response` | `string` | 面向前端展示的回复文本 |
 
-### 6.7 `POST /threads/{thread_id}/cards/generate`
+### 6.8 `POST /threads/{thread_id}/archive`
+
+把当前会话到此刻的消息总结为一条用户级归档。当前最小版不跨会话检索历史记忆。
+
+请求体：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---:|---|
+| `book_title` | `string \| null` | 否 | 书名 |
+| `author` | `string \| null` | 否 | 作者 |
+
+响应字段：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `archive.id` | `string` | 归档 ID |
+| `archive.user_id` | `string` | 当前用户 ID |
+| `archive.source_session_id` | `string` | 生成该归档的会话 ID |
+| `archive.source_session_title` | `string` | 生成该归档的会话标题 |
+| `archive.title` | `string` | 归档标题 |
+| `archive.content` | `string` | 被沉淀的有价值想法 |
+| `archive.session_summary` | `string` | 当时会话上下文摘要 |
+| `archive.object_name` | `string` | 存储对象名 |
+| `archive.storage_backend` | `string` | `local` 或 `minio` |
+| `archive.url` | `string \| null` | 对象访问地址或本地路径 |
+| `archive.created_at` | `string` | 创建时间 |
+
+### 6.9 `GET /archives`
+
+返回当前用户全部归档，按创建时间倒序。归档为用户级资源，不依赖会话侧边栏是否仍展示原会话。
+
+### 6.10 `POST /threads/{thread_id}/cards/generate`
 
 请求体：
 
@@ -271,7 +324,7 @@ HTTP 兼容接口，适合脚本、测试和不需要流式接收的客户端。
 | `micro_action` | `string` | 微行动 |
 | `created_at` | `string` | 创建时间（ISO 格式） |
 
-### 6.8 `POST /documents/upload`
+### 6.11 `POST /documents/upload`
 
 `multipart/form-data` 上传字段：
 
@@ -288,7 +341,7 @@ HTTP 兼容接口，适合脚本、测试和不需要流式接收的客户端。
 | `storage_backend` | `string` | `local` 或 `minio` |
 | `url` | `string \| null` | 本地路径或公开访问地址 |
 
-### 6.9 `GET /threads/{thread_id}/memory`
+### 6.12 `GET /threads/{thread_id}/memory`
 
 响应体：
 
@@ -297,7 +350,7 @@ HTTP 兼容接口，适合脚本、测试和不需要流式接收的客户端。
 | `thread_id` | `string` | 会话 ID |
 | `memory` | `string[]` | 会话记忆摘要列表 |
 
-### 6.10 `GET /threads/{thread_id}/cards`
+### 6.13 `GET /threads/{thread_id}/cards`
 
 响应体：
 
@@ -306,7 +359,7 @@ HTTP 兼容接口，适合脚本、测试和不需要流式接收的客户端。
 | `thread_id` | `string` | 会话 ID |
 | `cards` | `object[]` | 成长卡片数组（结构同 `growth_card`） |
 
-### 6.11 `GET /health`
+### 6.14 `GET /health`
 
 响应体：
 
@@ -428,6 +481,9 @@ HTTP 兼容接口，适合脚本、测试和不需要流式接收的客户端。
 - `storage.minio`
   - `endpoint` / `console_url` / `access_key` / `secret_key` / `bucket` / `secure` / `public_base_url` / `object_prefix`
   - 对象名格式：`<object_prefix>/documents/YYYY/MM/DD/<uuid>-<filename>`
+  - 归档对象名格式：`<object_prefix>/archives/<user_id>/YYYY/MM/DD/<archive_id>.json`
+  - trace 对象名格式：`<object_prefix>/traces/<thread_id>/YYYY/MM/DD/<timestamp>-<request_id>-<trace_id>.md`
+  - 建议把 `storage.local_dir` 统一配置为 `runtime/storage`，保证本地回退和 MinIO 前缀结构一致
 
 ### MySQL
 
@@ -435,6 +491,7 @@ HTTP 兼容接口，适合脚本、测试和不需要流式接收的客户端。
 - `database.mysql.host/port/username/password/database/charset` 控制连接。
 - `auto_create_database=true` 会自动创建数据库。
 - `auto_create_tables=true` 会自动创建 `users`、`chat_sessions`、`chat_messages`。
+  - `chat_sessions.is_deleted/deleted_at`：用户侧会话假删除标记
   - `chat_messages.session_id`：会话 ID
   - `chat_messages.user_id`：用户 ID；AI 消息记录模型名称
   - `chat_messages.created_at`：消息时间
@@ -445,13 +502,15 @@ HTTP 兼容接口，适合脚本、测试和不需要流式接收的客户端。
 ### Trace（调试追踪）
 
 - 环境变量 `TRACE_ENABLED`：是否启用 trace 落盘（默认 `true`）
-- 环境变量 `TRACE_OUTPUT_DIR`：trace 输出目录（默认 `runtime/traces/`）
+- 环境变量 `TRACE_OUTPUT_DIR`：trace 本地回退目录（默认 `runtime/storage/`）
 - 环境变量 `TRACE_FILE_PATH`：兼容旧配置，若是文件路径则自动使用其父目录
-- 每个 `thread_id`（session）会写入单独的 Markdown 文件：`<TRACE_OUTPUT_DIR>/<thread_id>.md`
-- 每条 `/chat` / `/ws/chat` 会以“可读段落”追加到对应 session 文件，包含：
+- 每条 `/chat` / `/ws/chat` 会生成一份独立的 Markdown 对象，默认应用配置会直接写入 MinIO
+- 对象名格式：`<object_prefix>/traces/<thread_id>/YYYY/MM/DD/<timestamp>-<request_id>-<trace_id>.md`
+- 每条 trace 包含：
   - `thread_id`、`request_id`、用户输入
   - `steps`（每个步骤的输入、输出、耗时、错误）
   - `final_result`（最终模式、分析对象、成长卡片、返回 markdown）
+- 说明：开发时命令行手工重定向产生的 `runtime/*.log` 是进程日志，不属于业务对象存储范围
 
 ## 10. 生成新密码哈希
 

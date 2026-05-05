@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from app.auth import hash_password
 from app.llm.client import MockReadingCoachLLM, RegistryReadingCoachLLM
 from app.main import create_app
+from app.services.archive_storage import ArchiveStorage
 from app.services.reading_service import ReadingService
 
 
@@ -111,4 +112,54 @@ def test_websocket_chat_retries_transient_model_connection_error() -> None:
     assert model.calls == 2
     assert all(event["type"] != "error" for event in events)
     assert done["response"] == "连接恢复后的回答"
+
+
+def test_websocket_chat_archive_intent_creates_user_archive(tmp_path) -> None:
+    storage_config = {"storage": {"backend": "local", "local_dir": str(tmp_path)}}
+    app = create_app(
+        service=ReadingService(
+            llm=MockReadingCoachLLM(),
+            archive_storage=ArchiveStorage(storage_config),
+        ),
+        auth_enabled=False,
+    )
+    client = TestClient(app)
+
+    with client.websocket_connect("/ws/chat") as websocket:
+        websocket.send_json(
+            {
+                "thread_id": "ws-archive-thread",
+                "message": "我现在理解的方法论是：行动之后立刻反馈。",
+                "book_title": None,
+                "author": None,
+                "mode": None,
+            }
+        )
+        while websocket.receive_json()["type"] != "done":
+            pass
+
+        websocket.send_json(
+            {
+                "thread_id": "ws-archive-thread",
+                "message": "把这个想法归档一下",
+                "book_title": None,
+                "author": None,
+                "mode": None,
+            }
+        )
+        assert websocket.receive_json() == {"type": "accepted", "thread_id": "ws-archive-thread"}
+        done = None
+        while done is None:
+            event = websocket.receive_json()
+            if event["type"] == "done":
+                done = event
+
+    assert "已为你完成这次阶段性归档" in done["response"]
+    assert done["archive"]["source_session_id"] == "ws-archive-thread"
+    archives = client.get("/archives")
+    assert archives.status_code == 200
+    rows = archives.json()["archives"]
+    assert len(rows) == 1
+    assert "行动" in rows[0]["content"]
+    assert rows[0]["source_session_id"] == "ws-archive-thread"
 

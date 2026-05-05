@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import os
-import re
 from contextvars import ContextVar, Token
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from threading import Lock
 from time import perf_counter
@@ -12,6 +12,7 @@ from uuid import uuid4
 
 import yaml
 
+from app.services.trace_storage import TraceStorage
 from app.utils.logging import get_logger
 from app.utils.time import utc_now
 
@@ -27,16 +28,6 @@ def _as_bool(raw: str | None, default: bool = True) -> bool:
     if normalized in {"0", "false", "no", "off"}:
         return False
     return default
-
-
-def _safe_thread_id(thread_id: str) -> str:
-    normalized = re.sub(r"[^a-zA-Z0-9._-]+", "_", thread_id.strip())
-    normalized = normalized.strip("._-")
-    if not normalized:
-        return "default-thread"
-    return normalized[:80]
-
-
 def _normalize_for_dump(value: Any) -> Any:
     """Convert complex Python values to YAML-serializable plain objects."""
     if value is None or isinstance(value, (str, int, float, bool)):
@@ -134,32 +125,45 @@ class ChatTraceCollector:
 
 
 class SessionTraceWriter:
-    """Writes human-readable markdown trace logs grouped by thread/session."""
+    """Write one human-readable markdown object per chat call."""
 
     def __init__(
         self,
         *,
         enabled: bool | None = None,
         output_dir: str | Path | None = None,
+        trace_storage: TraceStorage | None = None,
     ) -> None:
         self.enabled = enabled if enabled is not None else _as_bool(os.getenv("TRACE_ENABLED"), True)
-        configured = output_dir or os.getenv("TRACE_OUTPUT_DIR") or os.getenv("TRACE_FILE_PATH") or "runtime/traces"
-        resolved = Path(configured).expanduser().resolve()
-        if resolved.suffix:
-            # Backward compatibility: old TRACE_FILE_PATH may contain a filename.
-            resolved = resolved.parent
-        self.output_dir = resolved
-        self.output_dir.mkdir(parents=True, exist_ok=True)
+        if trace_storage is not None:
+            self.trace_storage = trace_storage
+        else:
+            configured = output_dir or os.getenv("TRACE_OUTPUT_DIR") or os.getenv("TRACE_FILE_PATH") or "runtime/storage"
+            resolved = Path(configured).expanduser().resolve()
+            if resolved.suffix:
+                # Backward compatibility: old TRACE_FILE_PATH may contain a filename.
+                resolved = resolved.parent
+            # 默认仍走本地，方便单测和脱离应用装配时的轻量运行；
+            # 真正应用启动会显式注入基于项目 storage 配置的 TraceStorage。
+            self.trace_storage = TraceStorage(
+                {
+                    "storage": {
+                        "backend": "local",
+                        "local_dir": str(resolved),
+                        "minio": {
+                            "object_prefix": str(os.getenv("TRACE_OBJECT_PREFIX") or "reading-growth"),
+                        },
+                    }
+                }
+            )
         self._lock = Lock()
 
         logger.info(
-            "初始化追踪写入器：是否启用：%s 输出目录：%s",
+            "初始化追踪写入器：是否启用：%s 存储后端：%s 本地目录：%s",
             self.enabled,
-            self.output_dir,
+            self.trace_storage.backend,
+            self.trace_storage.local_dir,
         )
-
-    def _thread_file_path(self, thread_id: str) -> Path:
-        return self.output_dir / f"{_safe_thread_id(thread_id)}.md"
 
     def _render_trace(self, collector: ChatTraceCollector) -> str:
         ended_at = utc_now().isoformat()
@@ -215,31 +219,23 @@ class SessionTraceWriter:
         if not self.enabled:
             return
 
-        target_file = self._thread_file_path(collector.thread_id)
         try:
             with self._lock:
-                if not target_file.exists():
-                    header = "\n".join(
-                        [
-                            f"会话追踪日志：{collector.thread_id}",
-                            "说明：同一会话的每次调用会追加在本文件。",
-                            "",
-                            "=" * 80,
-                            "",
-                        ]
-                    )
-                    target_file.write_text(header, encoding="utf-8")
-
                 payload = self._render_trace(collector)
-                with target_file.open("a", encoding="utf-8") as fh:
-                    fh.write(payload)
+                stored = self.trace_storage.save_trace(
+                    thread_id=collector.thread_id,
+                    trace_id=collector.trace_id,
+                    request_id=collector.request_id,
+                    created_at=datetime.fromisoformat(collector.started_at),
+                    content=payload.encode("utf-8"),
+                )
             logger.info(
-                "写入追踪日志：追踪ID：%s 线程：%s 步骤数：%d 有错误：%s 文件：%s",
+                "写入追踪日志：追踪ID：%s 线程：%s 步骤数：%d 有错误：%s 对象：%s",
                 collector.trace_id,
                 collector.thread_id,
                 len(collector.steps),
                 bool(collector.error),
-                target_file,
+                stored.object_name,
             )
         except Exception as exc:  # pragma: no cover - trace writing should not break app flow
             logger.exception("写入追踪日志失败：追踪ID：%s 错误：%s", collector.trace_id, exc)

@@ -17,7 +17,7 @@
   - 密码输入与登录提交
 - `src/app/web/index.html`
   - 全屏聊天工作台
-  - 左侧品牌区、历史会话切换、文档上传和书籍上下文输入
+  - 左侧品牌区、历史会话切换、会话假删除、读书归档列表、文档上传和书籍上下文输入
   - 右侧 AI 聊天流与输入框
 - `src/app/web/admin.html`
   - 隐藏后台页面，主界面不提供入口
@@ -45,6 +45,7 @@
 - `idle`：等待用户输入
 - `loading`：通过 `/ws/chat` 建立 WebSocket 并接收回复
 - `ready`：渲染聊天回复或刷新历史会话列表
+- `archiving`：把当前会话沉淀成用户级读书归档
 - `error`：展示错误信息
 
 ### 隐藏后台状态
@@ -73,7 +74,7 @@
 3. 前端连接 `WebSocket /ws/chat`，发送聊天载荷。
 4. 后端返回 `accepted`、`chunk`、`done` 或 `error` 事件；前端把 `chunk` 逐段追加到助手气泡。
 5. 对话完成后刷新左侧历史会话列表。
-6. 主界面不提供成长卡片归档入口，普通聊天也不会生成成长卡片。
+6. 如果本轮输入是明确归档触发语，`done.archive` 会带回用户级归档，前端刷新读书归档列表。
 
 ### 5.2 历史会话切换
 
@@ -82,11 +83,25 @@
 3. 前端清空当前聊天流并按 `role` 回放消息。
 4. 后续发送继续使用该 `thread_id`。
 
-### 5.3 上传文档
+### 5.3 会话删除
+
+1. 点击历史会话旁边的“删除”按钮。
+2. 前端调用 `DELETE /threads/{thread_id}`。
+3. 后端只做假删除，前端刷新会话列表；原消息仍保留在后端。
+
+### 5.4 读书归档
+
+1. 点击“归档当前想法”调用 `POST /threads/{thread_id}/archive`。
+2. 用户也可以在聊天里输入“把这个想法归档一下”等明确触发语，后端会在 WebSocket 链路中生成归档。
+3. 前端调用 `GET /archives` 渲染全部用户级归档。
+4. 每条归档展示归档内容，并可展开查看当时会话上下文摘要。
+5. 当前最小版只总结当前会话，不做跨会话历史记忆检索。
+
+### 5.5 上传文档
 
 上传按钮调用 `POST /documents/upload`。存储后端由 `src/app/config.yaml` 的 `storage` 段控制。
 
-### 5.4 隐藏后台
+### 5.6 隐藏后台
 
 1. 用户直接访问 `/__admin`，或在聊天中输入 `我要进入后台` 并通过后台密码验证后获得隐藏链接。
 2. 后台页不在主界面展示入口。
@@ -134,7 +149,7 @@
 |---|---|---|
 | `accepted` | `thread_id` | 后端已收到消息 |
 | `chunk` | `content` | 助手回复片段 |
-| `done` | `thread_id` / `response` / `analysis_object` / `growth_card` | 完整回复结束，普通聊天的分析对象和成长卡片为空 |
+| `done` | `thread_id` / `response` / `analysis_object` / `growth_card` / `archive` | 完整回复结束，普通聊天的分析对象和成长卡片为空；归档触发时 `archive` 不为空 |
 | `error` | `status` / `detail` | 认证、参数或服务错误 |
 
 ### 6.3 HTTP 兼容接口 `POST /chat`
@@ -157,6 +172,7 @@
 | `mode` | `string \| null` | 普通聊天为 `null` |
 | `analysis_object` | `object \| null` | 普通聊天为 `null` |
 | `growth_card` | `object \| null` | 普通聊天为 `null` |
+| `archive` | `object \| null` | 明确归档触发时返回用户级归档 |
 | `response` | `string` | 助手回复文本 |
 
 ### 6.4 当前用户接口 `GET /users/current`
@@ -184,7 +200,21 @@
 
 每条消息包含：`id/session_id/user_id/role/content/created_at`。AI 消息的 `user_id` 是模型名称。
 
-### 6.7 归档接口 `POST /threads/{thread_id}/cards/generate`
+### 6.7 会话删除接口 `DELETE /threads/{thread_id}`
+
+从当前用户侧边栏隐藏会话。后端保留消息，不做物理删除。
+
+### 6.8 用户级归档接口 `POST /threads/{thread_id}/archive`
+
+把当前会话内容沉淀为一条用户级读书归档。
+
+响应中 `archive` 包含：`id/user_id/source_session_id/source_session_title/title/content/session_summary/object_name/storage_backend/url/created_at`。
+
+### 6.9 归档列表接口 `GET /archives`
+
+返回当前用户全部读书归档。归档不依赖会话列表展示，即使原会话被假删除，归档仍会显示。
+
+### 6.10 旧成长卡片接口 `POST /threads/{thread_id}/cards/generate`
 
 主界面当前不展示该入口，但接口仍保留，便于后续重新接入或由其他客户端调用。
 
@@ -198,7 +228,7 @@
 
 响应：同 `/chat`，但会返回 `analysis_object` 和 `growth_card`。
 
-### 6.8 文档上传接口 `POST /documents/upload`
+### 6.11 文档上传接口 `POST /documents/upload`
 
 请求：`multipart/form-data`，字段名 `file`。
 
@@ -211,7 +241,7 @@
 | `storage_backend` | `string` | 存储后端 |
 | `url` | `string \| null` | 文件位置 |
 
-### 6.9 记忆接口 `GET /threads/{thread_id}/memory`
+### 6.12 记忆接口 `GET /threads/{thread_id}/memory`
 
 响应：
 
@@ -220,7 +250,7 @@
 | `thread_id` | `string` | 会话 ID |
 | `memory` | `string[]` | 记忆摘要列表 |
 
-### 6.10 卡片接口 `GET /threads/{thread_id}/cards`
+### 6.13 卡片接口 `GET /threads/{thread_id}/cards`
 
 响应：
 
@@ -229,7 +259,7 @@
 | `thread_id` | `string` | 会话 ID |
 | `cards` | `object[]` | 卡片列表 |
 
-### 6.11 隐藏后台接口
+### 6.14 隐藏后台接口
 
 后台登录接口：
 

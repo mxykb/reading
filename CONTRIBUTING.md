@@ -26,7 +26,7 @@
 - 普通聊天前端默认走 `/ws/chat` WebSocket，HTTP `/chat` 保留兼容；“生成成长卡片”流程仍需用户主动触发。
 - 会话记忆、成长卡片仓储和长期沉淀仓储已有抽象；聊天会话和聊天消息已新增 MySQL 仓储，测试仍可用 InMemory 仓储。
 - 文档上传已支持本地存储和 MinIO 配置，MinIO 对象路径使用项目/类型/日期前缀。
-- 调试 trace 可按 `thread_id` 落盘到 `runtime/traces/`。
+- 运行时业务文档（上传文档、用户归档、trace Markdown）现已统一到对象存储路径规则；开发本地回退目录为 `runtime/storage/`。
 - 已有 pytest 覆盖核心流程、API、前端静态资源、登录流程和 trace 日志。
 
 当前仍是 MVP，不应默认假设已经具备生产级多用户隔离、持久化数据库、向量检索、任务队列或完整可观测性。
@@ -61,6 +61,24 @@
 - 如果遇到外部限制、失败命令或环境问题，也记录在“验证”或“后续”里。
 
 ## 处理记录
+
+### 2026-05-05 - 运行时业务文档统一进对象存储
+
+- 分支：`codex/store-runtime-artifacts-in-minio`
+- 请求：把本地生成保存的业务文档尽量统一放进 MinIO，重点处理 `runtime` 目录中的可迁移文件，并设计易于查找和迁移的对象路径。
+- 背景：当前分支上仍带有上一轮尚未提交的会话假删除与当前会话归档改动；已有文档上传和用户归档支持 MinIO，但 trace 仍按 `thread_id` 追加写入 `runtime/traces/*.md`，本地回退目录也仍混用 `runtime/uploads`。
+- 改动：新增 `TraceStorage`，把每次 HTTP/WS 聊天生成的 trace 改为单独 Markdown 对象，路径为 `<object_prefix>/traces/<thread_id>/YYYY/MM/DD/<timestamp>-<request_id>-<trace_id>.md`；`create_app()` 默认装配时显式注入基于项目 `storage` 配置的 `ArchiveStorage` 与 `TraceStorage`，让生产默认直接走 MinIO；把文档上传、用户归档和 trace 的本地回退根目录统一为 `runtime/storage`，保持与对象存储同构；更新 README 和后端文档，明确开发时手工重定向出的 `runtime/*.log` 不属于业务对象存储范围。
+- 验证：先写失败测试确认缺少 `TraceStorage` 导致 `ModuleNotFoundError`；实现后运行 `uv run pytest -q tests/test_trace_logging.py tests/test_storage_config.py`，结果 4 passed、10 warnings。
+- 后续：如后续要把后台统计导出、归档附件或其他生成物也迁入对象存储，可继续沿用 `reading-growth/<type>/...` 前缀规则；历史 `runtime/traces/` 旧文件若要补迁移，可再增加一次性迁移脚本。
+
+### 2026-05-04 - 会话假删除与当前会话读书归档
+
+- 分支：`codex/archive-memory-and-soft-delete-sessions`
+- 请求：用户要求会话可删除但后端假删除，并重新设计读书归档为当前会话阶段性总结，前端可查看全部用户级归档。
+- 背景：已按 `AGENTS.md` 读取协作约定；当前主界面此前去掉了旧成长卡片入口，本轮先按用户确认的“方案 1”实现最小版，只归档当前会话，不做跨会话历史记忆检索。
+- 改动：新增 `UserArchive` 模型和 `ArchiveStorage`，按 `<object_prefix>/archives/<user_id>/YYYY/MM/DD/<archive_id>.json` 保存归档 JSON；`chat_sessions` 增加 `is_deleted/deleted_at` 并在列表和后台统计中默认过滤；新增 `DELETE /threads/{thread_id}`、`POST /threads/{thread_id}/archive`、`GET /archives`；`/chat` 和 `/ws/chat` 遇到明确归档触发语时生成当前会话归档；主界面新增“归档当前想法”、读书归档列表和会话删除按钮；更新 README、后端/前端文档和设计说明。
+- 验证：先写失败测试确认缺失接口为 404，随后实现并运行目标测试通过：`uv run pytest -q tests/test_user_sessions.py::test_delete_thread_soft_deletes_session_but_keeps_messages_for_backend tests/test_api.py::test_archive_current_thread_persists_user_archive_payload tests/test_frontend.py::test_frontend_login_page_and_assets`，结果 3 passed；新增 WebSocket 归档触发测试 `uv run pytest -q tests/test_websocket_chat.py::test_websocket_chat_archive_intent_creates_user_archive`，结果 1 passed。
+- 后续：后续可把归档从“当前会话总结”升级为“当前会话 + 相关历史记忆”的综合沉淀，并增加归档搜索、恢复会话和用户切换后的隔离展示。
 
 ### 2026-05-04 - 优化浏览器标签页 favicon
 

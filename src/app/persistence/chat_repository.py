@@ -123,6 +123,9 @@ class ChatRepository(Protocol):
     def list_sessions(self, *, user_id: str) -> list[ChatSessionRecord]:
         ...
 
+    def soft_delete_session(self, *, session_id: str, user_id: str) -> bool:
+        ...
+
     def list_messages(self, *, session_id: str, user_id: str | None = None) -> list[ChatMessageRecord]:
         ...
 
@@ -166,6 +169,7 @@ class InMemoryChatRepository(ChatRepository):
         )
         self._users: dict[str, UserRecord] = {self.default_user.id: self.default_user}
         self._sessions: dict[str, ChatSessionRecord] = {}
+        self._deleted_sessions: dict[str, datetime] = {}
         self._messages: dict[str, list[ChatMessageRecord]] = {}
         self._lock = RLock()
         logger.info("初始化内存聊天仓储：默认用户：%s", self.default_user.id)
@@ -259,8 +263,22 @@ class InMemoryChatRepository(ChatRepository):
 
     def list_sessions(self, *, user_id: str) -> list[ChatSessionRecord]:
         with self._lock:
-            rows = [item for item in self._sessions.values() if item.user_id == user_id]
+            rows = [
+                item
+                for item in self._sessions.values()
+                if item.user_id == user_id and item.id not in self._deleted_sessions
+            ]
         return sorted(rows, key=lambda item: item.last_message_at or item.updated_at, reverse=True)
+
+    def soft_delete_session(self, *, session_id: str, user_id: str) -> bool:
+        """Mark a session hidden for the user while leaving messages untouched."""
+        with self._lock:
+            session = self._sessions.get(session_id)
+            if not session or session.user_id != user_id:
+                return False
+            self._deleted_sessions[session_id] = utcnow()
+            logger.info("内存会话假删除：用户：%s 会话：%s", user_id, session_id)
+            return True
 
     def list_messages(self, *, session_id: str, user_id: str | None = None) -> list[ChatMessageRecord]:
         with self._lock:
@@ -449,6 +467,8 @@ class MySQLChatRepository(ChatRepository):
                               title VARCHAR(255) NOT NULL,
                               book_title VARCHAR(255) NULL,
                               author VARCHAR(255) NULL,
+                              is_deleted TINYINT(1) NOT NULL DEFAULT 0,
+                              deleted_at DATETIME(6) NULL,
                               created_at DATETIME(6) NOT NULL,
                               updated_at DATETIME(6) NOT NULL,
                               last_message_at DATETIME(6) NULL,
@@ -478,8 +498,29 @@ class MySQLChatRepository(ChatRepository):
                             """
                         )
                 self._ensure_chat_message_columns()
+                self._ensure_chat_session_columns()
             self._initialized = True
         self._ensure_default_user()
+
+    def _ensure_chat_session_columns(self) -> None:
+        columns = {
+            "is_deleted": "TINYINT(1) NOT NULL DEFAULT 0",
+            "deleted_at": "DATETIME(6) NULL",
+        }
+        with self._connect(database=self.database) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT COLUMN_NAME
+                    FROM INFORMATION_SCHEMA.COLUMNS
+                    WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'chat_sessions'
+                    """,
+                    (self.database,),
+                )
+                existing = {row["COLUMN_NAME"] for row in cursor.fetchall()}
+                for column, definition in columns.items():
+                    if column not in existing:
+                        cursor.execute(f"ALTER TABLE chat_sessions ADD COLUMN {column} {definition}")
 
     def _ensure_chat_message_columns(self) -> None:
         columns = {
@@ -558,6 +599,8 @@ class MySQLChatRepository(ChatRepository):
                     ON DUPLICATE KEY UPDATE
                       book_title = COALESCE(VALUES(book_title), book_title),
                       author = COALESCE(VALUES(author), author),
+                      is_deleted = 0,
+                      deleted_at = NULL,
                       updated_at = VALUES(updated_at)
                     """,
                     (session_id, user_id, title, book_title, author, now, now),
@@ -651,7 +694,7 @@ class MySQLChatRepository(ChatRepository):
                       COUNT(m.id) AS message_count
                     FROM chat_sessions s
                     LEFT JOIN chat_messages m ON m.session_id = s.id
-                    WHERE s.user_id = %s
+                    WHERE s.user_id = %s AND s.is_deleted = 0
                     GROUP BY s.id, s.user_id, s.title, s.book_title, s.author, s.created_at, s.updated_at, s.last_message_at
                     ORDER BY COALESCE(s.last_message_at, s.updated_at) DESC
                     """,
@@ -672,6 +715,23 @@ class MySQLChatRepository(ChatRepository):
             )
             for row in rows
         ]
+
+    def soft_delete_session(self, *, session_id: str, user_id: str) -> bool:
+        self._initialize()
+        now = utcnow().replace(tzinfo=None)
+        with self._connect(database=self.database) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    UPDATE chat_sessions
+                    SET is_deleted = 1, deleted_at = %s, updated_at = %s
+                    WHERE id = %s AND user_id = %s AND is_deleted = 0
+                    """,
+                    (now, now, session_id, user_id),
+                )
+                deleted = cursor.rowcount > 0
+        logger.info("MySQL 会话假删除：用户：%s 会话：%s 成功：%s", user_id, session_id, deleted)
+        return deleted
 
     def list_messages(self, *, session_id: str, user_id: str | None = None) -> list[ChatMessageRecord]:
         self._initialize()
@@ -783,7 +843,7 @@ class MySQLChatRepository(ChatRepository):
                       COALESCE(AVG(CASE WHEN m.role = 'assistant' AND m.duration_ms > 0 THEN m.duration_ms ELSE NULL END), 0) AS avg_duration_ms,
                       MAX(m.created_at) AS last_message_at
                     FROM users u
-                    LEFT JOIN chat_sessions s ON s.user_id = u.id
+                    LEFT JOIN chat_sessions s ON s.user_id = u.id AND s.is_deleted = 0
                     LEFT JOIN chat_messages m ON m.session_id = s.id
                     WHERE u.is_active = 1
                     GROUP BY u.id, u.username, u.display_name
@@ -827,7 +887,7 @@ class MySQLChatRepository(ChatRepository):
                       COALESCE(AVG(CASE WHEN m.role = 'assistant' AND m.duration_ms > 0 THEN m.duration_ms ELSE NULL END), 0) AS avg_duration_ms
                     FROM chat_sessions s
                     LEFT JOIN chat_messages m ON m.session_id = s.id
-                    WHERE s.user_id = %s
+                    WHERE s.user_id = %s AND s.is_deleted = 0
                     GROUP BY s.id, s.user_id, s.title, s.book_title, s.author, s.created_at, s.updated_at, s.last_message_at
                     ORDER BY COALESCE(s.last_message_at, s.updated_at) DESC
                     """,

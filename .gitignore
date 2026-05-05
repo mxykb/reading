@@ -48,5 +48,8 @@ Thumbs.db
 # Runtime logs and local db
 *.log
 *.sqlite3
+# 当前本地回退的运行时业务文档根目录。
+runtime/storage/
+# 兼容旧版本遗留目录。
 runtime/traces/
 runtime/uploads/

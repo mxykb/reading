@@ -20,11 +20,15 @@ from app.api.schemas import (
     AdminTicketRequest,
     AdminUserListResponse,
     AdminUserSummaryResponse,
+    ArchiveCurrentThreadRequest,
+    ArchiveListResponse,
+    ArchiveResponse,
     ChatRequest,
     ChatResponse,
     ChatMessageResponse,
     ChatSessionResponse,
     CurrentUserResponse,
+    DeleteThreadResponse,
     DocumentUploadResponse,
     GenerateCardRequest,
     GenerateCardResponse,
@@ -100,6 +104,10 @@ def _message_response(message) -> ChatMessageResponse:
         content=message.content,
         created_at=message.created_at,
     )
+
+
+def _archive_response(archive):
+    return archive
 
 
 def _admin_user_summary_response(summary) -> AdminUserSummaryResponse:
@@ -334,6 +342,7 @@ def _handle_admin_gate_message(
             mode=None,
             analysis_object=None,
             growth_card=None,
+            archive=None,
             response="请输入后台密码。这个请求不会保存到聊天记忆中。",
         )
 
@@ -354,6 +363,7 @@ def _handle_admin_gate_message(
             mode=None,
             analysis_object=None,
             growth_card=None,
+            archive=None,
             response=f"后台验证通过。隐藏后台地址：{admin_url}",
         )
 
@@ -365,6 +375,7 @@ def _handle_admin_gate_message(
         mode=None,
         analysis_object=None,
         growth_card=None,
+        archive=None,
         response="后台密码错误，请重新输入后台密码。这个请求不会保存到聊天记忆中。",
     )
 
@@ -621,6 +632,49 @@ def list_thread_messages(
     )
 
 
+@router.delete("/threads/{thread_id}", response_model=DeleteThreadResponse)
+def delete_thread(
+    thread_id: str,
+    service: ReadingService = Depends(get_service),
+    _: None = Depends(require_auth),
+) -> DeleteThreadResponse:
+    """Soft-delete one session from the current user's visible list."""
+    deleted = service.delete_chat_session(thread_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="thread not found")
+    return DeleteThreadResponse(success=True, thread_id=thread_id)
+
+
+@router.post("/threads/{thread_id}/archive", response_model=ArchiveResponse)
+def archive_thread(
+    thread_id: str,
+    payload: ArchiveCurrentThreadRequest,
+    request: Request,
+    service: ReadingService = Depends(get_service),
+    _: None = Depends(require_auth),
+) -> ArchiveResponse:
+    """Archive the current thread into one user-level stage summary."""
+    try:
+        archive = service.archive_current_thread(
+            thread_id=thread_id,
+            book_title=payload.book_title,
+            author=payload.author,
+            request_id=_request_id(request),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return ArchiveResponse(archive=_archive_response(archive))
+
+
+@router.get("/archives", response_model=ArchiveListResponse)
+def list_archives(
+    service: ReadingService = Depends(get_service),
+    _: None = Depends(require_auth),
+) -> ArchiveListResponse:
+    """List current user's persisted archives across all sessions."""
+    return ArchiveListResponse(archives=[_archive_response(item) for item in service.list_archives()])
+
+
 @router.post("/chat", response_model=ChatResponse)
 def chat(
     payload: ChatRequest,
@@ -673,6 +727,7 @@ def chat(
             mode=result.mode,
             analysis_object=result.analysis_object,
             growth_card=result.growth_card,
+            archive=result.archive,
             response=result.response,
         )
     except Exception as exc:
@@ -779,6 +834,7 @@ async def chat_websocket(websocket: WebSocket) -> None:
                     "mode": None,
                     "analysis_object": None,
                     "growth_card": None,
+                    "archive": None,
                     "response": admin_gate_response.response,
                 }
             )
@@ -813,6 +869,7 @@ async def chat_websocket(websocket: WebSocket) -> None:
                 await websocket.send_json({"type": "chunk", "content": chunk})
 
             response = "".join(response_parts)
+            archive = service.pop_last_stream_archive(payload.thread_id)
             await websocket.send_json(
                 {
                     "type": "done",
@@ -820,6 +877,7 @@ async def chat_websocket(websocket: WebSocket) -> None:
                     "mode": None,
                     "analysis_object": None,
                     "growth_card": None,
+                    "archive": archive.model_dump(mode="json") if archive else None,
                     "response": response,
                 }
             )
