@@ -103,3 +103,40 @@ def test_websocket_chat_persists_messages_and_can_continue_existing_thread() -> 
     assert messages[0]["content"] == "第一轮：我想理解持久战。"
     assert messages[2]["content"] == "继续刚才的话题，给我一个问题。"
 
+
+def test_delete_thread_soft_deletes_session_but_keeps_messages_for_backend() -> None:
+    chat_repo = InMemoryChatRepository()
+    app = create_app(
+        service=ReadingService(
+            llm=MockReadingCoachLLM(),
+            chat_repository=chat_repo,
+            default_user_id="default-user",
+        ),
+        auth_enabled=False,
+    )
+    client = TestClient(app)
+
+    first = client.post(
+        "/chat",
+        json={
+            "thread_id": "thread-soft-delete",
+            "message": "这一轮先讨论如何做阶段性总结。",
+            "book_title": None,
+            "author": None,
+            "mode": None,
+        },
+    )
+    assert first.status_code == 200
+
+    delete_resp = client.delete("/threads/thread-soft-delete")
+    assert delete_resp.status_code == 200
+    assert delete_resp.json() == {"success": True, "thread_id": "thread-soft-delete"}
+
+    threads = client.get("/threads")
+    assert threads.status_code == 200
+    assert threads.json()["threads"] == []
+
+    # 假删除只影响用户侧会话列表；后端仍保留消息，便于审计、恢复和后续归档策略演进。
+    stored_messages = chat_repo.list_messages(session_id="thread-soft-delete")
+    assert [message.role for message in stored_messages] == ["user", "assistant"]
+

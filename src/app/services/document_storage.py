@@ -29,7 +29,8 @@ class DocumentStorage:
         project_config = config if config is not None else load_project_config(get_project_config_path())
         storage_config = project_config.get("storage", {})
         self.backend = str(storage_config.get("backend") or "local").lower()
-        self.local_dir = Path(storage_config.get("local_dir") or "runtime/uploads").resolve()
+        # 本地回退目录也保持和 MinIO 对象路径同构，避免不同环境下生成物目录结构漂移。
+        self.local_dir = Path(storage_config.get("local_dir") or "runtime/storage").resolve()
         self.minio_config = storage_config.get("minio", {})
         self.object_prefix = str(self.minio_config.get("object_prefix") or "reading-growth").strip("/")
         self.local_dir.mkdir(parents=True, exist_ok=True)

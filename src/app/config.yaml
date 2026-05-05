@@ -55,7 +55,7 @@ database:
 storage:
   # local | minio
   backend: minio
-  local_dir: runtime/uploads
+  local_dir: runtime/storage
   minio:
     endpoint: http://101.43.92.199:9100
     console_url: http://101.43.92.199:9101

@@ -52,3 +52,21 @@ class GrowthCard(BaseModel):
     reflection_questions: list[str] = Field(default_factory=list)
     micro_action: str
     created_at: datetime
+
+
+class UserArchive(BaseModel):
+    """用户级归档对象：把某次会话阶段性沉淀成可迁移 JSON。"""
+
+    id: str
+    user_id: str
+    source_session_id: str
+    source_session_title: str
+    book_title: str | None = None
+    author: str | None = None
+    title: str
+    content: str
+    session_summary: str
+    object_name: str
+    storage_backend: str
+    url: str | None = None
+    created_at: datetime

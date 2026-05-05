@@ -4,13 +4,26 @@ from pathlib import Path
 
 from app.llm.client import MockReadingCoachLLM
 from app.services.reading_service import ReadingService
+from app.services.trace_storage import TraceStorage
+from app.utils.tracing import SessionTraceWriter
 
 
-def test_chat_trace_is_persisted_per_thread_as_markdown(monkeypatch, tmp_path: Path) -> None:
+def test_chat_trace_is_persisted_as_partitioned_markdown_object(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setenv("TRACE_ENABLED", "true")
-    monkeypatch.setenv("TRACE_OUTPUT_DIR", str(tmp_path))
+    trace_storage = TraceStorage(
+        {
+            "storage": {
+                "backend": "local",
+                "local_dir": str(tmp_path),
+                "minio": {"object_prefix": "reading-growth"},
+            }
+        }
+    )
 
-    service = ReadingService(llm=MockReadingCoachLLM())
+    service = ReadingService(
+        llm=MockReadingCoachLLM(),
+        trace_writer=SessionTraceWriter(trace_storage=trace_storage),
+    )
     message = "neutral reading reflection context without mode keywords. " * 2
 
     result = service.chat(
@@ -24,11 +37,14 @@ def test_chat_trace_is_persisted_per_thread_as_markdown(monkeypatch, tmp_path: P
 
     assert result.analysis_object is None
 
-    trace_file = tmp_path / "trace-thread-1.md"
-    assert trace_file.exists()
+    trace_root = tmp_path / "reading-growth" / "traces" / "trace-thread-1"
+    trace_files = list(trace_root.rglob("*.md"))
+    assert len(trace_files) == 1
+    assert not (tmp_path / "trace-thread-1.md").exists()
 
-    content = trace_file.read_text(encoding="utf-8")
-    assert "会话追踪日志：trace-thread-1" in content
+    content = trace_files[0].read_text(encoding="utf-8")
+    assert "会话ID: trace-thread-1" in content
+    assert "请求ID: req-trace-1" in content
     assert "用户输入:" in content
     assert "Mock 普通对话" in content
     assert "最终结果:" in content

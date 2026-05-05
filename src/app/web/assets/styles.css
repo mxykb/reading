@@ -228,17 +228,35 @@ label span {
   font-size: 0.78rem;
 }
 
-.sessions-section {
+.sessions-section,
+.archives-section {
   min-height: 0;
   flex: 1;
 }
 
-.sessions-list {
+.archives-section {
+  flex: 1.2;
+}
+
+.sessions-list,
+.archives-list {
   min-height: 0;
   overflow: auto;
   display: grid;
   gap: 8px;
   padding-right: 2px;
+}
+
+.session-item-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.session-item-wrap.active .session-item {
+  border-color: rgba(69, 107, 88, 0.42);
+  background: rgba(111, 143, 114, 0.14);
 }
 
 .session-item {
@@ -251,11 +269,6 @@ label span {
   color: var(--ink);
 }
 
-.session-item.active {
-  border-color: rgba(69, 107, 88, 0.42);
-  background: rgba(111, 143, 114, 0.14);
-}
-
 .session-item span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -264,6 +277,54 @@ label span {
 
 .session-item small {
   color: var(--muted);
+}
+
+.session-delete-btn {
+  align-self: stretch;
+  padding: 0 10px;
+  min-width: 48px;
+  background: rgba(166, 72, 52, 0.08);
+  color: #a64834;
+  border: 1px solid rgba(166, 72, 52, 0.16);
+}
+
+.archive-item {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.64);
+}
+
+.archive-item h3 {
+  margin: 0;
+  font-size: 0.92rem;
+  letter-spacing: 0;
+}
+
+.archive-item p {
+  margin: 0;
+  color: var(--ink);
+  line-height: 1.58;
+  font-size: 0.88rem;
+}
+
+.archive-item summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.archive-item pre {
+  max-height: 180px;
+  overflow: auto;
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.8rem;
+  line-height: 1.55;
 }
 
 /* Chat stream and composer */

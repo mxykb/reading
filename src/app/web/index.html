@@ -33,6 +33,7 @@
 
         <section class="side-section actions">
           <button id="new-thread-btn" type="button">新建会话</button>
+          <button id="archive-thread-btn" class="secondary" type="button">归档当前想法</button>
           <label class="upload-button secondary" for="document-file">上传文档</label>
           <input id="document-file" class="visually-hidden" type="file" />
         </section>
@@ -43,6 +44,14 @@
             <span id="sessions-count">0</span>
           </div>
           <div id="sessions-list" class="sessions-list"></div>
+        </section>
+
+        <section class="side-section archives-section">
+          <div class="section-title">
+            <h2>读书归档</h2>
+            <span id="archives-count">0</span>
+          </div>
+          <div id="archives-list" class="archives-list"></div>
         </section>
 
         <button id="logout-btn" type="button" class="quiet-button">退出登录</button>

@@ -27,8 +27,11 @@
 - 普通聊天会话和消息可持久化到 MySQL；AI 消息的 `user_id` 记录模型名称
 - 隐藏后台 `/__admin` 可按用户/会话查看逐轮 token、耗时和模式统计，需独立后台密码
 - 调试追踪落盘（每次 `/chat` / `/ws/chat` 的 LLM 输入/输出、耗时、最终结果）
-- 普通聊天与成长卡片归档已拆分：主界面普通聊天走 `/ws/chat` 实时接收，HTTP `/chat` 保留兼容；成长卡片归档接口仍保留，但不再作为主界面可见入口
+- 普通聊天走 `/ws/chat` 实时接收，HTTP `/chat` 保留兼容；主界面支持把当前会话沉淀成用户级读书归档
+- 会话删除采用假删除：用户侧列表隐藏该会话，后端消息仍保留，便于审计、恢复和后续归档策略升级
+- 读书归档保存为 JSON 对象，当前最小版只总结当前会话，到 MinIO/本地存储后可按用户和日期迁移
 - 文档上传支持本地存储/MinIO，MinIO 对象名使用项目/类型/日期前缀，连接配置写在 `src/app/config.yaml`
+- 运行时生成的业务文档（上传文档、读书归档、trace Markdown）统一走同一套对象存储路径规则；默认部署配置直接写入 MinIO
 
 ## 文档导航
 
@@ -89,8 +92,11 @@ src/
     persistence/
       chat_repository.py
     services/
+      archive_storage.py
+      document_storage.py
       reading_service.py
       render_service.py
+      trace_storage.py
     utils/
       logging.py
       ids.py
@@ -179,9 +185,10 @@ flowchart TD
 
 ### 6) 调试追踪（Trace）
 
-- 追踪目录默认：`runtime/traces/`
-- 每个 `thread_id`（session）对应一个独立文件：`runtime/traces/<thread_id>.md`
-- 每次 `/chat` / `/ws/chat` 会向该 session 文件追加可读记录，包含：
+- 每次 `/chat` / `/ws/chat` 都会生成一个独立的 Markdown 追踪对象
+- 默认部署配置下，trace 与其他运行时业务文档一样写入 MinIO；本地回退时写到 `runtime/storage/`
+- trace 对象名格式：`<object_prefix>/traces/<thread_id>/YYYY/MM/DD/<timestamp>-<request_id>-<trace_id>.md`
+- 每条 trace 记录包含：
   - 用户输入与 `thread_id`
   - 每个 LLM 节点输入/输出
   - 每个步骤耗时
@@ -190,6 +197,7 @@ flowchart TD
   - `TRACE_ENABLED=true|false`
   - `TRACE_OUTPUT_DIR=/abs/path/to/trace_dir`
   - `TRACE_FILE_PATH`（兼容旧配置，若填文件路径则自动取其父目录）
+- 说明：开发时手工重定向出来的 `runtime/*.log` 属于进程控制台输出，不作为业务文档对象写入 MinIO
 
 ### 5) 登录认证
 
@@ -207,9 +215,11 @@ python -m app.auth.generate_hash "your-new-password"
 ### 6) 文档存储
 
 - 配置位置：`src/app/config.yaml` 的 `storage` 段。
-- `storage.backend=local` 时上传到 `runtime/uploads/`。
+- `storage.backend=local` 时写到 `runtime/storage/`，并保留与 MinIO 相同的对象前缀层级。
 - `storage.backend=minio` 时使用 `storage.minio` 下的 `endpoint/access_key/secret_key/bucket/secure/public_base_url`。
 - 对象名格式：`reading-growth/documents/YYYY/MM/DD/<uuid>-<filename>`，方便迁移和按日期整理。
+- 归档对象名格式：`reading-growth/archives/<user_id>/YYYY/MM/DD/<archive_id>.json`。
+- trace 对象名格式：`reading-growth/traces/<thread_id>/YYYY/MM/DD/<timestamp>-<request_id>-<trace_id>.md`。
 
 ### 7) 用户与会话存储
 
@@ -218,7 +228,7 @@ python -m app.auth.generate_hash "your-new-password"
 - `database.backend=mysql` 时，启动后的首次会话/用户接口访问会自动建库建表。
 - 主要表：
   - `users`
-  - `chat_sessions`
+  - `chat_sessions`（包含 `is_deleted/deleted_at`，用户侧删除只做假删除）
   - `chat_messages`
 
 ## 快速开始
@@ -255,7 +265,7 @@ LLM_BACKEND=mock
 
 ```bash
 TRACE_ENABLED=true
-TRACE_OUTPUT_DIR=runtime/traces
+TRACE_OUTPUT_DIR=runtime/storage
 ```
 
 ### 3) 启动服务
@@ -323,7 +333,36 @@ curl "http://127.0.0.1:8000/threads"
 curl "http://127.0.0.1:8000/threads/t-001/messages"
 ```
 
-### 6) POST `/threads/{thread_id}/cards/generate`
+### 6) DELETE `/threads/{thread_id}`
+
+从当前用户的会话列表中隐藏该会话。后端不会物理删除消息。
+
+```bash
+curl -X DELETE "http://127.0.0.1:8000/threads/t-001"
+```
+
+### 7) POST `/threads/{thread_id}/archive`
+
+把当前会话到此刻的内容总结成一条用户级读书归档，并写入存储对象。
+
+```bash
+curl -X POST "http://127.0.0.1:8000/threads/t-001/archive" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "book_title": "自控力",
+    "author": "凯利"
+  }'
+```
+
+### 8) GET `/archives`
+
+读取当前用户的全部读书归档，归档不依附于某个会话列表展示，但会记录生成它的会话 ID 和当时上下文摘要。
+
+```bash
+curl "http://127.0.0.1:8000/archives"
+```
+
+### 9) POST `/threads/{thread_id}/cards/generate`
 
 把上次归档后的聊天内容总结为成长卡片并写入会话记忆。
 
@@ -337,26 +376,26 @@ curl -X POST "http://127.0.0.1:8000/threads/t-001/cards/generate" \
   }'
 ```
 
-### 7) POST `/documents/upload`
+### 10) POST `/documents/upload`
 
 ```bash
 curl -X POST "http://127.0.0.1:8000/documents/upload" \
   -F "file=@./example.pdf"
 ```
 
-### 8) GET `/threads/{thread_id}/memory`
+### 11) GET `/threads/{thread_id}/memory`
 
 ```bash
 curl "http://127.0.0.1:8000/threads/t-001/memory"
 ```
 
-### 9) GET `/threads/{thread_id}/cards`
+### 12) GET `/threads/{thread_id}/cards`
 
 ```bash
 curl "http://127.0.0.1:8000/threads/t-001/cards"
 ```
 
-### 10) GET `/health`
+### 13) GET `/health`
 
 ```bash
 curl "http://127.0.0.1:8000/health"

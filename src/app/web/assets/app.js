@@ -1,6 +1,7 @@
 const form = document.getElementById("chat-form");
 const submitBtn = document.getElementById("submit-btn");
 const newThreadBtn = document.getElementById("new-thread-btn");
+const archiveThreadBtn = document.getElementById("archive-thread-btn");
 const logoutBtn = document.getElementById("logout-btn");
 const uploadInput = document.getElementById("document-file");
 
@@ -11,10 +12,12 @@ const messageInput = document.getElementById("message");
 const chatStream = document.getElementById("chat-stream");
 const sessionsList = document.getElementById("sessions-list");
 const sessionsCount = document.getElementById("sessions-count");
+const archivesList = document.getElementById("archives-list");
+const archivesCount = document.getElementById("archives-count");
 const requestStatus = document.getElementById("request-status");
 
 const DEFAULT_TIMEOUT_MS = 130000;
-// 主界面不再暴露会话 ID 输入框，因此当前线程只在前端内存里维护。
+// 主界面不暴露 thread_id 输入框，当前会话只在前端状态中维护。
 let currentThreadId = "";
 
 function ensureThreadId() {
@@ -31,6 +34,7 @@ function setStatus(text) {
 
 function setBusy(isBusy, label = "发送") {
   submitBtn.disabled = isBusy;
+  archiveThreadBtn.disabled = isBusy;
   submitBtn.textContent = isBusy ? "等待中" : label;
 }
 
@@ -51,7 +55,7 @@ function buildWebSocketUrl(path) {
   return `${protocol}//${host}${path}`;
 }
 
-// 所有普通 HTTP 请求统一走同一个超时包装，避免某个接口卡死后界面一直没有反馈。
+// 所有普通 HTTP 请求统一走同一个超时包装，避免接口卡住后界面一直没有反馈。
 async function fetchWithTimeout(path, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -63,7 +67,7 @@ async function fetchWithTimeout(path, options = {}, timeoutMs = DEFAULT_TIMEOUT_
     return response;
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
-      throw new Error(`请求超时（>${Math.floor(timeoutMs / 1000)}s）`);
+      throw new Error(`请求超时（${Math.floor(timeoutMs / 1000)}s）`);
     }
     throw error;
   } finally {
@@ -98,7 +102,7 @@ function createThreadId() {
   return `thread-${Date.now()}`;
 }
 
-// 新会话会立刻切到一个新的 thread_id，并把聊天区重置到初始引导状态。
+// 新会话只切换前端当前 thread_id；真正的会话记录会在第一条消息落库后出现在侧边栏。
 function startNewThread(showGreeting = true) {
   currentThreadId = createThreadId();
   clearChatStream();
@@ -109,20 +113,15 @@ function startNewThread(showGreeting = true) {
   setStatus("就绪");
 }
 
-// WebSocket 对话被封装成一个 Promise：
-// - accepted / chunk 通过回调实时驱动 UI
-// - done 统一 resolve
-// - error / close / timeout 统一 reject
-// 这样调用方只需要处理一次成功/失败分支，同时还能拿到流式增量内容。
+// WebSocket 对话封装成 Promise，accepted/chunk/done/error 分别驱动 UI 状态。
 function sendChatOverWebSocket(payload, handlers = {}) {
   return new Promise((resolve, reject) => {
     const socket = new WebSocket(buildWebSocketUrl("/ws/chat"));
     let settled = false;
     const timer = setTimeout(() => {
-      finishWithError(new Error(`请求超时（>${Math.floor(DEFAULT_TIMEOUT_MS / 1000)}s）`));
+      finishWithError(new Error(`请求超时（${Math.floor(DEFAULT_TIMEOUT_MS / 1000)}s）`));
     }, DEFAULT_TIMEOUT_MS);
 
-    // Promise 一旦 settle，就把所有事件监听和超时计时器一起回收，避免重复响应。
     function cleanup() {
       clearTimeout(timer);
       socket.removeEventListener("open", handleOpen);
@@ -155,7 +154,6 @@ function sendChatOverWebSocket(payload, handlers = {}) {
       resolve(data);
     }
 
-    // 只有连接真正建立后才发送首包，避免浏览器在 CONNECTING 状态下丢消息。
     function handleOpen() {
       socket.send(JSON.stringify(payload));
     }
@@ -169,8 +167,6 @@ function sendChatOverWebSocket(payload, handlers = {}) {
         return;
       }
 
-      // 普通聊天只关心四类协议事件：accepted / chunk / done / error。
-      // 其它事件一律视为协议不兼容，直接走失败分支，避免界面停在半完成状态。
       if (data.type === "accepted") {
         if (handlers.onAccepted) {
           handlers.onAccepted(data);
@@ -217,7 +213,7 @@ function sendChatOverWebSocket(payload, handlers = {}) {
   });
 }
 
-// 历史会话列表始终以服务端返回结果为准，前端只负责高亮当前会话并回放消息。
+// 历史会话列表以服务端结果为准；删除按钮只做假删除，不会移除后端消息。
 function renderSessions(threads) {
   window.__readingSessions = threads || [];
   sessionsList.innerHTML = "";
@@ -232,9 +228,12 @@ function renderSessions(threads) {
 
   const activeThreadId = ensureThreadId();
   threads.forEach((thread) => {
+    const item = document.createElement("div");
+    item.className = `session-item-wrap${thread.id === activeThreadId ? " active" : ""}`;
+
     const button = document.createElement("button");
     button.type = "button";
-    button.className = `session-item${thread.id === activeThreadId ? " active" : ""}`;
+    button.className = "session-item";
     const title = document.createElement("span");
     title.textContent = safeText(thread.title);
     const meta = document.createElement("small");
@@ -246,7 +245,22 @@ function renderSessions(threads) {
         setStatus("失败");
       });
     });
-    sessionsList.appendChild(button);
+
+    const deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.className = "session-delete-btn";
+    deleteButton.textContent = "删除";
+    deleteButton.title = "从侧边栏隐藏这个会话";
+    deleteButton.addEventListener("click", (event) => {
+      event.stopPropagation();
+      deleteThread(thread.id).catch((error) => {
+        appendMessage("assistant", `删除会话失败：${error instanceof Error ? error.message : "unknown error"}`);
+        setStatus("失败");
+      });
+    });
+
+    item.append(button, deleteButton);
+    sessionsList.appendChild(item);
   });
 }
 
@@ -291,8 +305,99 @@ async function loadThreadMessages(threadId) {
   setStatus("就绪");
 }
 
-// 发送动作先把用户气泡落到界面上，再去建立 WebSocket，
-// 这样即使网络稍慢，用户也能立刻看到“消息已经发出”的反馈。
+async function deleteThread(threadId) {
+  const response = await fetchWithTimeout(`/threads/${encodeURIComponent(threadId)}`, {method: "DELETE"}, 30000);
+  if (response.status === 401) {
+    window.location.href = "/login";
+    return;
+  }
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.detail || "无法删除会话");
+  }
+  if (currentThreadId === threadId) {
+    startNewThread();
+  }
+  await loadSessions();
+  setStatus("已删除");
+}
+
+function renderArchives(archives) {
+  window.__readingArchives = archives || [];
+  archivesList.innerHTML = "";
+  archivesCount.textContent = String(window.__readingArchives.length);
+  if (!archives || archives.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty-text";
+    empty.textContent = "还没有读书归档";
+    archivesList.appendChild(empty);
+    return;
+  }
+
+  archives.forEach((archive) => {
+    const item = document.createElement("article");
+    item.className = "archive-item";
+    const title = document.createElement("h3");
+    title.textContent = safeText(archive.title);
+    const content = document.createElement("p");
+    content.textContent = safeText(archive.content);
+    const context = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "查看当时会话上下文";
+    const body = document.createElement("pre");
+    body.textContent = safeText(archive.session_summary);
+    context.append(summary, body);
+    item.append(title, content, context);
+    archivesList.appendChild(item);
+  });
+}
+
+async function loadArchives() {
+  const response = await fetchWithTimeout("/archives");
+  if (response.status === 401) {
+    window.location.href = "/login";
+    return;
+  }
+  if (!response.ok) {
+    throw new Error("无法读取读书归档");
+  }
+  const data = await response.json();
+  renderArchives(data.archives || []);
+}
+
+async function archiveCurrentThread() {
+  const threadId = ensureThreadId();
+  setBusy(true);
+  setStatus("归档中");
+  try {
+    const response = await fetchWithTimeout(`/threads/${encodeURIComponent(threadId)}/archive`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        book_title: bookTitleInput.value || null,
+        author: authorInput.value || null,
+      }),
+    });
+    const data = await response.json();
+    if (response.status === 401) {
+      window.location.href = "/login";
+      return;
+    }
+    if (!response.ok) {
+      throw new Error(data.detail || "归档失败");
+    }
+    appendMessage("assistant", `已归档：${data.archive.title}\n\n${data.archive.content}`);
+    await loadArchives();
+    setStatus("已归档");
+  } catch (error) {
+    appendMessage("assistant", `归档失败：${error instanceof Error ? error.message : "unknown error"}`);
+    setStatus("失败");
+  } finally {
+    setBusy(false);
+  }
+}
+
+// 发送动作先把用户气泡落到界面上，再建立 WebSocket，保证点击后立刻有反馈。
 async function submitChat(event) {
   event.preventDefault();
   const message = messageInput.value.trim();
@@ -332,6 +437,9 @@ async function submitChat(event) {
       updateMessageBubble(assistantBubble, safeText(data.response));
     }
     await loadSessions();
+    if (data.archive) {
+      await loadArchives();
+    }
     setStatus("就绪");
   } catch (error) {
     if (error && error.status === 401) {
@@ -345,7 +453,7 @@ async function submitChat(event) {
   }
 }
 
-// 上传流程单独走 FormData，保持和聊天主链路隔离，避免文件上传影响当前会话状态。
+// 上传流程与聊天主链路隔离，避免文件上传状态影响当前会话。
 async function uploadDocument() {
   const file = uploadInput.files && uploadInput.files[0];
   if (!file) {
@@ -393,8 +501,10 @@ messageInput.addEventListener("input", () => {
 
 form.addEventListener("submit", submitChat);
 newThreadBtn.addEventListener("click", startNewThread);
+archiveThreadBtn.addEventListener("click", archiveCurrentThread);
 uploadInput.addEventListener("change", uploadDocument);
 logoutBtn.addEventListener("click", handleLogout);
 
 startNewThread();
 loadSessions().catch(() => setStatus("就绪"));
+loadArchives().catch(() => setStatus("就绪"));

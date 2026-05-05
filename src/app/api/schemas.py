@@ -5,7 +5,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 from app.domain.enums import ReadingMode
-from app.domain.models import AnalysisObject, GrowthCard
+from app.domain.models import AnalysisObject, GrowthCard, UserArchive
 
 
 class ChatRequest(BaseModel):
@@ -28,6 +28,7 @@ class ChatResponse(BaseModel):
     mode: ReadingMode | None = None
     analysis_object: AnalysisObject | None = None
     growth_card: GrowthCard | None = None
+    archive: UserArchive | None = None
     # 前端直接展示的 markdown 文本。
     response: str
 
@@ -48,6 +49,32 @@ class GenerateCardResponse(BaseModel):
     analysis_object: AnalysisObject | None = None
     growth_card: GrowthCard | None = None
     response: str
+
+
+class ArchiveCurrentThreadRequest(BaseModel):
+    """`POST /threads/{thread_id}/archive` 请求体。"""
+
+    book_title: str | None = None
+    author: str | None = None
+
+
+class ArchiveResponse(BaseModel):
+    """单条用户归档响应。"""
+
+    archive: UserArchive
+
+
+class ArchiveListResponse(BaseModel):
+    """当前用户的全部归档列表。"""
+
+    archives: list[UserArchive]
+
+
+class DeleteThreadResponse(BaseModel):
+    """会话假删除响应。"""
+
+    success: bool
+    thread_id: str
 
 
 class DocumentUploadResponse(BaseModel):

@@ -25,9 +25,12 @@ from app.api.routes import router
 from app.auth import build_admin_auth_settings, build_auth_settings
 from app.config_utils import get_project_config_path, load_project_config
 from app.persistence.chat_repository import build_chat_repository
+from app.services.archive_storage import ArchiveStorage
 from app.services.document_storage import DocumentStorage
 from app.services.reading_service import ReadingService
+from app.services.trace_storage import TraceStorage
 from app.utils.logging import configure_logging, get_logger
+from app.utils.tracing import SessionTraceWriter
 
 logger = get_logger(__name__)
 
@@ -68,6 +71,8 @@ def create_app(
     app.state.admin_access_tickets = {}
     app.state.reading_service = service or ReadingService(
         chat_repository=build_chat_repository(project_config),
+        archive_storage=ArchiveStorage(project_config),
+        trace_writer=SessionTraceWriter(trace_storage=TraceStorage(project_config)),
     )
     app.state.document_storage = document_storage or DocumentStorage(project_config)
 
