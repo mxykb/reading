@@ -398,6 +398,8 @@ HTTP 兼容接口，适合脚本、测试和不需要流式接收的客户端。
 | `GET /admin/users` | 用户统计摘要：会话数、消息数、轮次数、总 token、平均耗时 |
 | `GET /admin/users/{user_id}/sessions` | 指定用户的会话统计 |
 | `GET /admin/sessions/{session_id}/turns` | 指定会话的逐轮 user/assistant 对话与 token、耗时、模式 |
+| `GET /admin/users/{user_id}/long-term-facts` | 直接查看某个用户当前激活的长期事实记忆 |
+| `GET /admin/sessions/{session_id}/memory-records` | 直接查看某个会话的 `memory_segments`、`phase_memories`、`turn_memory_evaluations` |
 
 普通聊天中输入 `我要进入后台` 会触发后台暗门。服务端会要求输入后台密码；触发语和密码尝试都不会写入聊天记忆或 MySQL。WebSocket 暗门成功后会返回带 `ticket` 的 `/__admin` 链接，后台页会用 HTTP 消费该短期票据，避免 WebSocket 无法可靠写回 cookie 的问题。
 

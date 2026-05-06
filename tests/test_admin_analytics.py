@@ -218,3 +218,39 @@ def test_websocket_admin_gate_survives_frontend_per_message_connections() -> Non
     messages = client.get("/threads/admin-gate-new-socket/messages")
     assert messages.status_code == 200
     assert messages.json()["messages"] == []
+
+
+def test_admin_memory_endpoints_expose_structured_memory_records() -> None:
+    client, _ = build_admin_client()
+    assert client.post("/auth/login", json={"password": "user-pass"}).status_code == 200
+
+    for index in range(20):
+        chat = client.post(
+            "/chat",
+            json={
+                "thread_id": "memory-admin-thread",
+                "message": f"第{index + 1}轮，我希望你以后给我更具体的行动建议，并提醒我做反馈。",
+                "book_title": "Reading Memory",
+                "author": "Tester",
+                "mode": None,
+            },
+        )
+        assert chat.status_code == 200
+
+    assert client.post("/admin/auth/login", json={"password": "admin-pass"}).status_code == 200
+
+    facts = client.get("/admin/users/default-user/long-term-facts")
+    assert facts.status_code == 200
+    fact_rows = facts.json()["facts"]
+    assert len(fact_rows) >= 1
+    assert any("更具体的行动建议" in item["content"] for item in fact_rows)
+
+    records = client.get("/admin/sessions/memory-admin-thread/memory-records")
+    assert records.status_code == 200
+    payload = records.json()
+    assert len(payload["segments"]) == 1
+    assert payload["segments"][0]["thread_id"] == "memory-admin-thread"
+    assert len(payload["turn_memory_evaluations"]) == 20
+    assert payload["turn_memory_evaluations"][0]["conversation_quality_score"] >= 0
+    assert len(payload["phase_memories"]) == 1
+    assert payload["phase_memories"][0]["source_turn_count"] == 20

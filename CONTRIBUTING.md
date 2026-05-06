@@ -62,6 +62,15 @@
 
 ## 处理记录
 
+### 2026-05-06 - 后台增加结构化记忆查看入口
+
+- 分支：`codex/redesign-memory-system-design`
+- 请求：继续补一个后台功能，用来直接查看 `memory_segments`、`phase_memories`、`long_term_facts`、`turn_memory_evaluations` 的实际内容。
+- 背景：本分支已完成三层记忆系统实现，但隐藏后台仍只支持用户统计、会话统计和逐轮 turn 观测，尚不能直接查看结构化记忆表里的实际沉淀内容。
+- 改动：新增后台接口 `GET /admin/users/{user_id}/long-term-facts` 与 `GET /admin/sessions/{session_id}/memory-records`；`ReadingService` 新增对应读取方法；后台页面 `admin.html`、`admin.js`、`styles.css` 新增“长期事实”和“结构化记忆”面板，直接展示长期事实内容，以及 `memory_segments`、`phase_memories`、`turn_memory_evaluations` 的原始 JSON；补充后台测试，验证生成 20 轮对话后可读到阶段性记忆、长期事实和单轮评估。
+- 验证：运行 `uv run --no-sync pytest -q tests/test_admin_analytics.py tests/test_frontend.py` 通过。
+- 后续：当前后台只提供只读查看，尚未支持按状态筛选长期事实、手动失效事实或按 segment 批量重算阶段性记忆。
+
 ### 2026-05-06 - 记忆系统三层重构实现
 
 - 分支：`codex/redesign-memory-system-design`

@@ -192,6 +192,17 @@ class ReadingService:
     def list_admin_session_turns(self, session_id: str):
         return self.chat_repository.list_session_turns(session_id=session_id)
 
+    def list_admin_user_long_term_facts(self, user_id: str):
+        return self.structured_memory_repo.list_active_long_term_facts(user_id=user_id)
+
+    def list_admin_session_memory_records(self, session_id: str) -> dict[str, list[Any]]:
+        # 后台直接查看结构化记忆原始内容时，需要按会话聚合同一个 thread 下的 segment、阶段总结和单轮评估。
+        return {
+            "segments": self.structured_memory_repo.list_segments(thread_id=session_id),
+            "phase_memories": self.structured_memory_repo.list_phase_memories_for_thread(thread_id=session_id),
+            "turn_memory_evaluations": self.structured_memory_repo.list_turn_evaluations(thread_id=session_id),
+        }
+
     def chat(
         self,
         *,

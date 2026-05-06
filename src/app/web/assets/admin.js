@@ -11,6 +11,10 @@ const statusPill = document.getElementById("admin-status");
 const title = document.getElementById("admin-title");
 const stats = document.getElementById("admin-stats");
 const turnsPanel = document.getElementById("admin-turns");
+const factsPanel = document.getElementById("admin-facts");
+const memoryRecordsPanel = document.getElementById("admin-memory-records");
+const factCount = document.getElementById("admin-fact-count");
+const memoryCount = document.getElementById("admin-memory-count");
 
 const statSessions = document.getElementById("stat-sessions");
 const statTurns = document.getElementById("stat-turns");
@@ -142,6 +146,80 @@ function renderTurns(turns) {
   });
 }
 
+function renderFacts(facts) {
+  factsPanel.innerHTML = "";
+  factCount.textContent = String((facts || []).length);
+  if (!facts || facts.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty-text";
+    empty.textContent = "这个用户还没有长期事实记忆";
+    factsPanel.appendChild(empty);
+    return;
+  }
+
+  facts.forEach((fact) => {
+    const item = document.createElement("article");
+    item.className = "admin-record-item";
+    const titleRow = document.createElement("div");
+    titleRow.className = "admin-record-meta";
+    [`${text(fact.fact_type)}`, `置信度 ${text(fact.confidence)}`, `状态 ${text(fact.status)}`].forEach((label) => {
+      const chip = document.createElement("span");
+      chip.textContent = label;
+      titleRow.appendChild(chip);
+    });
+    const content = document.createElement("pre");
+    content.className = "admin-record-body";
+    content.textContent = fact.content;
+    const evidence = document.createElement("p");
+    evidence.className = "admin-record-note";
+    evidence.textContent = `证据：${text(fact.evidence)}`;
+    item.append(titleRow, content, evidence);
+    factsPanel.appendChild(item);
+  });
+}
+
+function renderMemoryRecords(data) {
+  memoryRecordsPanel.innerHTML = "";
+  const segments = data.segments || [];
+  const phaseMemories = data.phase_memories || [];
+  const evaluations = data.turn_memory_evaluations || [];
+  memoryCount.textContent = String(segments.length + phaseMemories.length + evaluations.length);
+
+  const groups = [
+    ["memory_segments", segments],
+    ["phase_memories", phaseMemories],
+    ["turn_memory_evaluations", evaluations],
+  ];
+
+  groups.forEach(([label, rows]) => {
+    const block = document.createElement("section");
+    block.className = "admin-record-group";
+    const heading = document.createElement("h3");
+    heading.textContent = `${label} (${rows.length})`;
+    block.appendChild(heading);
+
+    if (!rows.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-text";
+      empty.textContent = `${label} 暂无内容`;
+      block.appendChild(empty);
+      memoryRecordsPanel.appendChild(block);
+      return;
+    }
+
+    rows.forEach((row) => {
+      const item = document.createElement("article");
+      item.className = "admin-record-item";
+      const body = document.createElement("pre");
+      body.className = "admin-record-body";
+      body.textContent = JSON.stringify(row, null, 2);
+      item.appendChild(body);
+      block.appendChild(item);
+    });
+    memoryRecordsPanel.appendChild(block);
+  });
+}
+
 async function loadUsers() {
   setStatus("读取用户");
   const data = await request("/admin/users");
@@ -160,10 +238,12 @@ async function loadSessions(userId) {
   sessions = data.sessions || [];
   selectedSession = sessions[0] || null;
   renderSessions();
+  await loadLongTermFacts(userId);
   if (selectedSession) {
     await loadTurns(selectedSession.id);
   } else {
     turnsPanel.innerHTML = "";
+    renderMemoryRecords({segments: [], phase_memories: [], turn_memory_evaluations: []});
     const empty = document.createElement("p");
     empty.className = "empty-text";
     empty.textContent = "这个用户还没有会话";
@@ -172,9 +252,18 @@ async function loadSessions(userId) {
 }
 
 async function loadTurns(sessionId) {
-  const data = await request(`/admin/sessions/${encodeURIComponent(sessionId)}/turns`);
+  const [turnData, memoryData] = await Promise.all([
+    request(`/admin/sessions/${encodeURIComponent(sessionId)}/turns`),
+    request(`/admin/sessions/${encodeURIComponent(sessionId)}/memory-records`),
+  ]);
   title.textContent = selectedSession ? selectedSession.title : sessionId;
-  renderTurns(data.turns || []);
+  renderTurns(turnData.turns || []);
+  renderMemoryRecords(memoryData);
+}
+
+async function loadLongTermFacts(userId) {
+  const data = await request(`/admin/users/${encodeURIComponent(userId)}/long-term-facts`);
+  renderFacts(data.facts || []);
 }
 
 async function selectUser(user) {
@@ -215,6 +304,10 @@ logoutBtn.addEventListener("click", async () => {
   selectedUser = null;
   selectedSession = null;
   turnsPanel.innerHTML = "";
+  factsPanel.innerHTML = "";
+  memoryRecordsPanel.innerHTML = "";
+  factCount.textContent = "0";
+  memoryCount.textContent = "0";
   showAuthed(false);
 });
 

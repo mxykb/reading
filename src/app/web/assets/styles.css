@@ -605,6 +605,77 @@ label span {
   color: var(--muted);
 }
 
+.admin-memory-layout {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(320px, 0.8fr);
+  gap: 18px;
+}
+
+.admin-memory-panel {
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto minmax(0, 1.6fr);
+  gap: 12px;
+}
+
+.admin-records {
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+
+.admin-record-group {
+  display: grid;
+  gap: 10px;
+}
+
+.admin-record-group h3 {
+  margin: 0;
+  font-size: 0.96rem;
+}
+
+.admin-record-item {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.74);
+  padding: 12px;
+}
+
+.admin-record-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-record-meta span {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 9px;
+  color: var(--muted);
+  background: rgba(247, 246, 242, 0.74);
+  font-size: 0.78rem;
+}
+
+.admin-record-body {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 0.82rem;
+  line-height: 1.6;
+}
+
+.admin-record-note {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
 /* Responsive overrides */
 @media (max-width: 920px) {
   .app-shell {
@@ -637,6 +708,10 @@ label span {
   .admin-main {
     min-height: 70vh;
     padding: 18px;
+  }
+
+  .admin-memory-layout {
+    grid-template-columns: 1fr;
   }
 }
 

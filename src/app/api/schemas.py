@@ -1,11 +1,19 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from datetime import datetime
 
 from pydantic import BaseModel, Field
 
 from app.domain.enums import ReadingMode
-from app.domain.models import AnalysisObject, GrowthCard, UserArchive
+from app.domain.models import (
+    AnalysisObject,
+    GrowthCard,
+    LongTermFact,
+    MemorySegment,
+    PhaseMemory,
+    TurnMemoryEvaluationRecord,
+    UserArchive,
+)
 
 
 class ChatRequest(BaseModel):
@@ -210,6 +218,22 @@ class AdminSessionTurnsResponse(BaseModel):
 
     session_id: str
     turns: list[AdminChatTurnResponse]
+
+
+class AdminUserLongTermFactsResponse(BaseModel):
+    """后台查看某个用户的长期事实记忆。"""
+
+    user_id: str
+    facts: list[LongTermFact]
+
+
+class AdminSessionMemoryRecordsResponse(BaseModel):
+    """后台查看某个会话的结构化记忆明细。"""
+
+    session_id: str
+    segments: list[MemorySegment]
+    phase_memories: list[PhaseMemory]
+    turn_memory_evaluations: list[TurnMemoryEvaluationRecord]
 
 
 class ThreadMessagesResponse(BaseModel):

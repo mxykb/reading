@@ -14,10 +14,12 @@ from starlette.websockets import WebSocketDisconnect
 
 from app.api.schemas import (
     AdminChatTurnResponse,
+    AdminSessionMemoryRecordsResponse,
     AdminSessionListResponse,
     AdminSessionSummaryResponse,
     AdminSessionTurnsResponse,
     AdminTicketRequest,
+    AdminUserLongTermFactsResponse,
     AdminUserListResponse,
     AdminUserSummaryResponse,
     ArchiveCurrentThreadRequest,
@@ -592,6 +594,41 @@ def admin_list_session_turns(
     return AdminSessionTurnsResponse(
         session_id=session_id,
         turns=[_admin_turn_response(item) for item in service.list_admin_session_turns(session_id)],
+    )
+
+
+@router.get(
+    "/admin/users/{user_id}/long-term-facts",
+    response_model=AdminUserLongTermFactsResponse,
+    include_in_schema=False,
+)
+def admin_list_user_long_term_facts(
+    user_id: str,
+    service: ReadingService = Depends(get_service),
+    _: None = Depends(require_admin_auth),
+) -> AdminUserLongTermFactsResponse:
+    return AdminUserLongTermFactsResponse(
+        user_id=user_id,
+        facts=service.list_admin_user_long_term_facts(user_id),
+    )
+
+
+@router.get(
+    "/admin/sessions/{session_id}/memory-records",
+    response_model=AdminSessionMemoryRecordsResponse,
+    include_in_schema=False,
+)
+def admin_list_session_memory_records(
+    session_id: str,
+    service: ReadingService = Depends(get_service),
+    _: None = Depends(require_admin_auth),
+) -> AdminSessionMemoryRecordsResponse:
+    records = service.list_admin_session_memory_records(session_id)
+    return AdminSessionMemoryRecordsResponse(
+        session_id=session_id,
+        segments=records["segments"],
+        phase_memories=records["phase_memories"],
+        turn_memory_evaluations=records["turn_memory_evaluations"],
     )
 
 
