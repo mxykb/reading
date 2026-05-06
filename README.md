@@ -38,6 +38,7 @@
 
 ## 文档导航
 
+- 用户说明书：`docs/user-manual.md`
 - 后端文档：`docs/backend.md`
 - 前端文档：`docs/frontend.md`
 

@@ -62,6 +62,15 @@
 
 ## 处理记录
 
+### 2026-05-06 - 重写面向用户的说明书并补充截图
+
+- 分支：`codex/user-facing-manual-with-screenshots`
+- 请求：基于当前已更新功能，重写一份面向最终用户的使用说明，并尽量配截图。
+- 背景：现有文档以开发说明为主，用户上手路径和新版功能（会话管理、归档、后台结构化记忆查看）缺少集中说明。
+- 改动：新增 `docs/user-manual.md`，以用户视角整理“快速开始、主界面流程、归档说明、管理员后台与常见问题”；新增截图目录 `docs/images/user-manual/` 并写入 `login.png`、`chat.png`、`admin.png`；更新 `README.md` 文档导航，加入用户说明书入口。
+- 验证：启动本地服务并通过 Playwright CLI 实际访问 `/login`、`/`、`/__admin` 采集截图；人工检查截图内容与说明文案一致。文档改动未运行 pytest。
+- 后续：后续若主界面布局或交互文案变化，需要同步刷新 `docs/images/user-manual/` 截图，避免图文不一致。
+
 ### 2026-05-06 - 后台增加结构化记忆查看入口
 
 - 分支：`codex/redesign-memory-system-design`
