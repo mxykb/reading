@@ -8,6 +8,9 @@ variables:
   DOCKER_REGISTRY_USERNAME: mengxy98
   DOCKER_REGISTRY_PASSWORD: REPLACE_ME
   HOST_GROUP_ID: gitee-go-host-group
+  APP_NETWORK: latest-test-net
+  MYSQL_CONTAINER: mysql-latest
+  MINIO_CONTAINER: minio-latest
   APP_PORT: '8000'
 
 triggers:
@@ -46,12 +49,22 @@ stages:
         hostGroupID: ${HOST_GROUP_ID}
         script: |
           set -e
+          docker network inspect "${APP_NETWORK}" >/dev/null 2>&1 || docker network create "${APP_NETWORK}"
+
+          for c in "${MYSQL_CONTAINER}" "${MINIO_CONTAINER}"; do
+            if ! docker ps -a --format '{{.Names}}' | grep -qx "${c}"; then
+              echo "容器不存在: ${c}"
+              exit 1
+            fi
+            docker start "${c}" >/dev/null 2>&1 || true
+            docker network connect "${APP_NETWORK}" "${c}" >/dev/null 2>&1 || true
+          done
+
           IMAGE="${DOCKER_REPOSITORY}/${DOCKER_IMAGE_NAME}:v${GITEE_PIPELINE_BUILD_NUMBER}"
           echo "${DOCKER_REGISTRY_PASSWORD}" | docker login ${DOCKER_REPOSITORY} -u "${DOCKER_REGISTRY_USERNAME}" --password-stdin
           docker pull "${IMAGE}"
           docker rm -f reading-app || true
-          docker run -d --name reading-app --restart always -p ${APP_PORT}:8000 \
-            -e LLM_BACKEND=mock \
+          docker run -d --name reading-app --restart always --network "${APP_NETWORK}" -p ${APP_PORT}:8000 \
             -e APP_CONFIG_PATH=/app/src/app/config.docker.yaml \
             "${IMAGE}"
           docker ps | grep reading-app

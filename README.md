@@ -53,9 +53,12 @@
 - `DOCKER_REGISTRY_USERNAME`
 - `DOCKER_REGISTRY_PASSWORD`
 - `HOST_GROUP_ID`
+- `APP_NETWORK`
+- `MYSQL_CONTAINER`
+- `MINIO_CONTAINER`
 - `APP_PORT`
 
-并确保主机组已安装 Agent、已授权当前仓库，目标机器具备 `docker` 运行环境。
+并确保主机组已安装 Agent、已授权当前仓库，目标机器具备 `docker` 运行环境，且 `mysql-latest`/`minio-latest` 与应用容器处于同一 Docker 网络。
 
 ## 项目结构
 

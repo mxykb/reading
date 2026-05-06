@@ -2,27 +2,66 @@ llm:
   provider:
     - type: qwen
       base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
-      api_key: mock-key
+      api_key: sk-d294499f4dca42f798022b05af7a3b03
       model: qwen3.5-flash
       temperature: 0.2
       max_tokens: 512
       timeout: 60
 
+    - type: deepseek
+      base_url: https://api.deepseek.com
+      api_key: sk-6f2627d7b9b8497abca84cc663efd4ad
+      model: deepseek-chat
+      temperature: 0.7
+      max_tokens: 1024
+      timeout: 60
+
+    - type: crrc
+      base_url: https://172.30.121.70/dockerService/vllm-014600002008-ffe3d2c8-e19e-4961-870d-11cff6284788/v1
+      api_key: 0df570efa05046fdb59e61b8bd42dc29
+      model: deepseek-chat
+      temperature: 0.7
+      max_tokens: 1024
+      timeout: 60
+
 auth:
-  enabled: false
-  password_hash: ""
-  session_secret: change-this-session-secret-in-production
+  enabled: true
+  # Default demo password: reading@2026 (please change in production)
+  password_hash: pbkdf2_sha256$390000$Xuk222I80CVzoZwOS_CU_w==$F0Pf1f0KxbzYFXApX3phRj6PiPmNidNfCByVS1Kamwg=
+  session_secret: change-this-session-secret-to-a-random-long-string
 
 admin:
-  enabled: false
-  password_hash: ""
+  enabled: true
+  # Default hidden-admin password: Admin@Reading_2026#74! (please change in production)
+  password_hash: pbkdf2_sha256$390000$YWRtaW4tcmVhZGluZy0yNg==$yalBrBySiSGfFwDvu-86Y7IzDjFLUAwN6_Zj1RwTb1Y=
   session_key: admin_authenticated
 
 database:
-  backend: memory
+  # mysql | memory
+  backend: mysql
+  mysql:
+    host: mysql-latest
+    port: 3306
+    username: root
+    password: Root_2026_Test!
+    database: reading_growth
+    charset: utf8mb4
+    auto_create_database: true
+    auto_create_tables: true
+    default_user_id: default-user
+    default_username: default
+    default_display_name: 默认用户
 
 storage:
-  backend: local
+  # local | minio
+  backend: minio
   local_dir: runtime/storage
   minio:
+    endpoint: http://minio-latest:9000
+    console_url: http://127.0.0.1:9101
+    access_key: minioadmin
+    secret_key: minioadmin123
+    bucket: reading-documents
+    secure: false
+    public_base_url: http://127.0.0.1:9100
     object_prefix: reading-growth

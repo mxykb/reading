@@ -40,8 +40,8 @@ database:
   # mysql | memory
   backend: mysql
   mysql:
-    host: 101.43.92.199
-    port: 3307
+    host: mysql-latest
+    port: 3306
     username: root
     password: Root_2026_Test!
     database: reading_growth
@@ -57,11 +57,11 @@ storage:
   backend: minio
   local_dir: runtime/storage
   minio:
-    endpoint: http://101.43.92.199:9100
-    console_url: http://101.43.92.199:9101
+    endpoint: http://minio-latest:9000
+    console_url: http://127.0.0.1:9101
     access_key: minioadmin
     secret_key: minioadmin123
     bucket: reading-documents
     secure: false
-    public_base_url: http://101.43.92.199:9100
+    public_base_url: http://127.0.0.1:9100
     object_prefix: reading-growth

@@ -62,6 +62,15 @@
 
 ## 处理记录
 
+### 2026-05-06 - 切换到本机 Docker MySQL/MinIO 同网配置
+
+- 分支：`main`
+- 请求：把应用配置改为使用本机 Docker 内的 `mysql`、`minio` 容器，并尽量保证与应用容器在同一网络。
+- 背景：仓库原配置的数据库和对象存储指向 `101.43.92.199`；本机已存在 `latest-test-net` 网络以及 `mysql-latest`、`minio-latest` 容器。
+- 改动：更新 `src/app/config.yaml` 与 `src/app/config.docker.yaml`，将 MySQL 主机改为 `mysql-latest:3306`，MinIO endpoint 改为 `http://minio-latest:9000`，并保留用户提供的 LLM/Auth/Admin 配置；更新 `.workflow/gitee-go.yml`，新增 `APP_NETWORK/MYSQL_CONTAINER/MINIO_CONTAINER` 变量，部署阶段自动校验并连接网络后以 `--network` 启动 `reading-app`；同步更新 `README.md` 的流水线变量说明。
+- 验证：重建镜像并以 `--network latest-test-net` 启动容器；日志确认读取 `config.docker.yaml` 且启用 `mysql/minio` 后端；执行 `docker exec reading-app python -c ...` 验证 `mysql_ok (1,)`、`minio_ok True`；`curl http://127.0.0.1:8000/` 返回 `303`（登录跳转）。
+- 后续：流水线中 `DOCKER_REGISTRY_PASSWORD` 与 `HOST_GROUP_ID` 仍需在 Gitee Go 控制台填写真实值；若服务器对外访问 MinIO 不是本机，请按实际域名/IP 调整 `public_base_url`。
+
 ### 2026-05-06 - 容器化部署并本机启动验证
 
 - 分支：`main`
