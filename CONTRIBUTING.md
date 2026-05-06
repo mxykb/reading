@@ -62,6 +62,15 @@
 
 ## 处理记录
 
+### 2026-05-06 - 容器化部署并本机启动验证
+
+- 分支：`main`
+- 请求：用户提供 Gitee 仓库地址与凭据，要求拉取代码、打包镜像并在 Docker 中运行。
+- 背景：当前运行环境宿主机无 `git`，`yum install git` 受镜像源 502/超时影响失败；仓库中无现成 `Dockerfile`；项目为 Python/FastAPI，默认配置会走 MySQL/MinIO 与登录保护。
+- 改动：通过 `alpine/git` 容器完成仓库拉取；新增 `Dockerfile`、`.dockerignore`、`src/app/config.docker.yaml`；首次镜像构建因 `files.pythonhosted.org` 超时失败后，将 Docker 构建改为清华 PyPI 源；修复容器启动路径（新增 `PYTHONPATH=/app/src`）；补齐 `APP_CONFIG_PATH` 在主配置加载中的生效逻辑（`src/app/config_utils.py`），并以 `APP_CONFIG_PATH=/app/src/app/config.docker.yaml` 成功启动 `reading-app`（`0.0.0.0:8000->8000`）；新增 `.workflow/gitee-go.yml`（镜像构建 + 主机部署模板）并在 `README.md` 增补 Gitee Go 使用说明。
+- 验证：执行 `docker build -t reading:latest /root/reading` 成功；执行 `docker run -d --name reading-app -p 8000:8000 -e LLM_BACKEND=mock -e APP_CONFIG_PATH=/app/src/app/config.docker.yaml reading:latest` 成功；`curl http://127.0.0.1:8000/` 返回 `200`；容器日志确认读取 `config.docker.yaml`，并使用 `auth=false`、`database=memory`、`storage=local`。
+- 后续：若要在生产环境启用登录保护和持久化存储，需要按环境再提供生产配置文件并通过 `APP_CONFIG_PATH` 指定。
+
 ### 2026-05-06 - 占位标签补“功能正在实现中”提示
 
 - 分支：`codex/show-coming-soon-on-placeholder-tabs`

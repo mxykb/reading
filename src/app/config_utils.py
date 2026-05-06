@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -18,9 +19,10 @@ def get_project_root() -> Path:
 
 
 def get_project_config_path(config_path: str | Path | None = None) -> Path:
-    if config_path is None:
-        return get_project_root() / "config.yaml"
-    return Path(config_path).expanduser().resolve()
+    candidate = config_path or os.getenv("APP_CONFIG_PATH")
+    if candidate:
+        return Path(candidate).expanduser().resolve()
+    return get_project_root() / "config.yaml"
 
 
 def load_project_config(config_path: str | Path | None = None) -> dict[str, Any]:

@@ -1,0 +1,57 @@
+version: '1.0'
+name: reading-cicd
+displayName: Reading CI/CD
+
+variables:
+  DOCKER_REPOSITORY: docker.io
+  DOCKER_IMAGE_NAME: mengxy98/reading
+  DOCKER_REGISTRY_USERNAME: mengxy98
+  DOCKER_REGISTRY_PASSWORD: REPLACE_ME
+  HOST_GROUP_ID: gitee-go-host-group
+  APP_PORT: '8000'
+
+triggers:
+  trigger: auto
+  push:
+    branches:
+      precise:
+        - main
+
+stages:
+  - name: build_image
+    displayName: 构建镜像
+    strategy: naturally
+    trigger: auto
+    executor: []
+    steps:
+      - step: build@docker
+        name: build_docker
+        displayName: Docker 镜像构建
+        repository: ${DOCKER_REPOSITORY}
+        username: ${DOCKER_REGISTRY_USERNAME}
+        password: ${DOCKER_REGISTRY_PASSWORD}
+        tag: ${DOCKER_IMAGE_NAME}:v${GITEE_PIPELINE_BUILD_NUMBER}
+        dockerfile: ./Dockerfile
+        isCache: false
+
+  - name: deploy_host
+    displayName: 主机部署
+    strategy: naturally
+    trigger: auto
+    executor: []
+    steps:
+      - step: shell@agent
+        name: deploy_shell
+        displayName: 拉取镜像并重启服务
+        hostGroupID: ${HOST_GROUP_ID}
+        script: |
+          set -e
+          IMAGE="${DOCKER_REPOSITORY}/${DOCKER_IMAGE_NAME}:v${GITEE_PIPELINE_BUILD_NUMBER}"
+          echo "${DOCKER_REGISTRY_PASSWORD}" | docker login ${DOCKER_REPOSITORY} -u "${DOCKER_REGISTRY_USERNAME}" --password-stdin
+          docker pull "${IMAGE}"
+          docker rm -f reading-app || true
+          docker run -d --name reading-app --restart always -p ${APP_PORT}:8000 \
+            -e LLM_BACKEND=mock \
+            -e APP_CONFIG_PATH=/app/src/app/config.docker.yaml \
+            "${IMAGE}"
+          docker ps | grep reading-app

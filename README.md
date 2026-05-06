@@ -42,6 +42,21 @@
 - 后端文档：`docs/backend.md`
 - 前端文档：`docs/frontend.md`
 
+## Gitee Go CI/CD
+
+仓库已提供流水线模板：`.workflow/gitee-go.yml`，默认会在 `main` 分支 push 后自动执行“构建镜像 + 主机部署”。
+
+首次使用前请在 Gitee Go 流水线变量中修改：
+
+- `DOCKER_REPOSITORY`
+- `DOCKER_IMAGE_NAME`
+- `DOCKER_REGISTRY_USERNAME`
+- `DOCKER_REGISTRY_PASSWORD`
+- `HOST_GROUP_ID`
+- `APP_PORT`
+
+并确保主机组已安装 Agent、已授权当前仓库，目标机器具备 `docker` 运行环境。
+
 ## 项目结构
 
 ```text

@@ -1,0 +1,28 @@
+llm:
+  provider:
+    - type: qwen
+      base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
+      api_key: mock-key
+      model: qwen3.5-flash
+      temperature: 0.2
+      max_tokens: 512
+      timeout: 60
+
+auth:
+  enabled: false
+  password_hash: ""
+  session_secret: change-this-session-secret-in-production
+
+admin:
+  enabled: false
+  password_hash: ""
+  session_key: admin_authenticated
+
+database:
+  backend: memory
+
+storage:
+  backend: local
+  local_dir: runtime/storage
+  minio:
+    object_prefix: reading-growth
