@@ -62,6 +62,15 @@
 
 ## 处理记录
 
+### 2026-05-06 - 更新用户手册并重拍最新界面截图
+
+- 分支：`codex/update-user-manual-new-screenshots`
+- 请求：用户要求按当前前端和功能状态重写一版面向最终用户的说明书，并换成最新截图，同时明确哪些功能已经可用、哪些还在开发中。
+- 背景：现有 `docs/user-manual.md` 和 `docs/images/user-manual/` 仍沿用上一版截图与说明，没有反映最新 Stitch 风格界面，也没有明确标出 `Archive`、`Insights`、`History` 这些占位入口的当前状态。
+- 改动：重写 `docs/user-manual.md`，按“这是什么工具、当前可用功能、主工作台布局、推荐使用方式、管理员后台、正在开发中的功能、常见问题”重新组织内容；刷新 `docs/images/user-manual/login.png`、`chat.png`、`admin.png` 三张截图，截图内容改为当前登录页、三栏工作台以及带长期事实/结构化记忆的后台页面。
+- 验证：为避免依赖 MySQL/MinIO，临时使用 `runtime/manual-config.yaml` 以 `memory/local + LLM_BACKEND=mock` 启动本地服务 `http://127.0.0.1:8016`；用 Playwright CLI 重新登录、发送示例消息、执行一次归档、进入后台后拍摄新图；人工复核三张截图与当前界面一致。文档改动未运行 pytest。
+- 后续：若后续继续调整界面文案、布局或将 `Archive/Insights/History` 接通真实功能，需要同步刷新用户手册截图和“正在开发中”一节，避免图文不一致。
+
 ### 2026-05-06 - 切换到本机 Docker MySQL/MinIO 同网配置
 
 - 分支：`main`
