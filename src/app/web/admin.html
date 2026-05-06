@@ -5,17 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>后台统计</title>
     <link rel="icon" type="image/png" href="/assets/favicon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@400;500&family=Newsreader:opsz,wght@6..72,500;600&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="/assets/styles.css" />
   </head>
   <body>
     <main id="admin-app" class="admin-shell">
       <aside class="admin-sidebar">
-        <section class="brand-block">
-          <div class="brand-mark" aria-hidden="true">
-            <img src="/assets/favicon.svg" alt="" />
-          </div>
+        <section>
           <p class="eyebrow">Private Console</p>
           <h1>后台统计</h1>
+          <p class="brand-copy">查看会话、长期事实和结构化记忆的真实沉淀。</p>
         </section>
 
         <form id="admin-login-form" class="admin-login">
@@ -28,17 +32,21 @@
         </form>
 
         <section id="admin-content-nav" class="admin-nav" hidden>
-          <div class="section-title">
-            <h2>用户</h2>
-            <span id="admin-user-count">0</span>
+          <div class="admin-nav-block">
+            <div class="section-title">
+              <h2>用户</h2>
+              <span id="admin-user-count">0</span>
+            </div>
+            <div id="admin-users-list" class="admin-list"></div>
           </div>
-          <div id="admin-users-list" class="admin-list"></div>
 
-          <div class="section-title">
-            <h2>会话</h2>
-            <span id="admin-session-count">0</span>
+          <div class="admin-nav-block">
+            <div class="section-title">
+              <h2>会话</h2>
+              <span id="admin-session-count">0</span>
+            </div>
+            <div id="admin-sessions-list" class="admin-list"></div>
           </div>
-          <div id="admin-sessions-list" class="admin-list"></div>
         </section>
 
         <button id="admin-logout-btn" type="button" class="quiet-button" hidden>退出后台</button>
@@ -49,43 +57,49 @@
           <div>
             <p class="eyebrow">Session Telemetry</p>
             <h2 id="admin-title">等待登录</h2>
+            <p class="admin-subtitle">更清楚地看到系统记住了什么，以及每轮对话如何沉淀下来。</p>
           </div>
           <p id="admin-status" class="status-pill">未登录</p>
         </header>
 
         <section id="admin-stats" class="admin-stats" hidden>
           <div>
-            <strong id="stat-sessions">0</strong>
             <span>会话</span>
+            <strong id="stat-sessions">0</strong>
           </div>
           <div>
-            <strong id="stat-turns">0</strong>
             <span>轮次</span>
+            <strong id="stat-turns">0</strong>
           </div>
           <div>
-            <strong id="stat-tokens">0</strong>
             <span>Token</span>
+            <strong id="stat-tokens">0</strong>
           </div>
           <div>
-            <strong id="stat-duration">0ms</strong>
             <span>平均耗时</span>
+            <strong id="stat-duration">0ms</strong>
           </div>
         </section>
 
-        <section class="admin-memory-layout">
+        <section class="admin-layout">
           <section id="admin-turns" class="admin-turns"></section>
-          <section class="admin-memory-panel">
-            <div class="section-title">
-              <h2>长期事实</h2>
-              <span id="admin-fact-count">0</span>
-            </div>
-            <div id="admin-facts" class="admin-records"></div>
 
-            <div class="section-title">
-              <h2>结构化记忆</h2>
-              <span id="admin-memory-count">0</span>
-            </div>
-            <div id="admin-memory-records" class="admin-records"></div>
+          <section class="admin-side-panels">
+            <article class="admin-panel">
+              <div class="admin-panel-header">
+                <h3>长期事实</h3>
+                <span id="admin-fact-count" class="status-pill">0</span>
+              </div>
+              <div id="admin-facts" class="admin-records"></div>
+            </article>
+
+            <article class="admin-panel">
+              <div class="admin-panel-header">
+                <h3>结构化记忆</h3>
+                <span id="admin-memory-count" class="status-pill">0</span>
+              </div>
+              <div id="admin-memory-records" class="admin-records"></div>
+            </article>
           </section>
         </section>
       </section>

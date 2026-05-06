@@ -23,8 +23,9 @@ def test_frontend_login_page_and_assets() -> None:
 
     login_page = client.get("/login")
     assert login_page.status_code == 200
-    assert "登录读书成长助手" in login_page.text
+    assert "读书成长助手" in login_page.text
     assert "/assets/favicon.png" in login_page.text
+    assert "login-card" in login_page.text
 
     favicon = client.get("/assets/favicon.png")
     assert favicon.status_code == 200
@@ -41,7 +42,10 @@ def test_frontend_login_page_and_assets() -> None:
     home_page = client.get("/", follow_redirects=False)
     assert home_page.status_code == 200
     assert "/assets/favicon.png" in home_page.text
-    assert "brand-mark" in home_page.text
+    assert "brand-mark" not in home_page.text
+    assert "workspace-shell" in home_page.text
+    assert "context-panel" in home_page.text
+    assert "stage-panel" in home_page.text
     assert 'id="thread-id"' not in home_page.text
     assert 'id="api-base"' not in home_page.text
     assert 'id="mode"' not in home_page.text
@@ -80,15 +84,18 @@ def test_frontend_login_page_and_assets() -> None:
     styles = client.get("/assets/styles.css")
     assert styles.status_code == 200
     styles_text = styles.text.replace("\r\n", "\n")
-    assert "--accent" in styles_text
-    assert ".app-shell {\n  height: 100vh;\n  display: grid;\n  grid-template-columns: 340px minmax(0, 1fr);\n  grid-template-rows: minmax(0, 1fr);" in styles_text
-    assert ".chat-panel {\n  min-width: 0;\n  min-height: 0;\n  height: 100%;" in styles_text
-    assert ".chat-stream {\n  min-height: 0;" in styles_text
+    assert '--context-width: 320px;' in styles_text
+    assert ".workspace-shell {\n  min-height: 100vh;\n  display: grid;\n  grid-template-columns: var(--rail-width) var(--context-width) minmax(0, 1fr);" in styles_text
+    assert ".stage-panel {\n  min-width: 0;\n  min-height: 100vh;\n  display: flex;" in styles_text
+    assert ".chat-stream {\n  flex: 1 1 auto;\n  overflow: auto;" in styles_text
+    assert ".admin-shell {\n  min-height: 100vh;\n  display: grid;\n  grid-template-columns: 280px minmax(0, 1fr);" in styles_text
 
     admin_page = client.get("/__admin")
     assert admin_page.status_code == 200
     assert "admin-app" in admin_page.text
+    assert "admin-shell" in admin_page.text
     assert "/assets/favicon.png" in admin_page.text
+    assert "brand-mark" not in admin_page.text
 
     admin_script = client.get("/assets/admin.js")
     assert admin_script.status_code == 200

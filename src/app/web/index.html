@@ -5,78 +5,119 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>读书成长助手</title>
     <link rel="icon" type="image/png" href="/assets/favicon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;600&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="/assets/styles.css" />
   </head>
   <body>
-    <main class="app-shell">
-      <aside class="sidebar">
-        <section class="brand-block">
-          <div class="brand-mark" aria-hidden="true">
-            <img src="/assets/favicon.svg" alt="" />
-          </div>
-          <p class="eyebrow">Reading Companion</p>
+    <main class="workspace-shell">
+      <aside class="app-rail">
+        <header>
           <h1>读书成长助手</h1>
-        </section>
+          <p>AI Reading Companion</p>
+        </header>
 
-        <section class="side-section">
-          <div class="meta-grid">
-            <label>
-              <span>书名</span>
-              <input id="book-title" type="text" placeholder="自控力" />
-            </label>
-            <label>
-              <span>作者</span>
-              <input id="author" type="text" placeholder="凯利" />
-            </label>
-          </div>
-        </section>
+        <nav class="rail-nav" aria-label="主导航">
+          <button class="rail-item active" type="button">
+            <span>Main Workspace</span>
+          </button>
+          <button class="rail-item" type="button">
+            <span>Archive</span>
+          </button>
+        </nav>
 
-        <section class="side-section actions">
-          <button id="new-thread-btn" type="button">新建会话</button>
-          <button id="archive-thread-btn" class="secondary" type="button">归档当前想法</button>
-          <label class="upload-button secondary" for="document-file">上传文档</label>
-          <input id="document-file" class="visually-hidden" type="file" />
-        </section>
-
-        <section class="side-section sessions-section">
-          <div class="section-title">
-            <h2>历史会话</h2>
-            <span id="sessions-count">0</span>
-          </div>
-          <div id="sessions-list" class="sessions-list"></div>
-        </section>
-
-        <section class="side-section archives-section">
-          <div class="section-title">
-            <h2>读书归档</h2>
-            <span id="archives-count">0</span>
-          </div>
-          <div id="archives-list" class="archives-list"></div>
-        </section>
-
-        <button id="logout-btn" type="button" class="quiet-button">退出登录</button>
+        <div class="rail-footer">
+          <button id="logout-btn" type="button" class="quiet-button">
+            <span>退出登录</span>
+          </button>
+        </div>
       </aside>
 
-      <section class="chat-panel">
-        <header class="chat-header">
-          <div>
-            <p class="eyebrow">Personal Growth</p>
-            <h2>和阅读慢慢聊</h2>
+      <aside class="context-panel">
+        <div class="context-panel-inner">
+          <section class="book-card">
+            <p class="eyebrow">Current Reading</p>
+            <div>
+              <h2>和一本书慢慢聊</h2>
+              <p>把摘抄、问题、联想和你的判断都留在这里。</p>
+            </div>
+            <div class="meta-grid">
+              <label>
+                <span>书名</span>
+                <input id="book-title" type="text" placeholder="例如：瓦尔登湖" />
+              </label>
+              <label>
+                <span>作者</span>
+                <input id="author" type="text" placeholder="例如：梭罗" />
+              </label>
+            </div>
+          </section>
+
+          <section class="context-actions">
+            <button id="new-thread-btn" type="button" class="primary-action">新建会话</button>
+            <button id="archive-thread-btn" type="button" class="secondary-action is-active">归档当前想法</button>
+            <label class="upload-button" for="document-file">上传文档</label>
+            <input id="document-file" class="visually-hidden" type="file" />
+          </section>
+
+          <section class="sessions-section">
+            <div class="section-title">
+              <h2>历史会话</h2>
+              <span id="sessions-count">0</span>
+            </div>
+            <div id="sessions-list" class="sessions-list"></div>
+          </section>
+
+          <section class="archives-section">
+            <div class="section-title">
+              <h2>读书归档</h2>
+              <span id="archives-count">0</span>
+            </div>
+            <div id="archives-list" class="archives-list"></div>
+          </section>
+        </div>
+      </aside>
+
+      <section class="stage-panel">
+        <header class="stage-header">
+          <h2>Main Workspace</h2>
+          <div class="stage-tabs" aria-hidden="true">
+            <span>Reading</span>
+            <span>Insights</span>
+            <span>History</span>
           </div>
           <p id="request-status" class="status-pill">就绪</p>
         </header>
 
-        <div id="chat-stream" class="chat-stream" aria-live="polite"></div>
+        <section id="chat-stream" class="chat-stream" aria-live="polite">
+          <div class="reading-column"></div>
+        </section>
 
-        <form id="chat-form" class="composer">
-          <textarea
-            id="message"
-            rows="1"
-            placeholder="写下摘抄、困惑、联想，或继续追问..."
-            required
-          ></textarea>
-          <button id="submit-btn" type="submit">发送</button>
-        </form>
+        <footer class="stage-footer">
+          <div class="composer-wrap">
+            <form id="chat-form" class="composer">
+              <textarea
+                id="message"
+                rows="1"
+                placeholder="输入你的摘抄、困惑、联想，或者继续追问..."
+                required
+              ></textarea>
+              <div class="composer-toolbar">
+                <div class="composer-tools">
+                  <span class="tool-chip">专注阅读</span>
+                </div>
+                <div class="composer-actions">
+                  <button id="submit-btn" type="submit" class="composer-send">发送</button>
+                </div>
+              </div>
+            </form>
+          </div>
+          <p class="footer-note">The quiet act of reading is the ultimate resistance.</p>
+        </footer>
       </section>
     </main>
 

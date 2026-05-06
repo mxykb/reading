@@ -62,6 +62,24 @@
 
 ## 处理记录
 
+### 2026-05-06 - 收口 Stitch 字体层级并移除界面图标
+
+- 分支：`codex/rebuild-frontend-from-stitch`
+- 请求：用户要求界面内不再显示品牌图标，只保留浏览器标签页 favicon，并继续把登录页、主工作台、后台的字体、字号和显示层级尽量对齐 `stitch_/` 的设计稿。
+- 背景：上一轮已按 Stitch 稿完成三页前端重构，但登录卡片、主工作台标题、后台标题和侧边栏等位置的字号仍偏大，且品牌图标和若干消息/工具图标仍出现在界面上，和用户想要的“只在 tab 保留图标”的要求不一致。
+- 改动：移除 `login.html`、`index.html`、`admin.html` 中所有可见品牌图标；删除 `app.js` 中聊天消息标签的 SVG 注入；按 `stitch_/quiet_reading_companion/DESIGN.md` 的 token 收紧 `styles.css` 中的标题字号、输入区字号、卡片圆角、侧栏宽度与标签字距，让 `login`、`main workspace`、`admin` 的视觉层级更接近 Stitch 原稿；同步更新 `tests/test_frontend.py` 对无图标界面和新布局尺寸的断言。
+- 验证：运行 `uv run --no-sync pytest -q tests/test_frontend.py tests/test_auth_login.py tests/test_admin_analytics.py` 通过；本地启动 `uv run uvicorn app.main:app --app-dir src --host 127.0.0.1 --port 8014`（`LLM_BACKEND=mock`），用 Playwright 打开 `/login`、`/`、`/__admin` 复查，并保存 `output/playwright/login-refined.png`、`home-refined.png`、`admin-refined.png` 截图确认无界面图标残留且字号层级已收口。
+- 后续：这一轮只做了桌面端视觉收口，移动端细节、空状态插画和更细的动态反馈仍可继续贴近 Stitch 稿。
+
+### 2026-05-06 - 按 Stitch 稿重构前端布局
+
+- 分支：`codex/rebuild-frontend-from-stitch`
+- 请求：读取 `stitch_/` 中的 Stitch 设计输出，按该布局重构登录页、主工作台和管理员后台前端。
+- 背景：当前产品已具备登录、聊天、会话切换、归档、上传文档和后台统计能力，但前端仍是较早期的轻量原生页面，布局与最新 Stitch 苹果感方案不一致；本轮只改前端展现和静态测试，不改后端接口契约。
+- 改动：重写 `src/app/web/login.html`、`index.html`、`admin.html`，将主界面改为品牌导轨 + 阅读上下文栏 + 对话舞台的三栏结构；重写 `src/app/web/assets/styles.css`，建立基于 Stitch 设计稿的暖白、浅灰、石墨黑配色与 Newsreader/Inter/Manrope 排版系统；更新 `src/app/web/assets/app.js` 和 `admin.js` 的渲染结构，使会话、归档、消息流、长期事实和结构化记忆在新布局中正常呈现；同步更新 `tests/test_frontend.py` 的前端契约断言。
+- 验证：运行 `uv run --no-sync pytest -q tests/test_frontend.py tests/test_auth_login.py tests/test_admin_analytics.py` 通过；本地启动 `uv run uvicorn app.main:app --app-dir src --host 127.0.0.1 --port 8014`（`LLM_BACKEND=mock`），用 Playwright 打开 `/login`、`/`、`/__admin` 做视觉检查，并实际发送一条消息验证聊天流在新布局下可用；修复了 `hidden` 属性被样式覆盖和底部输入区遮挡最新回复的问题后再次复验。
+- 后续：本轮未接入 Stitch 生成的示例插图与假数据模块，只保留真实业务数据渲染；如后续需要进一步贴近 Stitch 成品，可继续补充空状态插画、移动端细节和更精细的动画。
+
 ### 2026-05-06 - 重写面向用户的说明书并补充截图
 
 - 分支：`codex/user-facing-manual-with-screenshots`

@@ -10,6 +10,7 @@ const authorInput = document.getElementById("author");
 const messageInput = document.getElementById("message");
 
 const chatStream = document.getElementById("chat-stream");
+const chatColumn = chatStream.querySelector(".reading-column") || chatStream;
 const sessionsList = document.getElementById("sessions-list");
 const sessionsCount = document.getElementById("sessions-count");
 const archivesList = document.getElementById("archives-list");
@@ -35,7 +36,7 @@ function setStatus(text) {
 function setBusy(isBusy, label = "发送") {
   submitBtn.disabled = isBusy;
   archiveThreadBtn.disabled = isBusy;
-  submitBtn.textContent = isBusy ? "等待中" : label;
+  submitBtn.textContent = isBusy ? "发送中..." : label;
 }
 
 function safeText(value) {
@@ -43,6 +44,17 @@ function safeText(value) {
     return "-";
   }
   return String(value);
+}
+
+function formatShortDate(value) {
+  if (!value) {
+    return "刚刚";
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "刚刚";
+  }
+  return new Intl.DateTimeFormat("zh-CN", {month: "short", day: "numeric"}).format(date);
 }
 
 function buildApiUrl(path) {
@@ -79,22 +91,30 @@ function appendMessage(role, content) {
   const item = document.createElement("article");
   item.className = `message ${role}`;
 
+  const label = document.createElement("div");
+  label.className = "message-label";
+  label.append(document.createTextNode(role === "assistant" ? "GUIDANCE" : "REFLECTION"));
+
   const bubble = document.createElement("div");
   bubble.className = "bubble";
-  bubble.textContent = content;
 
-  item.appendChild(bubble);
-  chatStream.appendChild(item);
+  const body = document.createElement("div");
+  body.className = "bubble-text";
+  body.textContent = content;
+
+  bubble.appendChild(body);
+  item.append(label, bubble);
+  chatColumn.appendChild(item);
   chatStream.scrollTop = chatStream.scrollHeight;
-  return bubble;
+  return body;
 }
 
 function clearChatStream() {
-  chatStream.innerHTML = "";
+  chatColumn.innerHTML = "";
 }
 
-function updateMessageBubble(bubble, content) {
-  bubble.textContent = content;
+function updateMessageBubble(node, content) {
+  node.textContent = content;
   chatStream.scrollTop = chatStream.scrollHeight;
 }
 
@@ -102,12 +122,20 @@ function createThreadId() {
   return `thread-${Date.now()}`;
 }
 
+function applyThreadContext(thread) {
+  if (!thread) {
+    return;
+  }
+  bookTitleInput.value = thread.book_title || "";
+  authorInput.value = thread.author || "";
+}
+
 // 新会话只切换前端当前 thread_id；真正的会话记录会在第一条消息落库后出现在侧边栏。
 function startNewThread(showGreeting = true) {
   currentThreadId = createThreadId();
   clearChatStream();
   if (showGreeting) {
-    appendMessage("assistant", "今天从哪一段文字开始？");
+    appendMessage("assistant", "今天从哪一段文字开始？你可以贴一句摘抄，也可以直接说出你的困惑。");
   }
   renderSessions(window.__readingSessions || []);
   setStatus("就绪");
@@ -213,7 +241,7 @@ function sendChatOverWebSocket(payload, handlers = {}) {
   });
 }
 
-// 历史会话列表以服务端结果为准；删除按钮只做假删除，不会移除后端消息。
+// 会话列表沿用后端真实数据，但用卡片化结构表达“可继续的阅读阶段”。
 function renderSessions(threads) {
   window.__readingSessions = threads || [];
   sessionsList.innerHTML = "";
@@ -234,10 +262,15 @@ function renderSessions(threads) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "session-item";
-    const title = document.createElement("span");
+
+    const title = document.createElement("div");
+    title.className = "session-title";
     title.textContent = safeText(thread.title);
-    const meta = document.createElement("small");
-    meta.textContent = `${thread.message_count || 0} 条消息`;
+
+    const meta = document.createElement("div");
+    meta.className = "session-meta";
+    meta.textContent = `${thread.message_count || 0} 条消息 · ${formatShortDate(thread.last_message_at || thread.updated_at)}`;
+
     button.append(title, meta);
     button.addEventListener("click", () => {
       loadThreadMessages(thread.id).catch((error) => {
@@ -301,6 +334,8 @@ async function loadThreadMessages(threadId) {
   }
   const data = await response.json();
   renderThreadMessages(data.messages || []);
+  const thread = (window.__readingSessions || []).find((item) => item.id === threadId);
+  applyThreadContext(thread);
   renderSessions(window.__readingSessions || []);
   setStatus("就绪");
 }
@@ -337,17 +372,31 @@ function renderArchives(archives) {
   archives.forEach((archive) => {
     const item = document.createElement("article");
     item.className = "archive-item";
+
+    const card = document.createElement("div");
+    card.className = "archive-card";
+
+    const meta = document.createElement("div");
+    meta.className = "archive-meta";
+    meta.textContent = `${formatShortDate(archive.created_at)} · ${safeText(archive.source_session_title)}`;
+
     const title = document.createElement("h3");
     title.textContent = safeText(archive.title);
+
     const content = document.createElement("p");
     content.textContent = safeText(archive.content);
+
+    card.append(meta, title, content);
+    item.appendChild(card);
+
     const context = document.createElement("details");
     const summary = document.createElement("summary");
     summary.textContent = "查看当时会话上下文";
     const body = document.createElement("pre");
     body.textContent = safeText(archive.session_summary);
     context.append(summary, body);
-    item.append(title, content, context);
+    item.appendChild(context);
+
     archivesList.appendChild(item);
   });
 }
@@ -496,11 +545,11 @@ async function handleLogout() {
 // 输入框高度跟随内容增长，但限制最大高度，避免长文本把发送按钮挤出视口。
 messageInput.addEventListener("input", () => {
   messageInput.style.height = "auto";
-  messageInput.style.height = `${Math.min(messageInput.scrollHeight, 160)}px`;
+  messageInput.style.height = `${Math.min(messageInput.scrollHeight, 180)}px`;
 });
 
 form.addEventListener("submit", submitChat);
-newThreadBtn.addEventListener("click", startNewThread);
+newThreadBtn.addEventListener("click", () => startNewThread());
 archiveThreadBtn.addEventListener("click", archiveCurrentThread);
 uploadInput.addEventListener("change", uploadDocument);
 logoutBtn.addEventListener("click", handleLogout);

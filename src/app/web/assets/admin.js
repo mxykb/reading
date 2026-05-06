@@ -33,6 +33,22 @@ function text(value) {
   return String(value);
 }
 
+function formatTime(value) {
+  if (!value) {
+    return "刚刚";
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return "刚刚";
+  }
+  return new Intl.DateTimeFormat("zh-CN", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
 function setStatus(value) {
   statusPill.textContent = value;
 }
@@ -73,6 +89,18 @@ function showAuthed(isAuthed) {
   title.textContent = isAuthed ? "选择用户" : "等待登录";
 }
 
+function renderStats() {
+  const sessionsValue = selectedUser ? selectedUser.session_count || 0 : 0;
+  const turnsValue = selectedSession ? selectedSession.turn_count || 0 : selectedUser ? selectedUser.turn_count || 0 : 0;
+  const tokensValue = selectedSession ? selectedSession.total_tokens || 0 : selectedUser ? selectedUser.total_tokens || 0 : 0;
+  const durationValue = selectedSession ? selectedSession.avg_duration_ms || 0 : selectedUser ? selectedUser.avg_duration_ms || 0 : 0;
+
+  statSessions.textContent = String(sessionsValue);
+  statTurns.textContent = String(turnsValue);
+  statTokens.textContent = String(tokensValue);
+  statDuration.textContent = `${durationValue}ms`;
+}
+
 function renderUsers() {
   usersList.innerHTML = "";
   userCount.textContent = String(users.length);
@@ -80,10 +108,13 @@ function renderUsers() {
     const button = document.createElement("button");
     button.type = "button";
     button.className = `admin-list-item${selectedUser && selectedUser.id === user.id ? " active" : ""}`;
+
     const name = document.createElement("span");
     name.textContent = text(user.display_name);
+
     const meta = document.createElement("small");
     meta.textContent = `${text(user.username)} · ${user.turn_count} 轮 · ${user.total_tokens} tokens`;
+
     button.append(name, meta);
     button.addEventListener("click", () => selectUser(user));
     usersList.appendChild(button);
@@ -97,21 +128,17 @@ function renderSessions() {
     const button = document.createElement("button");
     button.type = "button";
     button.className = `admin-list-item${selectedSession && selectedSession.id === session.id ? " active" : ""}`;
+
     const name = document.createElement("span");
     name.textContent = text(session.title);
+
     const meta = document.createElement("small");
-    meta.textContent = `${session.turn_count} 轮 · ${session.total_tokens} tokens · ${session.avg_duration_ms}ms`;
+    meta.textContent = `${session.turn_count} 轮 · ${session.total_tokens} tokens · ${formatTime(session.last_message_at || session.updated_at)}`;
+
     button.append(name, meta);
     button.addEventListener("click", () => selectSession(session));
     sessionsList.appendChild(button);
   });
-}
-
-function renderStats(user) {
-  statSessions.textContent = String(user.session_count || 0);
-  statTurns.textContent = String(user.turn_count || 0);
-  statTokens.textContent = String(user.total_tokens || 0);
-  statDuration.textContent = `${user.avg_duration_ms || 0}ms`;
 }
 
 function renderTurns(turns) {
@@ -127,6 +154,7 @@ function renderTurns(turns) {
   turns.forEach((turn) => {
     const item = document.createElement("article");
     item.className = "admin-turn";
+
     const meta = document.createElement("div");
     meta.className = "admin-turn-meta";
     [`#${turn.turn_index}`, `模式：${text(turn.mode)}`, `Token：${turn.total_tokens}`, `耗时：${turn.duration_ms}ms`]
@@ -135,13 +163,28 @@ function renderTurns(turns) {
         chip.textContent = label;
         meta.appendChild(chip);
       });
+
+    const userSection = document.createElement("div");
+    userSection.className = "admin-turn-section";
+    const userLabel = document.createElement("div");
+    userLabel.className = "admin-turn-label";
+    userLabel.textContent = "User";
     const user = document.createElement("p");
     user.className = "admin-turn-user";
     user.textContent = text(turn.user_message && turn.user_message.content);
+    userSection.append(userLabel, user);
+
+    const assistantSection = document.createElement("div");
+    assistantSection.className = "admin-turn-section";
+    const assistantLabel = document.createElement("div");
+    assistantLabel.className = "admin-turn-label";
+    assistantLabel.textContent = "Assistant";
     const assistant = document.createElement("p");
     assistant.className = "admin-turn-assistant";
     assistant.textContent = text(turn.assistant_message && turn.assistant_message.content);
-    item.append(meta, user, assistant);
+    assistantSection.append(assistantLabel, assistant);
+
+    item.append(meta, userSection, assistantSection);
     turnsPanel.appendChild(item);
   });
 }
@@ -160,20 +203,24 @@ function renderFacts(facts) {
   facts.forEach((fact) => {
     const item = document.createElement("article");
     item.className = "admin-record-item";
-    const titleRow = document.createElement("div");
-    titleRow.className = "admin-record-meta";
+
+    const meta = document.createElement("div");
+    meta.className = "admin-record-meta";
     [`${text(fact.fact_type)}`, `置信度 ${text(fact.confidence)}`, `状态 ${text(fact.status)}`].forEach((label) => {
       const chip = document.createElement("span");
       chip.textContent = label;
-      titleRow.appendChild(chip);
+      meta.appendChild(chip);
     });
+
     const content = document.createElement("pre");
     content.className = "admin-record-body";
     content.textContent = fact.content;
+
     const evidence = document.createElement("p");
     evidence.className = "admin-record-note";
     evidence.textContent = `证据：${text(fact.evidence)}`;
-    item.append(titleRow, content, evidence);
+
+    item.append(meta, content, evidence);
     factsPanel.appendChild(item);
   });
 }
@@ -194,6 +241,7 @@ function renderMemoryRecords(data) {
   groups.forEach(([label, rows]) => {
     const block = document.createElement("section");
     block.className = "admin-record-group";
+
     const heading = document.createElement("h3");
     heading.textContent = `${label} (${rows.length})`;
     block.appendChild(heading);
@@ -216,6 +264,7 @@ function renderMemoryRecords(data) {
       item.appendChild(body);
       block.appendChild(item);
     });
+
     memoryRecordsPanel.appendChild(block);
   });
 }
@@ -228,7 +277,8 @@ async function loadUsers() {
   renderUsers();
   if (selectedUser) {
     await loadSessions(selectedUser.id);
-    renderStats(selectedUser);
+  } else {
+    renderStats();
   }
   setStatus("就绪");
 }
@@ -239,9 +289,12 @@ async function loadSessions(userId) {
   selectedSession = sessions[0] || null;
   renderSessions();
   await loadLongTermFacts(userId);
+  renderStats();
+
   if (selectedSession) {
     await loadTurns(selectedSession.id);
   } else {
+    title.textContent = selectedUser ? selectedUser.display_name : "等待登录";
     turnsPanel.innerHTML = "";
     renderMemoryRecords({segments: [], phase_memories: [], turn_memory_evaluations: []});
     const empty = document.createElement("p");
@@ -257,6 +310,7 @@ async function loadTurns(sessionId) {
     request(`/admin/sessions/${encodeURIComponent(sessionId)}/memory-records`),
   ]);
   title.textContent = selectedSession ? selectedSession.title : sessionId;
+  renderStats();
   renderTurns(turnData.turns || []);
   renderMemoryRecords(memoryData);
 }
@@ -270,7 +324,6 @@ async function selectUser(user) {
   selectedUser = user;
   selectedSession = null;
   renderUsers();
-  renderStats(user);
   await loadSessions(user.id);
 }
 
@@ -278,6 +331,7 @@ async function selectSession(session) {
   selectedSession = session;
   renderSessions();
   await loadTurns(session.id);
+  setStatus("就绪");
 }
 
 loginForm.addEventListener("submit", async (event) => {
@@ -308,6 +362,7 @@ logoutBtn.addEventListener("click", async () => {
   memoryRecordsPanel.innerHTML = "";
   factCount.textContent = "0";
   memoryCount.textContent = "0";
+  renderStats();
   showAuthed(false);
 });
 
