@@ -101,6 +101,9 @@ def test_archive_current_thread_persists_user_archive_payload(tmp_path: Path) ->
     assert archived["user_id"] == "default-user"
     assert archived["source_session_id"] == "archive-thread-1"
     assert archived["source_session_title"] == "我觉得复盘方法论的关键，是把行动和反馈连起来。"
+    assert archived["source_segment_id"]
+    assert archived["segment_end_turn_index"] == 1
+    assert archived["archive_kind"] == "manual"
     assert "阶段性归档" in archived["title"]
     assert "行动" in archived["content"]
     assert "user:" in archived["session_summary"]

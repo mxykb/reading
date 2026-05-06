@@ -1,4 +1,4 @@
-﻿# 后端开发文档
+# 后端开发文档
 
 ## 1. 总览
 
@@ -8,6 +8,7 @@
 - 支持 WebSocket 普通多轮聊天，并保留 HTTP 兼容接口
 - 提供默认用户系统，为后续用户切换预留
 - 将聊天会话和消息持久化到 MySQL
+- 将三层记忆持久化到结构化仓储，并在需要时落到 MySQL
 - 提供隐藏后台，按用户/会话查看逐轮 token、耗时和模式统计
 - 支持当前会话阶段性归档，并以用户级 JSON 对象保存到 MinIO/本地存储
 - 生成结构化分析结果与成长卡片
@@ -43,8 +44,10 @@
   - 调试 trace Markdown 存储，本地/MinIO 后端适配
 - `src/app/persistence/chat_repository.py`
   - 默认用户、聊天会话、聊天消息、后台统计读取的内存/MySQL 仓储实现
+- `src/app/persistence/memory_repository.py`
+  - `segment`、单轮记忆评估、阶段性记忆、长期事实的内存/MySQL 仓储实现
 - `src/app/graph/*`
-  - LangGraph 状态、节点、路由与图构建
+  - LangGraph 主图，以及同步聊天图/异步记忆图的状态、节点与构建
 - `src/app/llm/*`
   - 模型工厂、prompt 渲染、结构化解析
 - `src/app/memory/*`
@@ -58,13 +61,18 @@
 
 1. 客户端发起 `/ws/chat` WebSocket 消息，或使用兼容的 `POST /chat` 请求。
 2. HTTP 请求由 `require_auth` 检查会话认证状态；WebSocket 连接读取同一个 session 进行认证。
-3. `ReadingService.stream_chat()` 或 `ReadingService.chat()` 先读取该 `thread_id` 的近期 MySQL 消息作为简单聊天记忆，再调用普通对话 LLM。
+3. `ReadingService.stream_chat()` 或 `ReadingService.chat()` 先通过同步聊天图加载当前打开的 `segment`，拼装工作记忆：
+   - 长期事实背景
+   - 当前阶段已沉淀记忆
+   - 当前阶段未沉淀对话
 4. 普通对话会为后台统计记录一次模式识别、估算 token 和后端耗时；对话完成后写入 `chat_messages`：用户消息的 `user_id` 是默认用户 ID，AI 消息的 `user_id` 是模型名称并携带本轮统计字段。
-5. 用户点击“归档当前想法”或输入明确归档触发语时，调用 `/threads/{thread_id}/archive` 或在 `/ws/chat` 内直接触发 `archive_current_thread()`。
-6. 当前最小版归档只总结当前会话消息，生成 `UserArchive`，并把 JSON 写入 `<object_prefix>/archives/<user_id>/YYYY/MM/DD/<archive_id>.json`。
-7. 每次 HTTP/WS 聊天完成后会渲染一份独立 trace Markdown，并写入 `<object_prefix>/traces/<thread_id>/YYYY/MM/DD/<timestamp>-<request_id>-<trace_id>.md`。
-8. 旧成长卡片接口仍保留；用户点击生成卡片后调用 `/threads/{thread_id}/cards/generate`。
-9. `ReadingService.generate_growth_card()` 取出上次归档后的聊天内容并调用 LangGraph：
+5. 每个完整 turn 持久化后，会以 best-effort 方式触发异步记忆图，生成固定格式单轮评估，并按需更新长期事实和阶段性记忆。
+6. 阶段性记忆按 20 个完整 turn 自动生成一次，严格绑定当前 `segment`；手动归档会关闭 `segment`，因此阶段性记忆不会跨归档点。
+7. 用户点击“归档当前想法”或输入明确归档触发语时，调用 `/threads/{thread_id}/archive` 或在 `/ws/chat` 内直接触发 `archive_current_thread()`。
+8. 手动归档会读取当前 `segment` 已有阶段性记忆和尾部未沉淀对话，生成 `UserArchive`，并把 JSON 写入 `<object_prefix>/archives/<user_id>/YYYY/MM/DD/<archive_id>.json`。
+9. 每次 HTTP/WS 聊天完成后会渲染一份独立 trace Markdown，并写入 `<object_prefix>/traces/<thread_id>/YYYY/MM/DD/<timestamp>-<request_id>-<trace_id>.md`。
+10. 旧成长卡片接口仍保留；用户点击生成卡片后调用 `/threads/{thread_id}/cards/generate`。
+11. `ReadingService.generate_growth_card()` 取出上次归档后的聊天内容并调用 LangGraph：
    - `normalize_input`
    - `classify_mode`
    - 模式节点（摘抄/章节/整书/历史问答）
@@ -160,7 +168,7 @@
 |---|---|
 | `accepted` | 后端已收到消息，包含 `thread_id` |
 | `chunk` | 助手回复片段，字段为 `content` |
-| `done` | 完整回复结束，包含 `thread_id`、`response`、`mode`、`analysis_object`、`growth_card` |
+| `done` | 完整回复结束，包含 `thread_id`、`response`、`mode`、`analysis_object`、`growth_card`，若触发归档还会包含 `archive` |
 | `error` | 请求失败，包含 `status` 和 `detail` |
 
 认证启用时，未登录连接会收到 `{"type": "error", "status": 401, "detail": "Unauthorized"}`，随后连接关闭。
@@ -267,6 +275,9 @@ HTTP 兼容接口，适合脚本、测试和不需要流式接收的客户端。
 | `archive.user_id` | `string` | 当前用户 ID |
 | `archive.source_session_id` | `string` | 生成该归档的会话 ID |
 | `archive.source_session_title` | `string` | 生成该归档的会话标题 |
+| `archive.source_segment_id` | `string` | 本次归档关闭的阶段窗口 ID |
+| `archive.segment_end_turn_index` | `number` | 本阶段结束时的 turn 序号 |
+| `archive.archive_kind` | `string` | 当前固定为 `manual` |
 | `archive.title` | `string` | 归档标题 |
 | `archive.content` | `string` | 被沉淀的有价值想法 |
 | `archive.session_summary` | `string` | 当时会话上下文摘要 |
@@ -490,7 +501,11 @@ HTTP 兼容接口，适合脚本、测试和不需要流式接收的客户端。
 - `database.backend=mysql` 时使用 MySQL 存储默认用户、聊天会话和聊天消息。
 - `database.mysql.host/port/username/password/database/charset` 控制连接。
 - `auto_create_database=true` 会自动创建数据库。
-- `auto_create_tables=true` 会自动创建 `users`、`chat_sessions`、`chat_messages`。
+- `auto_create_tables=true` 会自动创建 `users`、`chat_sessions`、`chat_messages`，以及三层记忆相关表：
+  - `memory_segments`
+  - `turn_memory_evaluations`
+  - `phase_memories`
+  - `long_term_facts`
   - `chat_sessions.is_deleted/deleted_at`：用户侧会话假删除标记
   - `chat_messages.session_id`：会话 ID
   - `chat_messages.user_id`：用户 ID；AI 消息记录模型名称

@@ -156,6 +156,9 @@ def test_websocket_chat_archive_intent_creates_user_archive(tmp_path) -> None:
 
     assert "已为你完成这次阶段性归档" in done["response"]
     assert done["archive"]["source_session_id"] == "ws-archive-thread"
+    assert done["archive"]["source_segment_id"]
+    assert done["archive"]["segment_end_turn_index"] == 1
+    assert done["archive"]["archive_kind"] == "manual"
     archives = client.get("/archives")
     assert archives.status_code == 200
     rows = archives.json()["archives"]

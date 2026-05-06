@@ -1,6 +1,7 @@
 ﻿from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -69,4 +70,108 @@ class UserArchive(BaseModel):
     object_name: str
     storage_backend: str
     url: str | None = None
+    source_segment_id: str
+    segment_end_turn_index: int
+    archive_kind: Literal["manual"] = "manual"
     created_at: datetime
+
+
+class MemorySegment(BaseModel):
+    """当前线程内的阶段窗口，不允许跨手动归档点。"""
+
+    id: str
+    user_id: str
+    thread_id: str
+    segment_index: int
+    start_message_id: str | None = None
+    end_message_id: str | None = None
+    start_turn_index: int = 1
+    end_turn_index: int | None = None
+    status: Literal["open", "closed"] = "open"
+    closed_by: Literal["manual_archive", "auto_rollover", "system"] | None = None
+    created_at: datetime
+    closed_at: datetime | None = None
+
+
+class PhaseMemory(BaseModel):
+    """每 20 个完整 turn 生成一次的阶段性记忆。"""
+
+    id: str
+    segment_id: str
+    thread_id: str
+    user_id: str
+    batch_no: int
+    start_turn_index: int
+    end_turn_index: int
+    summary: str
+    themes: list[str] = Field(default_factory=list)
+    open_questions: list[str] = Field(default_factory=list)
+    next_actions: list[str] = Field(default_factory=list)
+    source_turn_count: int
+    created_at: datetime
+
+
+class LongTermFact(BaseModel):
+    """可跨任务复用的长期事实记忆。"""
+
+    id: str
+    user_id: str
+    fact_type: Literal["preference", "background", "role", "constraint", "habit", "other"]
+    content: str
+    confidence: float = Field(ge=0.0, le=1.0)
+    evidence: str
+    source_thread_id: str
+    source_segment_id: str
+    source_turn_index: int
+    status: Literal["active", "superseded", "invalidated"] = "active"
+    valid_from: datetime
+    valid_to: datetime | None = None
+    updated_at: datetime
+
+
+class LongTermFactCandidate(BaseModel):
+    """单轮对话中检测出的长期事实候选。"""
+
+    fact_type: Literal["preference", "background", "role", "constraint", "habit", "other"]
+    content: str
+    confidence: float = Field(ge=0.0, le=1.0)
+    evidence: str
+
+
+class TurnMemoryEvaluationResult(BaseModel):
+    """大模型对单轮对话可沉淀价值的结构化判断。"""
+
+    conversation_quality_score: int = Field(ge=0, le=100)
+    quality_reason: str
+    is_phase_memory_worthy: bool
+    phase_memory_reason: str
+    long_term_fact_signal: bool
+    long_term_facts: list[LongTermFactCandidate] = Field(default_factory=list)
+
+
+class TurnMemoryEvaluationRecord(BaseModel):
+    """异步落库的单轮记忆评估记录。"""
+
+    id: str
+    user_id: str
+    thread_id: str
+    segment_id: str
+    turn_index: int
+    user_message_id: str
+    assistant_message_id: str
+    conversation_quality_score: int = Field(ge=0, le=100)
+    quality_reason: str
+    is_phase_memory_worthy: bool
+    phase_memory_reason: str
+    long_term_fact_signal: bool
+    created_at: datetime
+
+
+class PhaseMemorySummaryResult(BaseModel):
+    """阶段性记忆总结结果。"""
+
+    summary: str
+    themes: list[str] = Field(default_factory=list)
+    open_questions: list[str] = Field(default_factory=list)
+    next_actions: list[str] = Field(default_factory=list)
+    source_turn_count: int

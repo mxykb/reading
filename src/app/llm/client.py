@@ -4,13 +4,18 @@ import os
 from dataclasses import dataclass
 from collections.abc import Callable, Iterator
 from time import sleep
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 
 from pydantic import BaseModel
 
 from app.config_utils import get_llm_provider_config
 from app.domain.enums import ReadingMode
-from app.domain.models import AnalysisObject, KeyConcept
+from app.domain.models import (
+    AnalysisObject,
+    KeyConcept,
+    PhaseMemorySummaryResult,
+    TurnMemoryEvaluationResult,
+)
 from app.llm.factory import LLMFactory
 from app.llm.parser import parse_analysis_object
 from app.llm.prompts import PromptManager
@@ -18,6 +23,7 @@ from app.utils.logging import get_logger
 from app.utils.tracing import get_active_trace_collector
 
 logger = get_logger(__name__)
+ModelT = TypeVar("ModelT", bound=BaseModel)
 
 TRANSIENT_LLM_ERROR_KEYWORDS = (
     "connection error",
@@ -82,6 +88,29 @@ class ReadingCoachLLM(Protocol):
         author: str | None,
         memory_log: list[str],
     ) -> AnalysisObject:
+        ...
+
+    def evaluate_turn_memory(
+        self,
+        *,
+        user_input: str,
+        assistant_response: str,
+        segment_context: list[str],
+        long_term_facts: list[str],
+    ) -> TurnMemoryEvaluationResult:
+        ...
+
+    def summarize_phase_memory(self, *, turns: list[str]) -> PhaseMemorySummaryResult:
+        ...
+
+    def summarize_manual_archive(
+        self,
+        *,
+        phase_memory_summaries: list[str],
+        recent_turns: list[str],
+        book_title: str | None,
+        author: str | None,
+    ) -> str:
         ...
 
 
@@ -215,6 +244,60 @@ class RegistryReadingCoachLLM:
                 collector.end_step(trace_step_idx, error=str(exc))
             raise
 
+    def evaluate_turn_memory(
+        self,
+        *,
+        user_input: str,
+        assistant_response: str,
+        segment_context: list[str],
+        long_term_facts: list[str],
+    ) -> TurnMemoryEvaluationResult:
+        prompt = self.prompt_manager.render(
+            "turn_memory_evaluator_prompt",
+            user_input=user_input,
+            assistant_response=assistant_response,
+            segment_context="\n".join(segment_context[-8:]) if segment_context else "暂无当前阶段上下文",
+            long_term_facts="\n".join(long_term_facts[:8]) if long_term_facts else "暂无长期事实背景",
+        )
+        raw = self._invoke_with_connection_retry(
+            lambda: self.model.invoke(self._ensure_json_keyword(prompt)),
+            operation="单轮记忆评估",
+        )
+        return self._parse_model(raw, TurnMemoryEvaluationResult)
+
+    def summarize_phase_memory(self, *, turns: list[str]) -> PhaseMemorySummaryResult:
+        prompt = self.prompt_manager.render(
+            "phase_memory_summarizer_prompt",
+            turns="\n".join(turns),
+            source_turn_count=str(len(turns)),
+        )
+        raw = self._invoke_with_connection_retry(
+            lambda: self.model.invoke(self._ensure_json_keyword(prompt)),
+            operation="阶段记忆总结",
+        )
+        return self._parse_model(raw, PhaseMemorySummaryResult)
+
+    def summarize_manual_archive(
+        self,
+        *,
+        phase_memory_summaries: list[str],
+        recent_turns: list[str],
+        book_title: str | None,
+        author: str | None,
+    ) -> str:
+        prompt = self.prompt_manager.render(
+            "manual_archive_prompt",
+            book_title=book_title or "未知书名",
+            author=author or "未知作者",
+            phase_memory_summaries="\n".join(phase_memory_summaries) if phase_memory_summaries else "暂无阶段记忆总结",
+            recent_turns="\n".join(recent_turns) if recent_turns else "暂无尾部对话",
+        )
+        raw = self._invoke_with_connection_retry(
+            lambda: self.model.invoke(prompt),
+            operation="手动归档总结",
+        )
+        return str(getattr(raw, "content", raw)).strip()
+
     def chat_stream(
         self,
         *,
@@ -313,6 +396,18 @@ class RegistryReadingCoachLLM:
             "Do not wrap the json in markdown.\n"
         )
         return prompt + suffix
+
+    @staticmethod
+    def _parse_model(raw: Any, model_type: type[ModelT]) -> ModelT:
+        if isinstance(raw, model_type):
+            return raw
+        if isinstance(raw, BaseModel):
+            return model_type.model_validate(raw.model_dump(mode="json"))
+
+        content = getattr(raw, "content", raw)
+        if isinstance(content, str):
+            return model_type.model_validate_json(content)
+        return model_type.model_validate(content)
 
     def classify_mode(self, *, user_input: str, source_text: str) -> ReadingMode:
         logger.info(
@@ -474,7 +569,7 @@ class MockReadingCoachLLM:
                 },
             )
 
-        memory_hint = f"我会参考你已归档的 {len(memory_log)} 条成长卡片。" if memory_log else "目前还没有已归档成长卡片。"
+        memory_hint = f"我会参考你当前工作记忆里的 {len(memory_log)} 个片段。" if memory_log else "目前还没有可用的工作记忆。"
         response = (
             f"我读到的是：{user_input.strip()}\n\n"
             f"{memory_hint}\n"
@@ -598,6 +693,67 @@ class MockReadingCoachLLM:
                 output_payload={"analysis_object": analysis.model_dump(mode="json")},
             )
         return analysis
+
+    def evaluate_turn_memory(
+        self,
+        *,
+        user_input: str,
+        assistant_response: str,
+        segment_context: list[str],
+        long_term_facts: list[str],
+    ) -> TurnMemoryEvaluationResult:
+        normalized = user_input.strip()
+        preference_signal = any(keyword in normalized for keyword in ("希望", "以后", "请你", "偏好", "尽量"))
+        action_signal = any(keyword in normalized for keyword in ("行动", "下一步", "反馈", "具体"))
+        score = 88 if normalized else 20
+        score = min(100, score + (4 if action_signal else 0))
+        candidates = []
+        if preference_signal:
+            candidates.append(
+                {
+                    "fact_type": "preference",
+                    "content": normalized or "用户偏好更具体的行动建议",
+                    "confidence": 0.88,
+                    "evidence": f"用户原话：{normalized or user_input}",
+                }
+            )
+        return TurnMemoryEvaluationResult.model_validate(
+            {
+                "conversation_quality_score": score,
+                "quality_reason": "Mock 根据用户输入长度和行动信号给出可复用评分。",
+                "is_phase_memory_worthy": bool(normalized),
+                "phase_memory_reason": "Mock 默认认为完整 turn 适合参与阶段总结。",
+                "long_term_fact_signal": bool(candidates),
+                "long_term_facts": candidates,
+            }
+        )
+
+    def summarize_phase_memory(self, *, turns: list[str]) -> PhaseMemorySummaryResult:
+        latest = turns[-1] if turns else "暂无对话"
+        return PhaseMemorySummaryResult(
+            summary=f"这 20 轮围绕同一主题逐步收敛，最新焦点是：{latest[:60]}",
+            themes=["行动闭环", "阶段复盘"],
+            open_questions=["下一轮最值得继续追问的阻碍是什么？"],
+            next_actions=["把本阶段的一个结论转成可执行的小动作。"],
+            source_turn_count=len(turns),
+        )
+
+    def summarize_manual_archive(
+        self,
+        *,
+        phase_memory_summaries: list[str],
+        recent_turns: list[str],
+        book_title: str | None,
+        author: str | None,
+    ) -> str:
+        parts = []
+        if phase_memory_summaries:
+            parts.append(f"阶段沉淀：{phase_memory_summaries[-1]}")
+        if recent_turns:
+            parts.append(f"当前收尾：{recent_turns[-1][:80]}")
+        if not parts:
+            parts.append("当前阶段暂无足够内容。")
+        return "；".join(parts)
 
 
 def create_llm_client() -> ReadingCoachLLM:

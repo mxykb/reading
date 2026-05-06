@@ -62,6 +62,24 @@
 
 ## 处理记录
 
+### 2026-05-06 - 记忆系统三层重构实现
+
+- 分支：`codex/redesign-memory-system-design`
+- 请求：直接按设计和 implementation plan 落地三层记忆系统，包括阶段性记忆、工作记忆、长期事实记忆，以及每轮固定格式的记忆评估输出。
+- 背景：本分支已完成设计文档与实现计划；现有普通聊天仍主要依赖 `chat_messages` 最近上下文和轻量 `MemoryRepository`，尚未具备 segment、20 轮阶段总结、长期事实版本化和异步记忆沉淀主链路。
+- 改动：扩展 `domain.models` 增加 `MemorySegment`、`PhaseMemory`、`LongTermFact`、单轮评估结果与记录、归档 segment 边界字段；新增 `StructuredMemoryRepository` 及其 InMemory/MySQL 实现；新增同步聊天图与异步记忆图、后台任务执行器；扩展 `ReadingCoachLLM` 与 prompt 模板，支持单轮记忆评估、阶段总结和手动归档总结；`ReadingService` 改为先装配工作记忆再回答，并在回复后异步沉淀单轮评估/长期事实/阶段性记忆，手动归档时关闭当前 segment；新增 `tests/test_memory_repository.py`、`tests/test_llm_memory_eval.py`、`tests/test_chat_pipeline.py`、`tests/test_memory_pipeline.py`，并更新现有归档相关测试与文档。
+- 验证：运行 `uv run --no-sync pytest -q tests/test_memory_repository.py tests/test_llm_memory_eval.py tests/test_chat_pipeline.py tests/test_memory_pipeline.py tests/test_api.py tests/test_websocket_chat.py tests/test_user_sessions.py` 通过；随后运行 `uv run --no-sync pytest -q` 做完整回归。
+- 后续：当前异步沉淀仍使用进程内线程池，尚未接入外部任务队列；旧 `MemoryRepository` 和成长卡片流程仍保留兼容，后续如要彻底收敛可再统一到新结构化记忆模型。
+
+### 2026-05-06 - 记忆系统实现计划
+
+- 分支：`codex/redesign-memory-system-design`
+- 请求：在记忆系统重构设计确认后，继续输出可执行 implementation plan，明确文件边界、任务拆分和验证路径。
+- 背景：本分支已提交三层记忆系统设计 spec，约束已经明确为“20 个完整 turn 自动阶段总结、手动归档优先截断 segment、长期事实采用候选事实 + confidence/evidence + 可失效版本化”。
+- 改动：新增 `docs/superpowers/plans/2026-05-06-memory-system-redesign.md`，把实现拆成结构化记忆模型、MySQL 仓储、记忆评估 prompt、同步聊天图、异步记忆图、手动归档闭环和最终验证 7 个任务，并为每个任务补充测试入口、实现骨架和中文提交建议。
+- 验证：本轮为计划文档改动，未运行 pytest；通过对照 spec 检查任务覆盖面，确认已经覆盖 segment、阶段性记忆、工作记忆拼装、长期事实版本化、归档截断和 HTTP/WS 主链路。
+- 后续：待用户选择执行方式后，再按该计划进入实现；本轮未开始代码功能开发，也未创建新的数据库表或 LangGraph 节点。
+
 ### 2026-05-06 - 记忆系统三层重构设计
 
 - 分支：`codex/redesign-memory-system-design`

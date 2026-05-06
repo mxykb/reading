@@ -11,20 +11,35 @@ from langchain_core.messages import HumanMessage
 from langgraph.checkpoint.memory import MemorySaver
 
 from app.domain.enums import ReadingMode
-from app.domain.models import AnalysisObject, GrowthCard, UserArchive
+from app.domain.models import AnalysisObject, GrowthCard, MemorySegment, UserArchive
 from app.graph.builder import build_reading_graph
+from app.graph.chat_pipeline_builder import build_chat_pipeline
+from app.graph.chat_pipeline_nodes import ChatPipelineNodes
+from app.graph.memory_pipeline_builder import build_memory_pipeline
+from app.graph.memory_pipeline_nodes import MemoryPipelineNodes
 from app.graph.nodes import GraphNodes
 from app.llm.client import ReadingCoachLLM, create_llm_client
-from app.memory.inmemory import InMemoryGrowthCardRepository, InMemoryMemoryRepository
-from app.memory.repository import GrowthCardRepository, LongTermRepository, MemoryRepository
+from app.memory.inmemory import (
+    InMemoryGrowthCardRepository,
+    InMemoryMemoryRepository,
+    InMemoryStructuredMemoryRepository,
+)
+from app.memory.repository import (
+    GrowthCardRepository,
+    LongTermRepository,
+    MemoryRepository,
+    StructuredMemoryRepository,
+)
 from app.persistence.chat_repository import (
     ChatMessageRecord,
     ChatRepository,
+    ChatTurnRecord,
     InMemoryChatRepository,
     UserRecord,
     build_session_title,
 )
 from app.services.archive_storage import ArchiveStorage
+from app.services.memory_job_runner import MemoryJobRunner, ThreadPoolMemoryJobRunner
 from app.services.render_service import RenderService
 from app.utils.logging import get_logger
 from app.utils.tracing import (
@@ -67,17 +82,20 @@ class ReadingService:
         memory_repo: MemoryRepository | None = None,
         card_repo: GrowthCardRepository | None = None,
         long_term_repo: LongTermRepository | None = None,
+        structured_memory_repo: StructuredMemoryRepository | None = None,
         renderer: RenderService | None = None,
         archive_storage: ArchiveStorage | None = None,
         checkpointer: Any | None = None,
         trace_writer: SessionTraceWriter | None = None,
         chat_repository: ChatRepository | None = None,
+        memory_job_runner: MemoryJobRunner | None = None,
         default_user_id: str = "default-user",
     ) -> None:
         # In-memory defaults keep MVP easy to run while preserving repository abstraction.
         self.memory_repo = memory_repo or InMemoryMemoryRepository()
         self.card_repo = card_repo or InMemoryGrowthCardRepository()
         self.long_term_repo = long_term_repo or self.card_repo
+        self.structured_memory_repo = structured_memory_repo or InMemoryStructuredMemoryRepository()
         self.renderer = renderer or RenderService()
         self.archive_storage = archive_storage or ArchiveStorage()
         self.llm = llm or create_llm_client()
@@ -86,6 +104,7 @@ class ReadingService:
         # Session trace writer persists human-readable records by thread_id.
         self.trace_writer = trace_writer or SessionTraceWriter()
         self.chat_repository = chat_repository or InMemoryChatRepository()
+        self.memory_job_runner = memory_job_runner or ThreadPoolMemoryJobRunner()
         self.default_user_id = default_user_id
         # 普通聊天只保存在当前进程内；点击生成卡片时，会总结上次归档后的这段聊天。
         self.conversation_logs: dict[str, list[ConversationEntry]] = {}
@@ -101,13 +120,28 @@ class ReadingService:
             renderer=self.renderer,
         )
         self.graph = build_reading_graph(nodes, checkpointer=self.checkpointer)
+        self.chat_graph = build_chat_pipeline(
+            ChatPipelineNodes(
+                llm=self.llm,
+                structured_memory_repo=self.structured_memory_repo,
+                chat_repository=self.chat_repository,
+            )
+        )
+        self.memory_graph = build_memory_pipeline(
+            MemoryPipelineNodes(
+                llm=self.llm,
+                structured_memory_repo=self.structured_memory_repo,
+                chat_repository=self.chat_repository,
+            )
+        )
 
         logger.info(
-            "服务初始化完成：模型：%s 会话记忆仓储：%s 卡片仓储：%s 长期仓储：%s 归档存储：%s 检查点：%s 追踪写入器：%s",
+            "服务初始化完成：模型：%s 会话记忆仓储：%s 卡片仓储：%s 长期仓储：%s 结构化记忆仓储：%s 归档存储：%s 检查点：%s 追踪写入器：%s",
             type(self.llm).__name__,
             type(self.memory_repo).__name__,
             type(self.card_repo).__name__,
             type(self.long_term_repo).__name__,
+            type(self.structured_memory_repo).__name__,
             type(self.archive_storage).__name__,
             type(self.checkpointer).__name__,
             type(self.trace_writer).__name__,
@@ -225,8 +259,6 @@ class ReadingService:
                     "mode_hint": mode,
                 },
             )
-            conversation_log = self._format_conversation(thread_id)
-            memory_log = self.memory_repo.get_memories(thread_id, limit=12)
             user = self.get_current_user()
             self.chat_repository.upsert_session(
                 session_id=thread_id,
@@ -274,11 +306,23 @@ class ReadingService:
                     response=response,
                 )
             detected_mode = self._detect_turn_mode(message=message, mode=mode)
+            prepared_state = self.chat_graph.prepare(
+                {
+                    "user_id": user.id,
+                    "thread_id": thread_id,
+                    "user_input": message,
+                    "book_title": book_title,
+                    "author": author,
+                }
+            )
+            working_memory_log = prepared_state.get("working_memory_log", [])
+            conversation_log = prepared_state.get("conversation_log", [])
+            segment_id = prepared_state.get("segment_id")
             prompt_tokens = self._estimate_prompt_tokens(
                 message=message,
                 book_title=book_title,
                 author=author,
-                memory_log=memory_log,
+                memory_log=working_memory_log,
                 conversation_log=conversation_log,
             )
             started = perf_counter()
@@ -286,14 +330,14 @@ class ReadingService:
                 user_input=message,
                 book_title=book_title,
                 author=author,
-                memory_log=memory_log,
+                memory_log=working_memory_log,
                 conversation_log=conversation_log,
             )
             duration_ms = int((perf_counter() - started) * 1000)
             completion_tokens = self._estimate_tokens(response)
             self._append_conversation(thread_id, "user", message)
             self._append_conversation(thread_id, "assistant", response)
-            self._persist_chat_turn(
+            persisted_turn = self._persist_chat_turn(
                 thread_id=thread_id,
                 user_id=user.id,
                 user_message=message,
@@ -303,10 +347,20 @@ class ReadingService:
                 completion_tokens=completion_tokens,
                 duration_ms=duration_ms,
             )
+            if segment_id:
+                self._dispatch_turn_memory_job(
+                    user_id=user.id,
+                    thread_id=thread_id,
+                    segment_id=segment_id,
+                    turn=persisted_turn,
+                    user_input=message,
+                    assistant_response=response,
+                )
             trace.end_step(
                 graph_step_idx,
                 output_payload={
                     "response": response,
+                    "working_memory_sections": prepared_state.get("working_memory_sections", []),
                     "detected_mode": detected_mode.value if detected_mode else None,
                     "prompt_tokens": prompt_tokens,
                     "completion_tokens": completion_tokens,
@@ -420,8 +474,6 @@ class ReadingService:
                     "mode_hint": mode,
                 },
             )
-            conversation_log = self._format_conversation(thread_id)
-            memory_log = self.memory_repo.get_memories(thread_id, limit=12)
             user = self.get_current_user()
             self.chat_repository.upsert_session(
                 session_id=thread_id,
@@ -464,11 +516,23 @@ class ReadingService:
                 yield response
                 return
             detected_mode = self._detect_turn_mode(message=message, mode=mode)
+            prepared_state = self.chat_graph.prepare(
+                {
+                    "user_id": user.id,
+                    "thread_id": thread_id,
+                    "user_input": message,
+                    "book_title": book_title,
+                    "author": author,
+                }
+            )
+            working_memory_log = prepared_state.get("working_memory_log", [])
+            conversation_log = prepared_state.get("conversation_log", [])
+            segment_id = prepared_state.get("segment_id")
             prompt_tokens = self._estimate_prompt_tokens(
                 message=message,
                 book_title=book_title,
                 author=author,
-                memory_log=memory_log,
+                memory_log=working_memory_log,
                 conversation_log=conversation_log,
             )
             response_parts: list[str] = []
@@ -479,7 +543,7 @@ class ReadingService:
                     user_input=message,
                     book_title=book_title,
                     author=author,
-                    memory_log=memory_log,
+                    memory_log=working_memory_log,
                     conversation_log=conversation_log,
                 )
             else:
@@ -488,7 +552,7 @@ class ReadingService:
                         user_input=message,
                         book_title=book_title,
                         author=author,
-                        memory_log=memory_log,
+                        memory_log=working_memory_log,
                         conversation_log=conversation_log,
                     )
                 ]
@@ -504,7 +568,7 @@ class ReadingService:
             completion_tokens = self._estimate_tokens(response)
             self._append_conversation(thread_id, "user", message)
             self._append_conversation(thread_id, "assistant", response)
-            self._persist_chat_turn(
+            persisted_turn = self._persist_chat_turn(
                 thread_id=thread_id,
                 user_id=user.id,
                 user_message=message,
@@ -514,10 +578,20 @@ class ReadingService:
                 completion_tokens=completion_tokens,
                 duration_ms=duration_ms,
             )
+            if segment_id:
+                self._dispatch_turn_memory_job(
+                    user_id=user.id,
+                    thread_id=thread_id,
+                    segment_id=segment_id,
+                    turn=persisted_turn,
+                    user_input=message,
+                    assistant_response=response,
+                )
             trace.end_step(
                 stream_step_idx,
                 output_payload={
                     "response": response,
+                    "working_memory_sections": prepared_state.get("working_memory_sections", []),
                     "detected_mode": detected_mode.value if detected_mode else None,
                     "prompt_tokens": prompt_tokens,
                     "completion_tokens": completion_tokens,
@@ -633,11 +707,24 @@ class ReadingService:
             raise ValueError("当前会话还没有内容，无法归档。")
 
         user = self.get_current_user()
+        segment = self.structured_memory_repo.get_or_create_open_segment(user_id=user.id, thread_id=thread_id)
+        turns = self._list_segment_turns(thread_id=thread_id, segment=segment)
+        if not turns:
+            raise ValueError("当前阶段还没有形成完整对话，无法归档。")
+
+        closed_segment = self.structured_memory_repo.close_segment(
+            segment_id=segment.id,
+            end_message_id=turns[-1].assistant_message.id if turns[-1].assistant_message else turns[-1].user_message.id,
+            end_turn_index=turns[-1].turn_index,
+            closed_by="manual_archive",
+        )
+        segment_messages = self._list_messages_for_turns(turns)
         source_session_title = self._resolve_thread_title(thread_id=thread_id, fallback_message=messages[0].content)
-        session_summary = self._build_session_summary(messages)
+        session_summary = self._build_session_summary(segment_messages)
         archive_content = self._build_archive_content(
             thread_id=thread_id,
-            messages=messages,
+            segment=closed_segment,
+            turns=turns,
             book_title=book_title,
             author=author,
         )
@@ -660,6 +747,9 @@ class ReadingService:
             ),
             storage_backend=self.archive_storage.backend,
             url=None,
+            source_segment_id=closed_segment.id,
+            segment_end_turn_index=closed_segment.end_turn_index or turns[-1].turn_index,
+            archive_kind="manual",
             created_at=created_at,
         )
         persisted = self.archive_storage.save_archive(archive)
@@ -704,15 +794,15 @@ class ReadingService:
         prompt_tokens: int = 0,
         completion_tokens: int = 0,
         duration_ms: int = 0,
-    ) -> None:
-        self.chat_repository.append_message(
+    ) -> ChatTurnRecord:
+        user_record = self.chat_repository.append_message(
             session_id=thread_id,
             user_id=user_id,
             role="user",
             content=user_message,
         )
         total_tokens = max(0, int(prompt_tokens or 0)) + max(0, int(completion_tokens or 0))
-        self.chat_repository.append_message(
+        assistant_record = self.chat_repository.append_message(
             session_id=thread_id,
             user_id=self.assistant_user_id,
             role="assistant",
@@ -723,12 +813,65 @@ class ReadingService:
             total_tokens=total_tokens,
             duration_ms=duration_ms,
         )
+        turns = self.chat_repository.list_session_turns(session_id=thread_id)
+        if turns:
+            return turns[-1]
+        return ChatTurnRecord(
+            session_id=thread_id,
+            turn_index=1,
+            user_message=user_record,
+            assistant_message=assistant_record,
+            mode=mode,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=total_tokens,
+            duration_ms=duration_ms,
+            created_at=assistant_record.created_at,
+        )
 
-    def _format_conversation(self, thread_id: str) -> list[str]:
-        stored = self.chat_repository.list_recent_messages(session_id=thread_id, limit=12)
-        if stored:
-            return [f"{entry.role}: {entry.content}" for entry in stored]
-        return [f"{entry.role}: {entry.content}" for entry in self.conversation_logs.get(thread_id, [])]
+    def _dispatch_turn_memory_job(
+        self,
+        *,
+        user_id: str,
+        thread_id: str,
+        segment_id: str,
+        turn: ChatTurnRecord,
+        user_input: str,
+        assistant_response: str,
+    ) -> None:
+        # 记忆评估和阶段总结不阻塞主对话链路；失败只记日志，不影响用户回复。
+        self.memory_job_runner.submit(
+            lambda: self.memory_graph.invoke(
+                {
+                    "user_id": user_id,
+                    "thread_id": thread_id,
+                    "segment_id": segment_id,
+                    "turn_index": turn.turn_index,
+                    "user_message_id": turn.user_message.id,
+                    "assistant_message_id": turn.assistant_message.id if turn.assistant_message else "",
+                    "user_input": user_input,
+                    "assistant_response": assistant_response,
+                }
+            )
+        )
+
+    def _list_segment_turns(self, *, thread_id: str, segment: MemorySegment) -> list[ChatTurnRecord]:
+        turns = self.chat_repository.list_session_turns(session_id=thread_id)
+        end_turn_index = segment.end_turn_index or turns[-1].turn_index if turns else segment.start_turn_index - 1
+        return [
+            turn
+            for turn in turns
+            if segment.start_turn_index <= turn.turn_index <= end_turn_index
+        ]
+
+    @staticmethod
+    def _list_messages_for_turns(turns: list[ChatTurnRecord]) -> list[ChatMessageRecord]:
+        messages: list[ChatMessageRecord] = []
+        for turn in turns:
+            messages.append(turn.user_message)
+            if turn.assistant_message is not None:
+                messages.append(turn.assistant_message)
+        return messages
 
     def _detect_turn_mode(self, *, message: str, mode: str | None) -> ReadingMode | None:
         if mode:
@@ -783,34 +926,32 @@ class ReadingService:
         self,
         *,
         thread_id: str,
-        messages: list[ChatMessageRecord],
+        segment: MemorySegment,
+        turns: list[ChatTurnRecord],
         book_title: str | None,
         author: str | None,
     ) -> str:
-        # 最小版只总结当前会话，不做跨会话检索；提示词明确这一点，避免模型自行引入历史记忆。
-        summary_prompt = (
-            "请基于这段当前会话内容，整理一条阶段性归档。\n"
-            "要求：\n"
-            "1. 只总结当前会话，不引用其他会话；\n"
-            "2. 输出一段有价值、可内化的想法；\n"
-            "3. 不要写成卡片字段，不要输出 JSON。\n"
-        )
-        conversation_log = [f"{message.role}: {message.content}" for message in messages[-12:]]
+        phase_memories = self.structured_memory_repo.list_phase_memories(segment_id=segment.id)
+        last_phase_end = max((item.end_turn_index for item in phase_memories), default=segment.start_turn_index - 1)
+        tail_turns = [turn for turn in turns if turn.turn_index > last_phase_end]
         try:
-            summary = self.llm.chat(
-                user_input=summary_prompt,
+            summary = self.llm.summarize_manual_archive(
+                phase_memory_summaries=[item.summary for item in phase_memories],
+                recent_turns=[
+                    f"user: {turn.user_message.content}\nassistant: {turn.assistant_message.content if turn.assistant_message else ''}".rstrip()
+                    for turn in tail_turns[-6:]
+                ],
                 book_title=book_title,
                 author=author,
-                memory_log=[],
-                conversation_log=conversation_log,
             ).strip()
+            messages = self._list_messages_for_turns(turns)
             # Mock LLM 会复述提示词；真实模型也可能跑偏。归档必须含有会话材料，否则回退到规则摘要。
             if self._archive_summary_uses_conversation(summary=summary, messages=messages):
                 return summary
             logger.warning("归档总结未包含会话材料，回退到规则摘要：线程：%s", thread_id)
         except Exception as exc:
             logger.warning("归档总结调用模型失败，回退到规则摘要：线程：%s 错误：%s", thread_id, exc)
-        return self._build_rule_archive_content(messages)
+        return self._build_rule_archive_content(self._list_messages_for_turns(turns))
 
     @staticmethod
     def _archive_summary_uses_conversation(*, summary: str, messages: list[ChatMessageRecord]) -> bool:

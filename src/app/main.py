@@ -25,6 +25,7 @@ from app.api.routes import router
 from app.auth import build_admin_auth_settings, build_auth_settings
 from app.config_utils import get_project_config_path, load_project_config
 from app.persistence.chat_repository import build_chat_repository
+from app.persistence.memory_repository import build_structured_memory_repository
 from app.services.archive_storage import ArchiveStorage
 from app.services.document_storage import DocumentStorage
 from app.services.reading_service import ReadingService
@@ -69,11 +70,14 @@ def create_app(
     app.state.auth_settings = auth_settings
     app.state.admin_auth_settings = admin_auth_settings
     app.state.admin_access_tickets = {}
+    structured_memory_repository = build_structured_memory_repository(project_config)
     app.state.reading_service = service or ReadingService(
         chat_repository=build_chat_repository(project_config),
+        structured_memory_repo=structured_memory_repository,
         archive_storage=ArchiveStorage(project_config),
         trace_writer=SessionTraceWriter(trace_storage=TraceStorage(project_config)),
     )
+    app.state.structured_memory_repository = structured_memory_repository
     app.state.document_storage = document_storage or DocumentStorage(project_config)
 
     @app.middleware("http")

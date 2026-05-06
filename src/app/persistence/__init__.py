@@ -10,6 +10,10 @@ from app.persistence.chat_repository import (
     UserRecord,
     build_chat_repository,
 )
+from app.persistence.memory_repository import (
+    MySQLStructuredMemoryRepository,
+    build_structured_memory_repository,
+)
 
 __all__ = [
     "AdminSessionSummaryRecord",
@@ -20,7 +24,9 @@ __all__ = [
     "ChatTurnRecord",
     "InMemoryChatRepository",
     "MySQLChatRepository",
+    "MySQLStructuredMemoryRepository",
     "UserRecord",
     "build_chat_repository",
+    "build_structured_memory_repository",
 ]
 

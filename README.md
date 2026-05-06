@@ -30,6 +30,9 @@
 - 普通聊天走 `/ws/chat` 实时接收，HTTP `/chat` 保留兼容；主界面支持把当前会话沉淀成用户级读书归档
 - 会话删除采用假删除：用户侧列表隐藏该会话，后端消息仍保留，便于审计、恢复和后续归档策略升级
 - 读书归档保存为 JSON 对象，当前最小版只总结当前会话，到 MinIO/本地存储后可按用户和日期迁移
+- 三层记忆系统：阶段性记忆、工作记忆、长期事实记忆
+- 每 20 个完整 turn 自动生成一次阶段性记忆，且不会跨手动归档边界
+- 普通聊天先同步装配工作记忆，再异步评估单轮质量、沉淀长期事实和阶段性记忆
 - 文档上传支持本地存储/MinIO，MinIO 对象名使用项目/类型/日期前缀，连接配置写在 `src/app/config.yaml`
 - 运行时生成的业务文档（上传文档、读书归档、trace Markdown）统一走同一套对象存储路径规则；默认部署配置直接写入 MinIO
 
@@ -155,17 +158,18 @@ flowchart TD
     E --> END
 ```
 
-### 2) 会话记忆
+### 2) 三层记忆
 
 - LangGraph checkpointer 通过 `thread_id` 保证图状态可持续。
-- 普通 `/chat` / `/ws/chat` 不写入成长卡片，但会把聊天消息写入会话仓储。
+- 阶段性记忆：每 20 个完整 turn 自动生成一次 `PhaseMemory`，并严格绑定当前 `segment`，不会跨手动归档点。
+- 工作记忆：普通聊天先装配“长期事实背景 + 当前阶段已沉淀记忆 + 当前阶段未沉淀对话”，再生成回答。
+- 长期事实记忆：保存用户偏好、背景、角色设定、稳定约束等，可跨任务复用；状态采用 `active / superseded / invalidated`。
+- 普通 `/chat` / `/ws/chat` 会把聊天消息写入会话仓储，并在回复后异步写入单轮记忆评估。
 - 当前默认用户为 `default-user`；前端可在侧边栏切换该用户下的历史会话并继续聊。
 - MySQL 消息表中，用户消息的 `user_id` 是默认用户 ID，AI 消息的 `user_id` 是模型名称。
 - AI 消息会额外记录后台统计字段：识别模式、估算 token、耗时。
 - 输入 `我要进入后台` 会触发隐藏后台验证流程，触发语和后台密码尝试不会写入聊天记忆。
-- 如通过接口触发成长卡片归档，系统会总结上次归档后的聊天内容。
-- `update_memory_node` 将成长卡片摘要写入 `MemoryRepository`。
-- `history_qa_node` 会真实读取 `session_memory_log`，基于历史沉淀回答问题。
+- 手动归档会关闭当前 `segment`，归档内容只总结当前阶段，不会跨归档点。
 
 ### 3) 长期沉淀扩展
 
@@ -230,6 +234,10 @@ python -m app.auth.generate_hash "your-new-password"
   - `users`
   - `chat_sessions`（包含 `is_deleted/deleted_at`，用户侧删除只做假删除）
   - `chat_messages`
+  - `memory_segments`
+  - `turn_memory_evaluations`
+  - `phase_memories`
+  - `long_term_facts`
 
 ## 快速开始
 
