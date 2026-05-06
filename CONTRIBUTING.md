@@ -62,6 +62,15 @@
 
 ## 处理记录
 
+### 2026-05-06 - 占位标签补“功能正在实现中”提示
+
+- 分支：`codex/show-coming-soon-on-placeholder-tabs`
+- 请求：用户忘记当前密码，同时希望前端那些暂时点了没反应的标签在点击时明确提示“功能正在实现中”。
+- 背景：当前主工作台保留了 `Archive`、`Insights`、`History` 等占位标签，但页面里还没有给这些入口接业务逻辑或点击反馈，容易让用户误以为界面失效；本轮只改前端占位交互，不改聊天、归档或后台接口。
+- 改动：在 `src/app/web/index.html` 为未接功能的工作台标签补充 `data-coming-soon` 标记，并把顶部视图标签改为可点击按钮；在 `src/app/web/assets/app.js` 增加统一的占位功能提示逻辑，点击这些入口时会在状态位短暂显示“功能正在实现中”，同时保留原有聊天状态恢复；在 `src/app/web/assets/styles.css` 补充占位标签按钮样式；同步更新 `tests/test_frontend.py`，约束这些标签必须带有实现中反馈。
+- 验证：先运行 `uv run --no-sync pytest -q tests/test_frontend.py::test_frontend_login_page_and_assets` 观察新增断言失败，再完成实现后重跑通过；随后运行 `uv run --no-sync pytest -q tests/test_frontend.py tests/test_auth_login.py tests/test_admin_analytics.py`，结果为 7 passed、80 warnings。
+- 后续：本轮仅覆盖主工作台中现有的占位标签，若后续后台或其他页面继续保留未接通的按钮，可以复用同一套 `data-coming-soon` 机制补齐点击反馈。
+
 ### 2026-05-06 - 收口 Stitch 字体层级并移除界面图标
 
 - 分支：`codex/rebuild-frontend-from-stitch`

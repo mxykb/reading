@@ -595,16 +595,29 @@ label span {
   display: flex;
   align-items: center;
   gap: 28px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.stage-tab {
+  padding: 0 0 6px;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
   color: var(--muted);
   font-size: 14px;
   line-height: 1.5;
 }
 
-.stage-tabs span:first-child {
+.stage-tab:hover {
+  transform: none;
+  color: var(--ink);
+}
+
+.stage-tab.is-active {
   color: var(--ink);
   font-weight: 600;
-  padding-bottom: 6px;
-  border-bottom: 2px solid var(--ink);
+  border-bottom-color: var(--ink);
 }
 
 .chat-stream {

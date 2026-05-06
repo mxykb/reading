@@ -25,7 +25,7 @@
           <button class="rail-item active" type="button">
             <span>Main Workspace</span>
           </button>
-          <button class="rail-item" type="button">
+          <button class="rail-item" type="button" data-coming-soon="archive">
             <span>Archive</span>
           </button>
         </nav>
@@ -85,10 +85,10 @@
       <section class="stage-panel">
         <header class="stage-header">
           <h2>Main Workspace</h2>
-          <div class="stage-tabs" aria-hidden="true">
-            <span>Reading</span>
-            <span>Insights</span>
-            <span>History</span>
+          <div class="stage-tabs" aria-label="工作台视图">
+            <button class="stage-tab is-active" type="button">Reading</button>
+            <button class="stage-tab" type="button" data-coming-soon="insights">Insights</button>
+            <button class="stage-tab" type="button" data-coming-soon="history">History</button>
           </div>
           <p id="request-status" class="status-pill">就绪</p>
         </header>

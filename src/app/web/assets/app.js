@@ -16,10 +16,14 @@ const sessionsCount = document.getElementById("sessions-count");
 const archivesList = document.getElementById("archives-list");
 const archivesCount = document.getElementById("archives-count");
 const requestStatus = document.getElementById("request-status");
+const comingSoonTriggers = document.querySelectorAll("[data-coming-soon]");
 
 const DEFAULT_TIMEOUT_MS = 130000;
+const COMING_SOON_NOTICE_MS = 2200;
 // 主界面不暴露 thread_id 输入框，当前会话只在前端状态中维护。
 let currentThreadId = "";
+let persistedStatusText = requestStatus.textContent || "就绪";
+let statusNoticeTimer = null;
 
 function ensureThreadId() {
   if (currentThreadId) {
@@ -29,8 +33,27 @@ function ensureThreadId() {
   return currentThreadId;
 }
 
+function clearTemporaryStatusNotice() {
+  if (statusNoticeTimer) {
+    clearTimeout(statusNoticeTimer);
+    statusNoticeTimer = null;
+  }
+}
+
 function setStatus(text) {
+  clearTemporaryStatusNotice();
+  persistedStatusText = text;
   requestStatus.textContent = text;
+}
+
+// 视觉稿里保留了若干尚未接通业务的标签页入口，点击时统一提示“实现中”，避免用户误以为页面失效。
+function showComingSoon() {
+  clearTemporaryStatusNotice();
+  requestStatus.textContent = "功能正在实现中";
+  statusNoticeTimer = window.setTimeout(() => {
+    requestStatus.textContent = persistedStatusText;
+    statusNoticeTimer = null;
+  }, COMING_SOON_NOTICE_MS);
 }
 
 function setBusy(isBusy, label = "发送") {
@@ -553,6 +576,9 @@ newThreadBtn.addEventListener("click", () => startNewThread());
 archiveThreadBtn.addEventListener("click", archiveCurrentThread);
 uploadInput.addEventListener("change", uploadDocument);
 logoutBtn.addEventListener("click", handleLogout);
+comingSoonTriggers.forEach((trigger) => {
+  trigger.addEventListener("click", showComingSoon);
+});
 
 startNewThread();
 loadSessions().catch(() => setStatus("就绪"));

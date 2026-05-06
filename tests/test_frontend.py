@@ -46,6 +46,9 @@ def test_frontend_login_page_and_assets() -> None:
     assert "workspace-shell" in home_page.text
     assert "context-panel" in home_page.text
     assert "stage-panel" in home_page.text
+    assert 'data-coming-soon="archive"' in home_page.text
+    assert 'data-coming-soon="insights"' in home_page.text
+    assert 'data-coming-soon="history"' in home_page.text
     assert 'id="thread-id"' not in home_page.text
     assert 'id="api-base"' not in home_page.text
     assert 'id="mode"' not in home_page.text
@@ -77,6 +80,8 @@ def test_frontend_login_page_and_assets() -> None:
     assert "loadThreadMessages" in app_script.text
     assert "loadArchives" in app_script.text
     assert "deleteThread" in app_script.text
+    assert "showComingSoon" in app_script.text
+    assert "功能正在实现中" in app_script.text
     assert "/archives" in app_script.text
     assert "DELETE" in app_script.text
     assert "/threads/${encodeURIComponent(threadId)}/messages" in app_script.text
