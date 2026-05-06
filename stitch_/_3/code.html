@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>读书成长助手 - Main Workspace</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Newsreader:opsz,wght@6..72,400;600;800&amp;family=Manrope:wght@400;500;600&amp;family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 24;
+            font-size: 20px;
+        }
+        .reading-surface {
+            line-height: 1.8;
+            max-width: 680px;
+            margin: 0 auto;
+        }
+        .mist-shadow {
+            box-shadow: 0px 10px 30px rgba(0, 0, 0, 0.03);
+        }
+        ::-webkit-scrollbar {
+            width: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #e2e2e4;
+            border-radius: 10px;
+        }
+    </style>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "on-error-container": "#93000a",
+                        "on-primary-container": "#868587",
+                        "inverse-surface": "#2f3132",
+                        "primary-container": "#1d1d1f",
+                        "on-surface": "#1a1c1d",
+                        "outline": "#77767b",
+                        "on-background": "#1a1c1d",
+                        "surface-tint": "#5f5e60",
+                        "primary-fixed": "#e4e2e4",
+                        "primary-fixed-dim": "#c8c6c8",
+                        "on-secondary": "#ffffff",
+                        "on-tertiary": "#ffffff",
+                        "surface-container-highest": "#e2e2e4",
+                        "on-primary-fixed-variant": "#474649",
+                        "on-secondary-container": "#626267",
+                        "background": "#f9f9fb",
+                        "outline-variant": "#c7c6ca",
+                        "on-tertiary-fixed-variant": "#424846",
+                        "inverse-on-surface": "#f0f0f2",
+                        "surface-dim": "#d9dadc",
+                        "on-primary-fixed": "#1b1b1d",
+                        "secondary-fixed": "#e3e2e7",
+                        "on-error": "#ffffff",
+                        "surface-container-lowest": "#ffffff",
+                        "secondary": "#5e5e63",
+                        "on-secondary-fixed-variant": "#46464b",
+                        "primary": "#030304",
+                        "surface-container-low": "#f3f3f5",
+                        "surface": "#f9f9fb",
+                        "tertiary-container": "#191e1d",
+                        "error": "#ba1a1a",
+                        "tertiary-fixed": "#dfe4e1",
+                        "tertiary-fixed-dim": "#c2c8c5",
+                        "secondary-fixed-dim": "#c7c6cb",
+                        "surface-container": "#edeef0",
+                        "error-container": "#ffdad6",
+                        "inverse-primary": "#c8c6c8",
+                        "secondary-container": "#e0dfe4",
+                        "on-primary": "#ffffff",
+                        "surface-bright": "#f9f9fb",
+                        "on-tertiary-container": "#818684",
+                        "surface-variant": "#e2e2e4",
+                        "tertiary": "#010303",
+                        "on-secondary-fixed": "#1a1b1f",
+                        "on-surface-variant": "#46464a",
+                        "surface-container-high": "#e8e8ea",
+                        "on-tertiary-fixed": "#171d1b"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "md": "16px",
+                        "xxl": "64px",
+                        "lg": "24px",
+                        "unit": "4px",
+                        "gutter": "20px",
+                        "xl": "40px",
+                        "sm": "8px",
+                        "container-max": "680px",
+                        "xs": "4px"
+                    },
+                    "fontFamily": {
+                        "body-ui": ["Inter"],
+                        "display-title": ["Newsreader"],
+                        "h1-title": ["Newsreader"],
+                        "body-reading": ["Manrope"],
+                        "label-caps": ["Inter"],
+                        "caption": ["Inter"]
+                    },
+                    "fontSize": {
+                        "body-ui": ["16px", {"lineHeight": "1.6", "fontWeight": "400"}],
+                        "display-title": ["34px", {"lineHeight": "1.4", "fontWeight": "600"}],
+                        "h1-title": ["28px", {"lineHeight": "1.5", "fontWeight": "600"}],
+                        "body-reading": ["18px", {"lineHeight": "1.8", "fontWeight": "400"}],
+                        "label-caps": ["12px", {"lineHeight": "1.2", "letterSpacing": "0.05em", "fontWeight": "600"}],
+                        "caption": ["14px", {"lineHeight": "1.5", "fontWeight": "400"}]
+                    }
+                },
+            },
+        }
+    </script>
+</head>
+<body class="bg-background font-body-ui text-on-surface antialiased">
+<!-- Shared SideNavBar Shell -->
+<aside class="flex flex-col h-full py-xl px-md border-r border-outline-variant/30 bg-surface h-screen w-64 fixed left-0 top-0 z-50">
+<div class="mb-xl">
+<h1 class="font-h1-title text-h1-title text-primary mb-xs">读书成长助手</h1>
+<p class="font-body-ui text-caption text-on-surface-variant">AI Reading Companion</p>
+</div>
+<nav class="flex-1 space-y-sm">
+<a class="flex items-center gap-md px-lg py-sm bg-secondary-container text-on-secondary-container rounded-lg transition-colors scale-95 duration-150 ease-in-out" href="#">
+<span class="material-symbols-outlined" data-icon="space_dashboard">space_dashboard</span>
+<span class="font-medium">Main Workspace</span>
+</a>
+<a class="flex items-center gap-md px-lg py-sm text-on-surface-variant hover:bg-surface-container-high transition-colors" href="#">
+<span class="material-symbols-outlined" data-icon="auto_stories">auto_stories</span>
+<span class="font-medium">Archive</span>
+</a>
+<a class="flex items-center gap-md px-lg py-sm text-on-surface-variant hover:bg-surface-container-high transition-colors" href="#">
+<span class="material-symbols-outlined" data-icon="admin_panel_settings">admin_panel_settings</span>
+<span class="font-medium">Admin</span>
+</a>
+<a class="flex items-center gap-md px-lg py-sm text-on-surface-variant hover:bg-surface-container-high transition-colors" href="#">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+<span class="font-medium">Settings</span>
+</a>
+</nav>
+<div class="mt-auto border-t border-outline-variant/20 pt-lg space-y-sm">
+<a class="flex items-center gap-md px-lg py-sm text-on-surface-variant hover:bg-surface-container-high transition-colors" href="#">
+<span class="material-symbols-outlined" data-icon="help">help</span>
+<span class="font-medium">Help</span>
+</a>
+<a class="flex items-center gap-md px-lg py-sm text-on-surface-variant hover:bg-surface-container-high transition-colors" href="#">
+<span class="material-symbols-outlined" data-icon="logout">logout</span>
+<span class="font-medium">Sign Out</span>
+</a>
+</div>
+</aside>
+<!-- Reading Context Sidebar (Second Column) -->
+<aside class="fixed left-64 top-0 h-screen w-80 bg-surface-container-low border-r border-outline-variant/20 py-xl px-lg overflow-y-auto hidden lg:block">
+<div class="mb-xl">
+<div class="mb-lg">
+<h2 class="font-display-title text-[24px] text-primary leading-tight">《瓦尔登湖》</h2>
+<p class="font-caption text-secondary mt-1">亨利·戴维·梭罗</p>
+</div>
+<button class="w-full flex items-center justify-center gap-sm bg-primary text-on-primary py-md rounded-xl font-medium mb-md hover:opacity-90 transition-all">
+<span class="material-symbols-outlined" data-icon="add">add</span>
+<span>Start New Session</span>
+</button>
+<button class="w-full flex items-center justify-center gap-sm bg-secondary-container/50 text-on-secondary-container py-md rounded-xl font-medium hover:bg-secondary-container transition-all">
+<span class="material-symbols-outlined" data-icon="upload_file">upload_file</span>
+<span>Upload Document</span>
+</button>
+</div>
+<div class="mb-xl">
+<h3 class="font-label-caps text-on-surface-variant mb-md tracking-widest">SESSION HISTORY</h3>
+<div class="space-y-sm">
+<div class="p-md rounded-lg bg-surface border border-outline-variant/10 cursor-pointer hover:border-outline-variant/40 transition-all">
+<p class="font-caption font-medium line-clamp-1">关于孤独与自处的探讨</p>
+<p class="font-caption text-secondary text-xs mt-1">14 Oct, 2023</p>
+</div>
+<div class="p-md rounded-lg hover:bg-surface-container transition-all cursor-pointer">
+<p class="font-caption font-medium line-clamp-1">第一章：经济篇 读书笔记</p>
+<p class="font-caption text-secondary text-xs mt-1">12 Oct, 2023</p>
+</div>
+</div>
+</div>
+<div>
+<h3 class="font-label-caps text-on-surface-variant mb-md tracking-widest">读书归档</h3>
+<div class="grid grid-cols-1 gap-md">
+<div class="group relative aspect-[3/4] rounded-xl overflow-hidden mist-shadow">
+<img class="w-full h-full object-cover" data-alt="A macro photograph of an antique hardcover book with weathered edges resting on a rustic wooden desk. The lighting is warm and golden, reminiscent of a quiet afternoon in a private library. The shallow depth of field emphasizes the texture of the aged paper and the elegant serif typography on the spine, evoking a sense of timeless wisdom and quiet intellectual pursuit." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAg5A9HuYZzISO67EZnfimktNcnnXFs-fvDaR7s8iLLQi6D_NccTRX-mTBR3Z211XJoLlEkhrifb-fR_xvW7qtpob4bBT2wPNVCEjY3mn5mfrzeOIVBikR2fzoMGhrYKZwWtNPPeq4DzYapUQ0vYEu8TdG-FTnNJlnQmaVYL_QDlsVTeGVEPqWaIlQBKSPLVP21CEh6UGd7KFsO4o_QDaeSOO5adeNyFNxl_1DaMj6S2WT1w3mqM3ZwuF9pAlldyMjpFpdWGuJyOpO4"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent flex flex-col justify-end p-md">
+<p class="text-white font-medium text-caption line-clamp-1">冥想录</p>
+<p class="text-white/70 text-[10px]">马可·奥勒留</p>
+</div>
+</div>
+<div class="group relative aspect-[3/4] rounded-xl overflow-hidden mist-shadow">
+<img class="w-full h-full object-cover opacity-80 hover:opacity-100 transition-opacity" data-alt="A minimalist composition showing an open notebook with elegant cursive handwriting, paired with a sleek modern fountain pen on a clean white linen surface. The atmosphere is bright and airy, with soft shadows and a high-key light-mode aesthetic. The focus is sharp on the ink strokes, suggesting a focused session of creative writing and intellectual reflection." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBuFpUBdV2R9MejrlLpIFzLbyqO9uQODRtpwuQ91HK37084h84Fz3A0-YJJ45lgyIc-MyTLZXD3ED0Q9pHlviytvNNVUa7piW5yYaaGil5NoQn9a-KH_9abZHR1nX8TUCmkuaUqph37mc4piVqQJ_oxkXLkF51TmbaVKA4e_xuQ8Wz_ExFaPXmMBSjj1ry-d6fyD7xW_keRn5bl9Sc0NiuGiOptGn8yOuh4arZ1L-ORkdEDOm-ZhW6skR0GbbyzpuVTwAa_BQQi4NrT"/>
+<div class="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent flex flex-col justify-end p-md">
+<p class="text-white font-medium text-caption line-clamp-1">人类简史</p>
+<p class="text-white/70 text-[10px]">尤瓦尔·赫拉利</p>
+</div>
+</div>
+</div>
+</div>
+</aside>
+<!-- Main Workspace (The Stage) -->
+<main class="ml-64 lg:ml-[34rem] h-screen flex flex-col bg-background relative">
+<!-- Top Nav -->
+<header class="flex justify-between items-center h-16 px-xl bg-surface/80 backdrop-blur-xl sticky top-0 z-40 border-b border-outline-variant/20">
+<div class="flex items-center gap-md">
+<span class="font-h1-title text-primary text-[20px]">Main Workspace</span>
+</div>
+<div class="flex items-center gap-lg">
+<div class="hidden md:flex items-center gap-xl">
+<a class="text-primary font-bold border-b-2 border-primary pb-1" href="#">Reading</a>
+<a class="text-secondary hover:text-primary transition-opacity" href="#">Insights</a>
+<a class="text-secondary hover:text-primary transition-opacity" href="#">History</a>
+</div>
+<div class="flex items-center gap-md">
+<span class="material-symbols-outlined text-secondary cursor-pointer" data-icon="notifications">notifications</span>
+<span class="material-symbols-outlined text-secondary cursor-pointer" data-icon="dark_mode">dark_mode</span>
+<div class="w-8 h-8 rounded-full bg-secondary-container flex items-center justify-center font-bold text-xs">P</div>
+</div>
+</div>
+</header>
+<!-- Conversation Stream -->
+<section class="flex-1 overflow-y-auto px-lg py-xxl">
+<div class="reading-surface space-y-xxl">
+<!-- AI Message -->
+<article class="flex flex-col gap-md">
+<div class="flex items-center gap-sm text-secondary">
+<span class="material-symbols-outlined" data-icon="auto_awesome">auto_awesome</span>
+<span class="font-label-caps tracking-widest">GUIDANCE</span>
+</div>
+<div class="font-body-reading text-body-reading text-on-surface">
+                        梭罗在《瓦尔登湖》的第一章《经济篇》中提出了一个非常深刻的问题：我们究竟是在“生活”，还是在为“生活的必需品”奔命？他通过详尽的开支列表证明了，一个人其实可以活得非常简单且富有尊严。
+                        <br/><br/>
+                        你觉得在当下的高压社会里，梭罗这种“极简主义”的实验是否还具有可操作性？或者它仅仅是一种文学上的浪漫主义逃避？
+                    </div>
+</article>
+<!-- User Message -->
+<article class="flex flex-col gap-md">
+<div class="flex items-center gap-sm text-secondary self-end">
+<span class="font-label-caps tracking-widest">REFLECTION</span>
+<span class="material-symbols-outlined" data-icon="person">person</span>
+</div>
+<div class="bg-surface-container-low p-xl rounded-2xl border border-outline-variant/10 mist-shadow self-end">
+<div class="font-body-reading text-body-reading text-on-surface italic">
+                            “我觉得这不仅是浪漫主义。虽然我们不能完全照搬他那种隐居森林的方式，但他提出的核心观点——审查我们每一个开支背后的‘生命代价’——在今天依然是震耳欲聋的。当下的消费主义让我们用最重要的生命时间去换取并不真正需要的物品。”
+                        </div>
+</div>
+</article>
+<!-- AI Response -->
+<article class="flex flex-col gap-md">
+<div class="flex items-center gap-sm text-secondary">
+<span class="material-symbols-outlined" data-icon="auto_awesome">auto_awesome</span>
+<span class="font-label-caps tracking-widest">INSIGHT</span>
+</div>
+<div class="font-body-reading text-body-reading text-on-surface">
+                        非常敏锐的观察。“生命代价”是《瓦尔登湖》中最核心的经济学概念。梭罗说：“一件东西的价格，就是为了得到它所需要支付的、被他称为‘生命’的那一部分，或是立即支付，或是长期支付。”
+                        <br/><br/>
+                        这种洞察可以作为你今天“读书归档”的一个核心观点。我们要不要把这段话和你刚才的感悟一起存档，作为你的个人哲学库的一部分？
+                    </div>
+<div class="flex gap-md mt-sm">
+<button class="flex items-center gap-xs px-md py-sm bg-tertiary-fixed text-on-tertiary-fixed rounded-full text-caption font-medium hover:bg-tertiary-fixed-dim transition-all">
+<span class="material-symbols-outlined" data-icon="bookmark_add" style="font-variation-settings: 'FILL' 1;">bookmark_add</span>
+                            归档此感悟
+                        </button>
+<button class="flex items-center gap-xs px-md py-sm bg-secondary-container/30 text-on-secondary-container rounded-full text-caption font-medium hover:bg-secondary-container transition-all">
+<span class="material-symbols-outlined" data-icon="share">share</span>
+                            生成分享卡片
+                        </button>
+</div>
+</article>
+</div>
+</section>
+<!-- Input Area (Floating) -->
+<footer class="p-xl bg-gradient-to-t from-background via-background to-transparent sticky bottom-0">
+<div class="max-w-[720px] mx-auto">
+<div class="relative bg-surface p-md rounded-2xl mist-shadow border border-outline-variant/30 focus-within:border-primary transition-all">
+<textarea class="w-full bg-transparent border-none focus:ring-0 resize-none font-body-reading text-body-reading h-24 placeholder:text-outline-variant/60" placeholder="输入你的思考或提问..." rows="1"></textarea>
+<div class="flex justify-between items-center mt-md border-t border-outline-variant/10 pt-md">
+<div class="flex gap-sm">
+<button class="p-sm text-secondary hover:bg-surface-container rounded-lg transition-colors">
+<span class="material-symbols-outlined" data-icon="attach_file">attach_file</span>
+</button>
+<button class="p-sm text-secondary hover:bg-surface-container rounded-lg transition-colors">
+<span class="material-symbols-outlined" data-icon="mic">mic</span>
+</button>
+<button class="p-sm text-secondary hover:bg-surface-container rounded-lg transition-colors">
+<span class="material-symbols-outlined" data-icon="palette">palette</span>
+</button>
+</div>
+<div class="flex items-center gap-md">
+<button class="flex items-center gap-xs px-lg py-sm text-secondary font-medium hover:text-primary transition-colors">
+<span class="material-symbols-outlined" data-icon="archive">archive</span>
+<span>Archive</span>
+</button>
+<button class="bg-primary text-on-primary px-xxl py-sm rounded-xl font-bold flex items-center gap-sm hover:opacity-90 active:scale-95 transition-all">
+<span>发送</span>
+<span class="material-symbols-outlined text-xs" data-icon="send">send</span>
+</button>
+</div>
+</div>
+</div>
+<p class="text-center text-[11px] text-outline-variant mt-md font-label-caps uppercase tracking-widest">
+                    The quiet act of reading is the ultimate resistance.
+                </p>
+</div>
+</footer>
+</main>
+</body></html>

@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+
+<html class="light" lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>读书成长助手 - Admin Dashboard</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Newsreader:opsz,wght@6..72,600&amp;family=Manrope:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "on-error-container": "#93000a",
+                    "on-primary-container": "#868587",
+                    "inverse-surface": "#2f3132",
+                    "primary-container": "#1d1d1f",
+                    "on-surface": "#1a1c1d",
+                    "outline": "#77767b",
+                    "on-background": "#1a1c1d",
+                    "surface-tint": "#5f5e60",
+                    "primary-fixed": "#e4e2e4",
+                    "primary-fixed-dim": "#c8c6c8",
+                    "on-secondary": "#ffffff",
+                    "on-tertiary": "#ffffff",
+                    "surface-container-highest": "#e2e2e4",
+                    "on-primary-fixed-variant": "#474649",
+                    "on-secondary-container": "#626267",
+                    "background": "#f9f9fb",
+                    "outline-variant": "#c7c6ca",
+                    "on-tertiary-fixed-variant": "#424846",
+                    "inverse-on-surface": "#f0f0f2",
+                    "surface-dim": "#d9dadc",
+                    "on-primary-fixed": "#1b1b1d",
+                    "secondary-fixed": "#e3e2e7",
+                    "on-error": "#ffffff",
+                    "surface-container-lowest": "#ffffff",
+                    "secondary": "#5e5e63",
+                    "on-secondary-fixed-variant": "#46464b",
+                    "primary": "#030304",
+                    "surface-container-low": "#f3f3f5",
+                    "surface": "#f9f9fb",
+                    "tertiary-container": "#191e1d",
+                    "error": "#ba1a1a",
+                    "tertiary-fixed": "#dfe4e1",
+                    "tertiary-fixed-dim": "#c2c8c5",
+                    "secondary-fixed-dim": "#c7c6cb",
+                    "surface-container": "#edeef0",
+                    "error-container": "#ffdad6",
+                    "inverse-primary": "#c8c6c8",
+                    "secondary-container": "#e0dfe4",
+                    "on-primary": "#ffffff",
+                    "surface-bright": "#f9f9fb",
+                    "on-tertiary-container": "#818684",
+                    "surface-variant": "#e2e2e4",
+                    "tertiary": "#010303",
+                    "on-secondary-fixed": "#1a1b1f",
+                    "on-surface-variant": "#46464a",
+                    "surface-container-high": "#e8e8ea",
+                    "on-tertiary-fixed": "#171d1b"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0.25rem",
+                    "lg": "0.5rem",
+                    "xl": "0.75rem",
+                    "full": "9999px"
+            },
+            "spacing": {
+                    "md": "16px",
+                    "xxl": "64px",
+                    "lg": "24px",
+                    "unit": "4px",
+                    "gutter": "20px",
+                    "xl": "40px",
+                    "sm": "8px",
+                    "container-max": "680px",
+                    "xs": "4px"
+            },
+            "fontFamily": {
+                    "body-ui": ["Inter"],
+                    "display-title": ["Newsreader"],
+                    "h1-title": ["Newsreader"],
+                    "body-reading": ["Manrope"],
+                    "label-caps": ["Inter"],
+                    "caption": ["Inter"]
+            },
+            "fontSize": {
+                    "body-ui": ["16px", {"lineHeight": "1.6", "fontWeight": "400"}],
+                    "display-title": ["34px", {"lineHeight": "1.4", "fontWeight": "600"}],
+                    "h1-title": ["28px", {"lineHeight": "1.5", "fontWeight": "600"}],
+                    "body-reading": ["18px", {"lineHeight": "1.8", "fontWeight": "400"}],
+                    "label-caps": ["12px", {"lineHeight": "1.2", "letterSpacing": "0.05em", "fontWeight": "600"}],
+                    "caption": ["14px", {"lineHeight": "1.5", "fontWeight": "400"}]
+            }
+          },
+        },
+      }
+    </script>
+<style>
+      .material-symbols-outlined {
+        font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        display: inline-block;
+        vertical-align: middle;
+      }
+      body {
+        background-color: #f9f9fb;
+      }
+      .mist-shadow {
+        box-shadow: 0px 10px 30px rgba(0, 0, 0, 0.03);
+      }
+      .glass-effect {
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+      }
+    </style>
+</head>
+<body class="font-body-ui text-on-surface bg-background antialiased overflow-x-hidden">
+<!-- Sidebar Navigation Shell -->
+<aside class="h-screen w-64 fixed left-0 top-0 flex flex-col py-xl px-md border-r border-outline-variant/30 bg-surface dark:bg-primary-container z-50">
+<div class="mb-xxl px-sm">
+<h1 class="font-h1-title text-h1-title text-primary dark:text-primary-fixed">读书成长助手</h1>
+<p class="font-body-ui text-caption text-on-surface-variant">AI Reading Companion</p>
+</div>
+<nav class="flex-1 space-y-unit">
+<a class="flex items-center gap-md px-lg py-sm text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-high dark:hover:bg-inverse-surface transition-colors rounded-lg" href="#">
+<span class="material-symbols-outlined" data-icon="space_dashboard">space_dashboard</span>
+<span>Main Workspace</span>
+</a>
+<a class="flex items-center gap-md px-lg py-sm text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-high dark:hover:bg-inverse-surface transition-colors rounded-lg" href="#">
+<span class="material-symbols-outlined" data-icon="auto_stories">auto_stories</span>
+<span>Archive</span>
+</a>
+<a class="flex items-center gap-md px-lg py-sm bg-secondary-container dark:bg-secondary text-on-secondary-container dark:text-on-secondary rounded-lg" href="#">
+<span class="material-symbols-outlined" data-icon="admin_panel_settings">admin_panel_settings</span>
+<span>Admin</span>
+</a>
+<a class="flex items-center gap-md px-lg py-sm text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-high dark:hover:bg-inverse-surface transition-colors rounded-lg" href="#">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+<span>Settings</span>
+</a>
+</nav>
+<div class="mt-auto space-y-unit border-t border-outline-variant/20 pt-md">
+<a class="flex items-center gap-md px-lg py-sm text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-high transition-colors" href="#">
+<span class="material-symbols-outlined" data-icon="help">help</span>
+<span>Help</span>
+</a>
+<a class="flex items-center gap-md px-lg py-sm text-on-surface-variant dark:text-outline-variant hover:bg-surface-container-high transition-colors" href="#">
+<span class="material-symbols-outlined" data-icon="logout">logout</span>
+<span>Sign Out</span>
+</a>
+</div>
+</aside>
+<!-- Top App Bar Shell -->
+<header class="fixed top-0 right-0 w-full z-40 bg-surface/80 dark:bg-primary-container/80 backdrop-blur-xl border-b border-outline-variant/20 flex justify-between items-center h-16 px-xxl ml-64">
+<div class="pl-64 flex items-center">
+<span class="font-body-ui text-body-ui text-secondary mr-xl">Admin Dashboard</span>
+</div>
+<div class="flex items-center gap-xl">
+<div class="relative">
+<span class="absolute left-3 top-1/2 -translate-y-1/2 material-symbols-outlined text-outline-variant" data-icon="search">search</span>
+<input class="bg-surface-container-low border-none rounded-xl pl-10 pr-lg py-1.5 text-caption w-64 focus:ring-1 focus:ring-primary" placeholder="Search sessions..." type="text"/>
+</div>
+<div class="flex items-center gap-md">
+<button class="p-2 text-on-surface-variant hover:opacity-70 transition-all">
+<span class="material-symbols-outlined" data-icon="notifications">notifications</span>
+</button>
+<button class="p-2 text-on-surface-variant hover:opacity-70 transition-all">
+<span class="material-symbols-outlined" data-icon="dark_mode">dark_mode</span>
+</button>
+<div class="h-8 w-8 rounded-full bg-primary-container overflow-hidden">
+<img alt="User Profile" class="w-full h-full object-cover" data-alt="A clean, professional headshot of a person with a friendly expression. The photograph is shot in high-key lighting against a soft, neutral grey studio background, reflecting a professional and trustworthy modern corporate aesthetic. The focus is sharp on the face, emphasizing clarity and intellectual focus typical of a high-end application interface." src="https://lh3.googleusercontent.com/aida-public/AB6AXuChDXjjpsLmxa9S7PIAOUILi8M_qEB1WJ7kyHitrIaIj1UUx7ALj6I9g_jfmkaTdAtM0QYnBMEjKBIX4LthCgLqWPYrZ-3Fxi4MWTU4i39giEPmoEm2UnSLxyq5htBAfXop3FLq_xUlicjtRNpxphEva9NpPSbVOJaFc3zuFgCyUsRlus-xVq62Kwbmm6yRvlHxc0EQgJhFSudDqgl3odZ7eHfbmkklP5I3yLaAlUjoO9-dD_7XG3cIJB8EPYsqwFwejmlokOQM9U1n"/>
+</div>
+</div>
+</div>
+</header>
+<!-- Main Content Canvas -->
+<main class="ml-64 pt-16 min-h-screen px-xxl pb-xxl">
+<!-- Dashboard Header -->
+<section class="py-xl">
+<h2 class="font-display-title text-display-title text-primary mb-sm">Admin Overview</h2>
+<p class="text-on-surface-variant font-body-ui">Monitoring reading sessions, memory structures, and user engagement metrics.</p>
+</section>
+<!-- Bento Grid Stats -->
+<section class="grid grid-cols-1 md:grid-cols-4 gap-lg mb-xxl">
+<div class="bg-surface-container-lowest p-lg rounded-xl mist-shadow border border-outline-variant/10">
+<p class="font-label-caps text-label-caps text-on-surface-variant mb-xs">TOTAL SESSIONS</p>
+<p class="font-h1-title text-h1-title">12,482</p>
+<div class="flex items-center text-error text-caption mt-sm">
+<span class="material-symbols-outlined text-xs mr-1" data-icon="trending_up">trending_up</span>
+<span>+12% vs last month</span>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-lg rounded-xl mist-shadow border border-outline-variant/10">
+<p class="font-label-caps text-label-caps text-on-surface-variant mb-xs">AVG. DURATION</p>
+<p class="font-h1-title text-h1-title">24m 12s</p>
+<div class="flex items-center text-on-surface-variant text-caption mt-sm">
+<span class="material-symbols-outlined text-xs mr-1" data-icon="timer">timer</span>
+<span>Stable engagement</span>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-lg rounded-xl mist-shadow border border-outline-variant/10">
+<p class="font-label-caps text-label-caps text-on-surface-variant mb-xs">TOKEN USAGE</p>
+<p class="font-h1-title text-h1-title">4.2M</p>
+<div class="flex items-center text-on-surface-variant text-caption mt-sm">
+<span class="material-symbols-outlined text-xs mr-1" data-icon="data_usage">data_usage</span>
+<span>Within quota</span>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-lg rounded-xl mist-shadow border border-outline-variant/10">
+<p class="font-label-caps text-label-caps text-on-surface-variant mb-xs">ACTIVE USERS</p>
+<p class="font-h1-title text-h1-title">1,894</p>
+<div class="flex items-center text-on-surface-variant text-caption mt-sm">
+<span class="material-symbols-outlined text-xs mr-1" data-icon="person">person</span>
+<span>+3% daily active</span>
+</div>
+</div>
+</section>
+<!-- User & Session Monitoring -->
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-xxl">
+<!-- User Table Section -->
+<div class="lg:col-span-2">
+<div class="bg-surface-container-lowest rounded-xl mist-shadow border border-outline-variant/10 overflow-hidden">
+<div class="p-lg border-b border-outline-variant/10 flex justify-between items-center">
+<h3 class="font-body-ui font-bold text-primary">Active Sessions</h3>
+<button class="bg-secondary-container text-on-secondary-container px-md py-1 rounded-lg font-label-caps text-[10px]">EXPORT CSV</button>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left font-body-ui">
+<thead>
+<tr class="bg-surface-container-low text-on-surface-variant">
+<th class="px-lg py-md font-label-caps text-[11px]">USER</th>
+<th class="px-lg py-md font-label-caps text-[11px]">BOOK</th>
+<th class="px-lg py-md font-label-caps text-[11px]">TURNS</th>
+<th class="px-lg py-md font-label-caps text-[11px]">TOKENS</th>
+<th class="px-lg py-md font-label-caps text-[11px]">STATUS</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/5">
+<tr class="hover:bg-surface-container transition-colors">
+<td class="px-lg py-md">
+<div class="flex items-center gap-sm">
+<div class="h-6 w-6 rounded-full bg-secondary-fixed"></div>
+<span class="text-body-ui text-primary">Chen Wei</span>
+</div>
+</td>
+<td class="px-lg py-md text-secondary">The Republic</td>
+<td class="px-lg py-md text-secondary">14</td>
+<td class="px-lg py-md text-secondary">1,402</td>
+<td class="px-lg py-md">
+<span class="inline-block w-2 h-2 rounded-full bg-error mr-2"></span>
+<span class="text-caption text-on-surface-variant">Active</span>
+</td>
+</tr>
+<tr class="hover:bg-surface-container transition-colors">
+<td class="px-lg py-md">
+<div class="flex items-center gap-sm">
+<div class="h-6 w-6 rounded-full bg-primary-fixed"></div>
+<span class="text-body-ui text-primary">Lin Xia</span>
+</div>
+</td>
+<td class="px-lg py-md text-secondary">Atomic Habits</td>
+<td class="px-lg py-md text-secondary">8</td>
+<td class="px-lg py-md text-secondary">840</td>
+<td class="px-lg py-md">
+<span class="inline-block w-2 h-2 rounded-full bg-outline-variant mr-2"></span>
+<span class="text-caption text-on-surface-variant">Idle</span>
+</td>
+</tr>
+<tr class="hover:bg-surface-container transition-colors">
+<td class="px-lg py-md">
+<div class="flex items-center gap-sm">
+<div class="h-6 w-6 rounded-full bg-secondary-fixed"></div>
+<span class="text-body-ui text-primary">James R.</span>
+</div>
+</td>
+<td class="px-lg py-md text-secondary">Deep Work</td>
+<td class="px-lg py-md text-secondary">22</td>
+<td class="px-lg py-md text-secondary">2,110</td>
+<td class="px-lg py-md">
+<span class="inline-block w-2 h-2 rounded-full bg-error mr-2"></span>
+<span class="text-caption text-on-surface-variant">Active</span>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<!-- Memory & Logic Section -->
+<div class="space-y-xxl">
+<!-- Long-term Facts -->
+<div class="bg-surface-container-lowest rounded-xl mist-shadow border border-outline-variant/10 p-lg">
+<div class="flex items-center justify-between mb-lg">
+<h3 class="font-body-ui font-bold text-primary">长期事实 (Long-term Facts)</h3>
+<span class="material-symbols-outlined text-on-surface-variant cursor-pointer" data-icon="auto_awesome">auto_awesome</span>
+</div>
+<div class="space-y-md">
+<div class="p-md bg-surface-container-low rounded-lg border-l-2 border-primary">
+<p class="text-caption text-secondary">Chen Wei prefers philosophical inquiry over factual summary. Key interest: Stoicism.</p>
+</div>
+<div class="p-md bg-surface-container-low rounded-lg border-l-2 border-primary">
+<p class="text-caption text-secondary">Lin Xia frequently reads during late-night hours (22:00 - 00:00). High focus on productivity.</p>
+</div>
+<button class="w-full py-2 text-caption text-on-surface-variant hover:text-primary transition-colors border border-dashed border-outline-variant/40 rounded-lg">
+                            + Add Global Fact
+                        </button>
+</div>
+</div>
+<!-- Structured Memory -->
+<div class="bg-surface-container-lowest rounded-xl mist-shadow border border-outline-variant/10 p-lg">
+<div class="flex items-center justify-between mb-lg">
+<h3 class="font-body-ui font-bold text-primary">结构化记忆 (Memory)</h3>
+<span class="material-symbols-outlined text-on-surface-variant" data-icon="account_tree">account_tree</span>
+</div>
+<div class="space-y-sm">
+<div class="flex justify-between items-center text-caption p-2 hover:bg-surface-container rounded-md transition-colors">
+<span class="text-primary font-medium">Concept Map: Stoicism</span>
+<span class="text-outline-variant">9 nodes</span>
+</div>
+<div class="flex justify-between items-center text-caption p-2 hover:bg-surface-container rounded-md transition-colors">
+<span class="text-primary font-medium">Timeline: AI History</span>
+<span class="text-outline-variant">14 events</span>
+</div>
+<div class="flex justify-between items-center text-caption p-2 hover:bg-surface-container rounded-md transition-colors">
+<span class="text-primary font-medium">Vocabulary: Greek Philosophy</span>
+<span class="text-outline-variant">42 terms</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Infrastructure Status Section -->
+<section class="mt-xxl">
+<h3 class="font-body-ui font-bold text-primary mb-lg">System Infrastructure</h3>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-lg">
+<div class="bg-surface-container p-lg rounded-xl border border-outline-variant/20 flex gap-lg">
+<div class="h-24 w-40 bg-surface-container-lowest rounded-lg relative overflow-hidden">
+<!-- Simulated Chart -->
+<div class="absolute bottom-0 left-0 w-full h-full flex items-end gap-1 px-2">
+<div class="bg-primary/20 w-3 h-[40%] rounded-t-sm"></div>
+<div class="bg-primary/20 w-3 h-[60%] rounded-t-sm"></div>
+<div class="bg-primary/20 w-3 h-[50%] rounded-t-sm"></div>
+<div class="bg-primary/20 w-3 h-[80%] rounded-t-sm"></div>
+<div class="bg-primary/20 w-3 h-[90%] rounded-t-sm"></div>
+<div class="bg-primary w-3 h-[75%] rounded-t-sm"></div>
+<div class="bg-primary w-3 h-[85%] rounded-t-sm"></div>
+</div>
+</div>
+<div class="flex-1">
+<h4 class="font-label-caps text-label-caps text-on-surface-variant">API LATENCY (MS)</h4>
+<p class="font-display-title text-h1-title py-1">214ms</p>
+<p class="text-caption text-on-surface-variant">Avg response time across regions.</p>
+</div>
+</div>
+<div class="bg-surface-container p-lg rounded-xl border border-outline-variant/20 flex gap-lg">
+<div class="h-24 w-40 bg-surface-container-lowest rounded-lg flex items-center justify-center">
+<span class="material-symbols-outlined text-[48px] text-primary/10" data-icon="cloud_done">cloud_done</span>
+</div>
+<div class="flex-1">
+<h4 class="font-label-caps text-label-caps text-on-surface-variant">DATABASE HEALTH</h4>
+<p class="font-display-title text-h1-title py-1">99.98%</p>
+<p class="text-caption text-on-surface-variant">Redundant nodes active and synced.</p>
+</div>
+</div>
+</div>
+</section>
+<!-- Aesthetic Visual Break -->
+<section class="mt-xxl h-64 rounded-xxl overflow-hidden relative">
+<img alt="Abstract Data Visualization" class="w-full h-full object-cover grayscale opacity-10" data-alt="A sophisticated abstract background featuring flowing, organic lines that resemble fiber optic strands or neural network pathways. The composition is extremely minimalist, dominated by a vast, bright white space with subtle light gray textures. The lighting is diffused and high-key, creating a clean, modern sanctuary aesthetic. A few graphite-black accents provide a sense of professional depth and technical precision." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD4udJIdgSCdtCrn0gsnqbeenKA6MRGgZYIEJyl-btk1PGtBcBGr3Ha23V84VJ-PLKAPcU8-RELVIzWZnLjazsOKqW6rqo7nLx3uIE2mBH1MRO32fqbVM2QHc-laR134KjhHxnQXE0bCtBQXLUkhAhfp65iKENCLMcDYxMDfwCe6UfmSnQi9swedXXAtYcXEK_WHc9olwHw8STQL8BKdkF2U5igTt7epCCsfXKbEfQep97GQRIrAEgZlrMT-HLmtc7URK3tZ9nINfOH"/>
+<div class="absolute inset-0 flex flex-col items-center justify-center text-center p-xl">
+<p class="font-display-title text-display-title text-primary/40 italic">"The quietest technology is the most powerful."</p>
+<div class="mt-lg w-12 h-[1px] bg-primary/20"></div>
+</div>
+</section>
+</main>
+<!-- Contextual FAB - Only for specific action -->
+<button class="fixed bottom-lg right-lg h-14 w-14 bg-primary text-on-primary rounded-full mist-shadow flex items-center justify-center hover:scale-95 duration-150 ease-in-out transition-all">
+<span class="material-symbols-outlined" data-icon="add">add</span>
+</button>
+</body></html>

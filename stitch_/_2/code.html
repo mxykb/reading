@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+
+<html class="light" lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>登录 - 读书成长助手</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Newsreader:opsz,wght@6-72,600&amp;family=Manrope:wght@400&amp;family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        .mist-shadow {
+            box-shadow: 0px 10px 30px rgba(0, 0, 0, 0.03);
+        }
+        .glass-effect {
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+        }
+    </style>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "on-error-container": "#93000a",
+                        "on-primary-container": "#868587",
+                        "inverse-surface": "#2f3132",
+                        "primary-container": "#1d1d1f",
+                        "on-surface": "#1a1c1d",
+                        "outline": "#77767b",
+                        "on-background": "#1a1c1d",
+                        "surface-tint": "#5f5e60",
+                        "primary-fixed": "#e4e2e4",
+                        "primary-fixed-dim": "#c8c6c8",
+                        "on-secondary": "#ffffff",
+                        "on-tertiary": "#ffffff",
+                        "surface-container-highest": "#e2e2e4",
+                        "on-primary-fixed-variant": "#474649",
+                        "on-secondary-container": "#626267",
+                        "background": "#f9f9fb",
+                        "outline-variant": "#c7c6ca",
+                        "on-tertiary-fixed-variant": "#424846",
+                        "inverse-on-surface": "#f0f0f2",
+                        "surface-dim": "#d9dadc",
+                        "on-primary-fixed": "#1b1b1d",
+                        "secondary-fixed": "#e3e2e7",
+                        "on-error": "#ffffff",
+                        "surface-container-lowest": "#ffffff",
+                        "secondary": "#5e5e63",
+                        "on-secondary-fixed-variant": "#46464b",
+                        "primary": "#030304",
+                        "surface-container-low": "#f3f3f5",
+                        "surface": "#f9f9fb",
+                        "tertiary-container": "#191e1d",
+                        "error": "#ba1a1a",
+                        "tertiary-fixed": "#dfe4e1",
+                        "tertiary-fixed-dim": "#c2c8c5",
+                        "secondary-fixed-dim": "#c7c6cb",
+                        "surface-container": "#edeef0",
+                        "error-container": "#ffdad6",
+                        "inverse-primary": "#c8c6c8",
+                        "secondary-container": "#e0dfe4",
+                        "on-primary": "#ffffff",
+                        "surface-bright": "#f9f9fb",
+                        "on-tertiary-container": "#818684",
+                        "surface-variant": "#e2e2e4",
+                        "tertiary": "#010303",
+                        "on-secondary-fixed": "#1a1b1f",
+                        "on-surface-variant": "#46464a",
+                        "surface-container-high": "#e8e8ea",
+                        "on-tertiary-fixed": "#171d1b"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "md": "16px",
+                        "xxl": "64px",
+                        "lg": "24px",
+                        "unit": "4px",
+                        "gutter": "20px",
+                        "xl": "40px",
+                        "sm": "8px",
+                        "container-max": "680px",
+                        "xs": "4px"
+                    },
+                    "fontFamily": {
+                        "body-ui": ["Inter"],
+                        "display-title": ["Newsreader"],
+                        "h1-title": ["Newsreader"],
+                        "body-reading": ["Manrope"],
+                        "label-caps": ["Inter"],
+                        "caption": ["Inter"]
+                    },
+                    "fontSize": {
+                        "body-ui": ["16px", {"lineHeight": "1.6", "fontWeight": "400"}],
+                        "display-title": ["34px", {"lineHeight": "1.4", "fontWeight": "600"}],
+                        "h1-title": ["28px", {"lineHeight": "1.5", "fontWeight": "600"}],
+                        "body-reading": ["18px", {"lineHeight": "1.8", "fontWeight": "400"}],
+                        "label-caps": ["12px", {"lineHeight": "1.2", "letterSpacing": "0.05em", "fontWeight": "600"}],
+                        "caption": ["14px", {"lineHeight": "1.5", "fontWeight": "400"}]
+                    }
+                },
+            },
+        }
+    </script>
+</head>
+<body class="bg-surface text-on-surface font-body-ui selection:bg-secondary-container">
+<!-- Main Content Area -->
+<main class="min-h-screen flex flex-col items-center justify-center p-lg">
+<!-- Login Card Container -->
+<div class="w-full max-w-[400px] bg-surface-container-lowest rounded-xl mist-shadow border border-outline-variant/10 p-xxl flex flex-col items-center">
+<!-- Branding Header -->
+<header class="mb-xl text-center">
+<div class="mb-sm flex justify-center">
+<span class="material-symbols-outlined text-primary text-[32px]" data-icon="auto_stories">auto_stories</span>
+</div>
+<h1 class="font-h1-title text-h1-title text-primary tracking-tight">读书成长助手</h1>
+<p class="font-caption text-caption text-secondary mt-xs">AI Reading Companion</p>
+</header>
+<!-- Authentication Form -->
+<form class="w-full space-y-lg">
+<div class="space-y-xs">
+<label class="font-label-caps text-label-caps text-on-surface-variant px-unit" for="password">Password</label>
+<div class="relative group">
+<input class="w-full bg-surface-container-low border-none rounded-lg px-md py-sm font-body-ui text-body-ui focus:ring-1 focus:ring-primary/10 transition-all placeholder:text-outline-variant outline-none" id="password" name="password" placeholder="Enter your password" type="password"/>
+</div>
+</div>
+<button class="w-full bg-primary text-on-primary font-body-ui text-body-ui font-medium py-sm rounded-lg hover:opacity-90 active:scale-[0.98] transition-all" type="submit">
+                    Login
+                </button>
+</form>
+<!-- Bottom Context -->
+<footer class="mt-xl">
+<p class="font-caption text-caption text-outline-variant">Secure Session</p>
+</footer>
+</div>
+<!-- Atmospheric Visual Element (Subtle) -->
+<div class="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
+<div class="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] rounded-full bg-primary/5 blur-[120px]"></div>
+<div class="absolute bottom-[-10%] right-[-10%] w-[30%] h-[30%] rounded-full bg-secondary/5 blur-[100px]"></div>
+</div>
+</main>
+<!-- Decorative Image Reference (Optional Background Texture) -->
+<div class="hidden">
+<img alt="" data-alt="A serene and minimalist desktop environment featuring a single open book on a clean white table. The lighting is soft and natural, coming from a large window to the side, creating a quiet and intellectual atmosphere. The overall aesthetic is monochromatic with subtle warm white tones and deep graphite shadows, emphasizing professional focus and calm. High-quality digital photography style with a shallow depth of field." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDEEzsVDA-40FYoJTdCnYXNx12O6Rl13P_IzFrddIdWxADorviGO2JEZiOSe-GnT80MAFsIxZlaFgMu_51UvvwxamAoIRvQM56Wc9OAv8WrC3iJQqjk7L1p_h6HISs9HzSrI4Pqu7sTvn__U21NGYJ1gnOV2BlIxnT5Z1t4-5r1od-u6OwQtQrOlqRKsfBXtasPl1ZkhOGOa3gphsHRxeNInOAAuVRUQ1p9-dsnoi1yFYBBa7xXFbvxWov2M8MRfcH8SbVl-Px_Mi1y"/>
+</div>
+</body></html>
