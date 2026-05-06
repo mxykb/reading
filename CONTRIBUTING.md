@@ -62,6 +62,15 @@
 
 ## 处理记录
 
+### 2026-05-06 - 记忆系统三层重构设计
+
+- 分支：`codex/redesign-memory-system-design`
+- 请求：重新设计记忆系统，拆分阶段性记忆、工作记忆和长期事实记忆，并明确每轮对话的结构化记忆评估与提示词调整方向。
+- 背景：当前系统的普通聊天主要依赖 `chat_messages` 最近上下文和轻量 `MemoryRepository` 摘要；已有手动归档 `UserArchive`，但还没有以 20 轮为边界的自动阶段性记忆、segment 概念或长期事实记忆版本化模型。
+- 改动：新增记忆系统重构设计文档 `docs/superpowers/specs/2026-05-06-memory-system-redesign-design.md`，明确 segment 边界、同步图与异步图拆分、阶段性记忆/工作记忆/长期事实记忆的数据模型、固定 JSON 评估结构、提示词拆分、手动归档与自动阶段总结关系，以及对 `ReadingService`、`ChatRepository` 和 LLM prompt 的重构方向；在 `CONTRIBUTING.md` 追加本轮设计记录。
+- 验证：本轮为设计文档改动，未运行 pytest；通过人工复核文档结构、字段命名、边界条件和与现有仓库模块的映射关系确认内容一致。
+- 后续：待用户审阅并确认该 spec 后，再进入 implementation plan 阶段；本轮未开始代码实现，也未落地数据库表、LangGraph 节点或提示词模板。
+
 ### 2026-05-05 - 运行时业务文档统一进对象存储
 
 - 分支：`codex/store-runtime-artifacts-in-minio`
