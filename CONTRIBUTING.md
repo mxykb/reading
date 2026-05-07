@@ -62,6 +62,24 @@
 
 ## 处理记录
 
+### 2026-05-07 - 主题切换改为独立 token 配置层
+
+- 分支：`codex/stitch-theme-toggle`
+- 请求：用户希望明暗切换采用主流方案，不再让主题实现看起来像“写两套界面代码”，而是把主题做成两套配置，切换时只变更配置状态。
+- 背景：上一轮已经根据 Stitch 项目 `13610934974828210107` 接通了明暗切换，但 light/dark token 仍直接写在 `styles.css` 顶部，虽然没有复制界面结构，主题层和组件层还没有彻底分离。用户明确希望后续新界面沿用一套代码，只靠主题配置切换。
+- 改动：先调研并对照 MDN 的 `prefers-color-scheme`、`color-scheme`、CSS custom properties，以及 Tailwind 官方 dark mode 文档所采用的根选择器 + 持久化偏好模式，确认当前项目最适合继续走“根节点主题属性 + 语义 token”路线；随后按 TDD 更新 `tests/test_frontend.py`，要求四个页面统一加载独立的 `theme-tokens.css`、声明 `meta color-scheme`，并把暗色 token 断言从 `styles.css` 移出；新增 `src/app/web/assets/theme-tokens.css`，把 Stitch 浅色/暗色配色抽成独立主题配置层，保留 `:root / :root[data-theme="light"] / :root[data-theme="dark"]` 三段结构，并补一个 `prefers-color-scheme` 的脚本失效兜底；收缩 `src/app/web/assets/styles.css`，只保留布局和组件样式以及非主题尺寸变量；更新 `src/app/web/assets/theme.js`，补充系统主题识别、显式主题偏好持久化、`matchMedia` 监听和 `setThemePreference` 能力；同步更新 `login.html`、`index.html`、`archive.html`、`admin.html`，全部改为先加载 `theme.js`，再加载 `theme-tokens.css` 与 `styles.css`。
+- 验证：先运行 `uv run --no-sync pytest -q tests/test_frontend.py::test_frontend_login_page_and_assets`，确认新增 `theme-tokens.css` 断言在改动前失败；完成实现后重跑同一测试通过，再运行 `uv run --no-sync pytest -q tests/test_frontend.py tests/test_auth_login.py tests/test_admin_analytics.py`，结果为 `7 passed, 80 warnings`。额外使用本机已有的 `http://127.0.0.1:8018` 预览服务，通过 Playwright 实际验证“无持久化偏好时默认浅色、点击主题按钮后切到暗色、归档页和后续登录页继承已保存主题”，并新增 `output/playwright/theme-home-token-dark.png` 作为本轮重构后的界面复核图。
+- 后续：现在页面代码已经和主题配置彻底分层；如果后续继续吃 Stitch 新稿，优先只更新 `theme-tokens.css` 中的语义值，不要把颜色重新写回组件样式文件。
+
+### 2026-05-07 - 按 Stitch 稿落地主界面明暗主题切换
+
+- 分支：`codex/stitch-theme-toggle`
+- 请求：用户回到 `main` 后，提供 Stitch 项目 `13610934974828210107`，要求按其中最新的明暗切换图标和配色说明，为现有前端写一套可持久化的浅色/暗色主题切换功能。
+- 背景：当前主界面和归档页顶部只有明暗切换占位按钮，没有真正切换配色；登录页和后台虽然与主界面共用 `styles.css`，但没有统一的主题状态管理。开始改动前按约定执行 `git pull --ff-only`，但本地 `main` 的远端跟踪配置指向 `refs/heads/main`，而当前远端未返回该引用，因此拉取失败；本轮功能分支基于当前本地 `main` 切出继续开发。
+- 改动：先按 TDD 更新 `tests/test_frontend.py`，要求 `login/home/archive/admin` 全部引入共享主题脚本，主界面和归档页的顶部按钮改成真实 `data-theme-toggle`，并校验新增暗色 token；新增 `src/app/web/assets/theme.js`，统一管理主题读取、系统偏好兜底、`localStorage` 持久化、`reading-theme-change` 事件派发，以及 Stitch 风格的太阳/月亮图标切换；更新 `src/app/web/index.html`、`archive.html`、`login.html`、`admin.html`，在样式表前注入主题脚本，避免首屏明暗闪烁；更新 `src/app/web/assets/app.js` 与 `archive.js`，把顶部主题按钮从“功能正在实现中”占位改成真实切换逻辑，并通过状态位反馈“已切换到暗色/已切换到浅色”；重构 `src/app/web/assets/styles.css` 的颜色系统，补齐浅色/暗色语义变量，把工作台、归档页、登录页、帮助弹窗和后台统计页的主要面板、按钮、输入框、边线、阴影全部挂到同一组 token 上，暗色值以 Stitch 暗色稿中的 `#131313 / #1c1b1b / #d5c69d / #3c4e3a` 等为核心。
+- 验证：先运行 `uv run --no-sync pytest -q tests/test_frontend.py::test_frontend_login_page_and_assets`，确认主题脚本缺失时断言如预期失败；实现后运行 `uv run --no-sync pytest -q tests/test_frontend.py tests/test_auth_login.py tests/test_admin_analytics.py`，结果为 `7 passed, 80 warnings`，warnings 均为仓库既有的 LangGraph typing warning。额外使用本机已有的 `http://127.0.0.1:8018` 预览服务，以 Playwright 实际登录、切换主题、访问 `/archive` 与 `/__admin`，确认 `login -> home -> archive -> admin` 的主题状态可持续同步，并生成 `output/playwright/theme-login-light.png`、`theme-home-dark.png`、`theme-archive-dark.png`、`theme-admin-login-dark.png`、`theme-admin-dark.png`、`theme-login-dark-persisted.png` 供人工复核。
+- 后续：本轮没有继续调整布局结构，只补齐了 Stitch 指定配色下的主题状态流转；如果后续 Stitch 再细化暗色稿中的 hover、focus 或移动端主题表现，优先继续沿用 `theme.js + styles.css token` 这一套集中式方案收口。
+
 ### 2026-05-07 - 归档页按主界面统一骨架并改为分栏详情
 
 - 分支：`codex/archive-screen-from-stitch`

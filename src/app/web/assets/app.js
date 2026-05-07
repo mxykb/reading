@@ -9,6 +9,7 @@ const uploadInput = document.getElementById("document-file");
 const bookTitleInput = document.getElementById("book-title");
 const authorInput = document.getElementById("author");
 const messageInput = document.getElementById("message");
+const themeToggleBtn = document.getElementById("theme-toggle-btn");
 
 const chatStream = document.getElementById("chat-stream");
 const chatColumn = chatStream.querySelector(".reading-column") || chatStream;
@@ -53,14 +54,22 @@ function setStatus(text) {
   requestStatus.textContent = text;
 }
 
-// 视觉稿里保留了若干尚未接通业务的标签页入口，点击时统一提示“实现中”，避免用户误以为页面失效。
-function showComingSoon() {
+function showTemporaryStatus(text) {
   clearTemporaryStatusNotice();
-  requestStatus.textContent = "功能正在实现中";
+  requestStatus.textContent = text;
   statusNoticeTimer = window.setTimeout(() => {
     requestStatus.textContent = persistedStatusText;
     statusNoticeTimer = null;
   }, COMING_SOON_NOTICE_MS);
+}
+
+// 视觉稿里保留了若干尚未接通业务的标签页入口，点击时统一提示“实现中”，避免用户误以为页面失效。
+function showComingSoon() {
+  showTemporaryStatus("功能正在实现中");
+}
+
+function announceThemeChange(theme) {
+  showTemporaryStatus(theme === "dark" ? "已切换到暗色" : "已切换到浅色");
 }
 
 function setBusy(isBusy, label = "发送") {
@@ -603,6 +612,10 @@ archiveThreadBtn.addEventListener("click", archiveCurrentThread);
 uploadInput.addEventListener("change", uploadDocument);
 helpBtn.addEventListener("click", openHelpModal);
 logoutBtn.addEventListener("click", handleLogout);
+if (window.__readingTheme) {
+  // 主界面和归档页共用同一套主题状态，切换后立即持久化并同步到整站。
+  window.__readingTheme.initThemeToggle(themeToggleBtn, {onThemeChange: announceThemeChange});
+}
 comingSoonTriggers.forEach((trigger) => {
   trigger.addEventListener("click", showComingSoon);
 });

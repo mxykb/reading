@@ -78,6 +78,15 @@ function setArchiveStatus(text, persist = true) {
   }
 }
 
+function showTemporaryArchiveStatus(text) {
+  clearArchiveStatusNotice();
+  archiveRequestStatus.textContent = text;
+  archiveStatusTimer = window.setTimeout(() => {
+    archiveRequestStatus.textContent = archiveStatusText;
+    archiveStatusTimer = null;
+  }, COMING_SOON_NOTICE_MS);
+}
+
 function fetchWithTimeout(path, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
@@ -541,11 +550,11 @@ async function loadArchives() {
 }
 
 function showComingSoon() {
-  setArchiveStatus("功能正在实现中", false);
-  archiveStatusTimer = window.setTimeout(() => {
-    archiveRequestStatus.textContent = archiveStatusText;
-    archiveStatusTimer = null;
-  }, COMING_SOON_NOTICE_MS);
+  showTemporaryArchiveStatus("功能正在实现中");
+}
+
+function announceThemeChange(theme) {
+  showTemporaryArchiveStatus(theme === "dark" ? "已切换到暗色" : "已切换到浅色");
 }
 
 archiveSearchInput.addEventListener("input", () => {
@@ -563,7 +572,10 @@ archiveSortImportanceBtn.addEventListener("click", () => {
   refreshArchiveBoard();
 });
 
-archiveThemeToggleBtn.addEventListener("click", showComingSoon);
+if (window.__readingTheme) {
+  // 归档页和主界面共享同一份主题持久化状态，避免两页切换后出现色彩断层。
+  window.__readingTheme.initThemeToggle(archiveThemeToggleBtn, {onThemeChange: announceThemeChange});
+}
 archiveUserMenuBtn.addEventListener("click", showComingSoon);
 
 helpBtn.addEventListener("click", openHelpModal);

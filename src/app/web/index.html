@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <title>读书成长助手</title>
     <link rel="icon" type="image/png" href="/assets/favicon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -11,6 +12,8 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;600&display=swap"
       rel="stylesheet"
     />
+    <script src="/assets/theme.js"></script>
+    <link rel="stylesheet" href="/assets/theme-tokens.css" />
     <link rel="stylesheet" href="/assets/styles.css" />
   </head>
   <body>
@@ -86,7 +89,7 @@
               id="theme-toggle-btn"
               class="header-icon-button"
               type="button"
-              data-coming-soon="theme"
+              data-theme-toggle="true"
               aria-label="明暗切换"
             >
               <svg
@@ -94,11 +97,7 @@
                 data-header-icon="theme"
                 viewBox="0 0 24 24"
                 aria-hidden="true"
-              >
-                <path
-                  d="M12 3.75V5.5M12 18.5v1.75M5.46 5.46l1.24 1.24M17.3 17.3l1.24 1.24M3.75 12H5.5M18.5 12h1.75M5.46 18.54 6.7 17.3M17.3 6.7l1.24-1.24M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z"
-                />
-              </svg>
+              ></svg>
               <span class="visually-hidden">明暗切换</span>
             </button>
             <button

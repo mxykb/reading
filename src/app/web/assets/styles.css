@@ -1,19 +1,8 @@
+/*
+ * 页面样式只消费语义 token；真正的明暗主题配置在 theme-tokens.css 中维护。
+ * 这样布局与组件不需要复制两份，只在根节点切换 data-theme 即可。
+ */
 :root {
-  --bg: #f9f9fb;
-  --bg-strong: #ffffff;
-  --panel: #f3f3f5;
-  --panel-strong: #ffffff;
-  --panel-tint: #edeef0;
-  --line: rgba(119, 118, 123, 0.22);
-  --line-strong: rgba(119, 118, 123, 0.34);
-  --ink: #1a1c1d;
-  --muted: #626267;
-  --muted-soft: #868587;
-  --accent: #e8edea;
-  --accent-ink: #1b1b1d;
-  --danger: #ba1a1a;
-  --shadow-soft: 0 10px 30px rgba(0, 0, 0, 0.03);
-  --shadow-card: 0 22px 48px rgba(17, 18, 19, 0.06);
   --radius-sm: 12px;
   --radius-md: 18px;
   --radius-lg: 24px;
@@ -36,9 +25,9 @@ body {
   color: var(--ink);
   font-family: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   background:
-    radial-gradient(circle at top left, rgba(255, 255, 255, 0.92), transparent 36%),
-    radial-gradient(circle at bottom right, rgba(232, 237, 234, 0.5), transparent 30%),
-    linear-gradient(180deg, #fcfcfe 0%, var(--bg) 100%);
+    radial-gradient(circle at top left, color-mix(in srgb, var(--bg-strong) 92%, transparent), transparent 36%),
+    radial-gradient(circle at bottom right, color-mix(in srgb, var(--accent) 46%, transparent), transparent 30%),
+    linear-gradient(180deg, color-mix(in srgb, var(--bg-strong) 76%, var(--bg)) 0%, var(--bg) 100%);
 }
 
 body.modal-open {
@@ -80,7 +69,7 @@ textarea {
   width: 100%;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.88);
+  background: var(--field-bg);
   color: var(--ink);
   outline: none;
 }
@@ -88,8 +77,8 @@ textarea {
 input:focus,
 select:focus,
 textarea:focus {
-  border-color: rgba(3, 3, 4, 0.12);
-  box-shadow: 0 0 0 4px rgba(3, 3, 4, 0.04);
+  border-color: var(--field-focus-line);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--field-focus-line) 34%, transparent);
 }
 
 label {
@@ -141,9 +130,9 @@ label span {
   gap: 8px;
   border-radius: 999px;
   padding: 8px 14px;
-  border: 1px solid rgba(119, 118, 123, 0.14);
-  background: rgba(255, 255, 255, 0.74);
-  color: var(--muted);
+  border: 1px solid var(--line);
+  background: var(--pill-bg);
+  color: var(--pill-ink);
   font-size: 14px;
 }
 
@@ -176,8 +165,8 @@ label span {
 .login-card {
   padding: 64px 48px;
   border-radius: 20px;
-  background: rgba(255, 255, 255, 0.9);
-  border: 1px solid rgba(119, 118, 123, 0.08);
+  background: color-mix(in srgb, var(--overlay-panel) 96%, transparent);
+  border: 1px solid var(--line);
   box-shadow: var(--shadow-card);
   display: grid;
   gap: 40px;
@@ -215,14 +204,14 @@ label span {
 .login-form input {
   padding: 12px 16px;
   font-size: 16px;
-  background: #f4f4f6;
+  background: var(--field-bg-strong);
 }
 
 .login-form button {
   min-height: 48px;
   border-radius: 12px;
-  background: #030304;
-  color: #fff;
+  background: var(--primary-bg);
+  color: var(--primary-ink);
   font-size: 16px;
   font-weight: 500;
 }
@@ -268,8 +257,8 @@ label span {
   flex-direction: column;
   gap: 24px;
   padding: 40px 16px 24px;
-  border-right: 1px solid rgba(119, 118, 123, 0.12);
-  background: rgba(255, 255, 255, 0.58);
+  border-right: 1px solid var(--line);
+  background: var(--glass);
   backdrop-filter: blur(18px);
 }
 
@@ -313,11 +302,11 @@ label span {
 
 .rail-item.active {
   color: var(--accent-ink);
-  background: rgba(224, 223, 228, 0.82);
+  background: var(--accent);
 }
 
 .rail-item:hover {
-  background: rgba(255, 255, 255, 0.6);
+  background: var(--panel-hover);
 }
 
 .rail-footer {
@@ -325,7 +314,7 @@ label span {
   display: grid;
   gap: 8px;
   padding-top: 20px;
-  border-top: 1px solid rgba(119, 118, 123, 0.12);
+  border-top: 1px solid var(--line);
 }
 
 .quiet-button {
@@ -342,13 +331,13 @@ label span {
 }
 
 .quiet-button:hover {
-  background: rgba(255, 255, 255, 0.6);
+  background: var(--panel-hover);
 }
 
 .context-panel {
   padding: 40px 24px 32px;
-  border-right: 1px solid rgba(119, 118, 123, 0.1);
-  background: rgba(243, 243, 245, 0.82);
+  border-right: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
 }
 
 .context-panel-inner {
@@ -383,7 +372,7 @@ label span {
 
 .meta-grid input {
   padding: 12px 16px;
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--field-bg-strong);
   font-size: 16px;
 }
 
@@ -407,15 +396,15 @@ label span {
 }
 
 .primary-action {
-  background: #030304;
-  color: #fff;
+  background: var(--primary-bg);
+  color: var(--primary-ink);
 }
 
 .secondary-action,
 .upload-button {
-  background: rgba(255, 255, 255, 0.5);
-  color: var(--muted);
-  border: 1px solid rgba(119, 118, 123, 0.08);
+  background: var(--secondary-bg);
+  color: var(--secondary-ink);
+  border: 1px solid var(--secondary-border);
 }
 
 .secondary-action.is-active {
@@ -446,9 +435,9 @@ label span {
   height: 32px;
   padding: 0 10px;
   border-radius: 999px;
-  border: 1px solid rgba(119, 118, 123, 0.14);
-  color: var(--muted);
-  background: rgba(255, 255, 255, 0.74);
+  border: 1px solid var(--line);
+  color: var(--pill-ink);
+  background: var(--pill-bg);
   font-size: 12px;
 }
 
@@ -476,16 +465,16 @@ label span {
   text-align: left;
   border-radius: 12px;
   padding: 16px;
-  border: 1px solid rgba(119, 118, 123, 0.08);
-  background: rgba(255, 255, 255, 0.65);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel-strong) 92%, transparent);
   display: grid;
   gap: 4px;
   color: var(--ink);
 }
 
 .session-item-wrap.active .session-item {
-  border-color: rgba(3, 3, 4, 0.12);
-  background: rgba(255, 255, 255, 0.92);
+  border-color: var(--line-strong);
+  background: var(--panel-strong);
   box-shadow: var(--shadow-soft);
 }
 
@@ -595,8 +584,8 @@ label span {
   justify-content: space-between;
   gap: 18px;
   padding: 0 40px;
-  border-bottom: 1px solid rgba(119, 118, 123, 0.1);
-  background: rgba(249, 249, 251, 0.82);
+  border-bottom: 1px solid var(--line);
+  background: var(--glass-strong);
   backdrop-filter: blur(20px);
 }
 
@@ -619,8 +608,8 @@ label span {
   width: 36px;
   height: 36px;
   border-radius: 999px;
-  border: 1px solid rgba(119, 118, 123, 0.12);
-  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel-strong) 94%, transparent);
   color: var(--muted);
   display: inline-flex;
   align-items: center;
@@ -632,6 +621,10 @@ label span {
 .header-avatar {
   color: var(--ink);
   font-weight: 600;
+}
+
+.header-icon-button[data-theme-mode="dark"] {
+  color: var(--primary-bg);
 }
 
 .header-icon-svg {
@@ -647,7 +640,7 @@ label span {
 
 .header-icon-button:hover,
 .header-avatar:hover {
-  background: rgba(243, 243, 245, 0.96);
+  background: var(--panel-hover-strong);
 }
 
 .chat-stream {
@@ -707,8 +700,8 @@ label span {
   width: min(720px, calc(100% - 48px));
   padding: 24px;
   border-radius: 20px;
-  border: 1px solid rgba(119, 118, 123, 0.1);
-  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid var(--message-user-line);
+  background: var(--message-user-bg);
   box-shadow: var(--shadow-soft);
 }
 
@@ -717,7 +710,7 @@ label span {
   bottom: 0;
   z-index: 15;
   padding: 24px 24px 24px;
-  background: linear-gradient(180deg, rgba(249, 249, 251, 0) 0%, rgba(249, 249, 251, 0.9) 22%, var(--bg) 100%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 0%, transparent) 0%, color-mix(in srgb, var(--bg) 90%, transparent) 22%, var(--bg) 100%);
 }
 
 .composer-wrap {
@@ -730,8 +723,8 @@ label span {
   gap: 16px;
   padding: 16px;
   border-radius: 20px;
-  border: 1px solid rgba(119, 118, 123, 0.14);
-  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel-strong) 96%, transparent);
   box-shadow: var(--shadow-card);
 }
 
@@ -753,7 +746,7 @@ label span {
   justify-content: space-between;
   gap: 18px;
   padding-top: 14px;
-  border-top: 1px solid rgba(119, 118, 123, 0.08);
+  border-top: 1px solid var(--line);
 }
 
 .composer-tools {
@@ -770,8 +763,8 @@ label span {
   min-height: 36px;
   padding: 0 14px;
   border-radius: 12px;
-  background: rgba(243, 243, 245, 0.9);
-  border: 1px solid rgba(119, 118, 123, 0.08);
+  background: var(--tool-chip-bg);
+  border: 1px solid var(--line);
   font-size: 14px;
 }
 
@@ -786,8 +779,8 @@ label span {
   min-height: 48px;
   padding: 0 24px;
   border-radius: 12px;
-  background: #030304;
-  color: #fff;
+  background: var(--primary-bg);
+  color: var(--primary-ink);
   font-size: 16px;
   font-weight: 600;
 }
@@ -978,8 +971,8 @@ label span {
   gap: 20px;
   padding: 28px;
   border-radius: 24px;
-  border: 1px solid rgba(119, 118, 123, 0.08);
-  background: rgba(255, 255, 255, 0.84);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel-strong) 94%, transparent);
   box-shadow: var(--shadow-soft);
 }
 
@@ -1870,7 +1863,7 @@ label span {
 .help-modal-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(249, 249, 251, 0.54);
+  background: var(--overlay-backdrop);
   backdrop-filter: blur(16px);
 }
 
@@ -1882,8 +1875,8 @@ label span {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   border-radius: 26px;
-  border: 1px solid rgba(119, 118, 123, 0.1);
-  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--line);
+  background: var(--overlay-panel);
   box-shadow: var(--shadow-card);
   overflow: hidden;
 }
@@ -1894,8 +1887,8 @@ label span {
   justify-content: space-between;
   gap: 20px;
   padding: 24px 28px 20px;
-  border-bottom: 1px solid rgba(119, 118, 123, 0.08);
-  background: rgba(249, 249, 251, 0.74);
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--glass-strong) 92%, transparent);
   backdrop-filter: blur(18px);
 }
 
@@ -1919,9 +1912,9 @@ label span {
   min-height: 40px;
   padding: 0 16px;
   border-radius: 999px;
-  border: 1px solid rgba(119, 118, 123, 0.12);
-  background: rgba(255, 255, 255, 0.84);
-  color: var(--muted);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel-strong) 96%, transparent);
+  color: var(--secondary-ink);
   font-size: 14px;
 }
 
@@ -2012,8 +2005,8 @@ label span {
 .help-manual-document code {
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(243, 243, 245, 0.92);
-  border: 1px solid rgba(119, 118, 123, 0.08);
+  background: var(--tool-chip-bg);
+  border: 1px solid var(--line);
   font-family: "SFMono-Regular", Consolas, Menlo, monospace;
   font-size: 0.92em;
 }
@@ -2028,7 +2021,7 @@ label span {
   width: 100%;
   display: block;
   border-radius: 18px;
-  border: 1px solid rgba(119, 118, 123, 0.08);
+  border: 1px solid var(--line);
   box-shadow: var(--shadow-soft);
 }
 
@@ -2056,8 +2049,8 @@ label span {
   flex-direction: column;
   gap: 24px;
   padding: 40px 16px 24px;
-  border-right: 1px solid rgba(119, 118, 123, 0.12);
-  background: rgba(255, 255, 255, 0.62);
+  border-right: 1px solid var(--line);
+  background: var(--glass);
   backdrop-filter: blur(18px);
 }
 
@@ -2084,15 +2077,15 @@ label span {
 
 .admin-login input {
   padding: 12px 16px;
-  background: rgba(255, 255, 255, 0.9);
+  background: var(--field-bg-strong);
   font-size: 16px;
 }
 
 .admin-login button {
   min-height: 48px;
   border-radius: 12px;
-  background: #030304;
-  color: #fff;
+  background: var(--primary-bg);
+  color: var(--primary-ink);
   font-size: 16px;
 }
 
@@ -2111,16 +2104,17 @@ label span {
   text-align: left;
   padding: 16px;
   border-radius: 12px;
-  border: 1px solid rgba(119, 118, 123, 0.08);
-  background: rgba(255, 255, 255, 0.68);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel-strong) 92%, transparent);
   color: var(--ink);
   display: grid;
   gap: 4px;
 }
 
 .admin-list-item.active {
-  background: rgba(224, 223, 228, 0.82);
-  border-color: rgba(3, 3, 4, 0.12);
+  background: var(--accent);
+  border-color: var(--line-strong);
+  color: var(--accent-ink);
 }
 
 .admin-list-item span {
@@ -2173,8 +2167,8 @@ label span {
 .admin-stats > div {
   border-radius: 12px;
   padding: 20px 22px;
-  background: rgba(255, 255, 255, 0.88);
-  border: 1px solid rgba(119, 118, 123, 0.08);
+  background: color-mix(in srgb, var(--panel-strong) 96%, transparent);
+  border: 1px solid var(--line);
   box-shadow: var(--shadow-soft);
   display: grid;
   gap: 10px;
@@ -2209,8 +2203,8 @@ label span {
 .admin-turn {
   border-radius: 20px;
   padding: 22px 24px;
-  background: rgba(255, 255, 255, 0.88);
-  border: 1px solid rgba(119, 118, 123, 0.08);
+  background: color-mix(in srgb, var(--panel-strong) 96%, transparent);
+  border: 1px solid var(--line);
   box-shadow: var(--shadow-soft);
   display: grid;
   gap: 16px;
@@ -2230,9 +2224,9 @@ label span {
   min-height: 30px;
   padding: 0 12px;
   border-radius: 999px;
-  background: rgba(243, 243, 245, 0.9);
+  background: var(--tool-chip-bg);
   color: var(--muted);
-  border: 1px solid rgba(119, 118, 123, 0.08);
+  border: 1px solid var(--line);
   font-size: 12px;
   letter-spacing: 0.05em;
 }
@@ -2274,8 +2268,8 @@ label span {
 .admin-panel {
   border-radius: 12px;
   padding: 22px 22px 20px;
-  background: rgba(255, 255, 255, 0.88);
-  border: 1px solid rgba(119, 118, 123, 0.08);
+  background: color-mix(in srgb, var(--panel-strong) 96%, transparent);
+  border: 1px solid var(--line);
   box-shadow: var(--shadow-soft);
   display: grid;
   gap: 16px;
@@ -2314,8 +2308,8 @@ label span {
 .admin-record-item {
   border-radius: 12px;
   padding: 16px 18px;
-  background: rgba(243, 243, 245, 0.75);
-  border: 1px solid rgba(119, 118, 123, 0.08);
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  border: 1px solid var(--line);
   display: grid;
   gap: 12px;
 }

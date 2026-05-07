@@ -29,6 +29,9 @@ def test_frontend_login_page_and_assets() -> None:
     assert login_page.status_code == 200
     assert "读书成长助手" in login_page.text
     assert "/assets/favicon.png" in login_page.text
+    assert "/assets/theme.js" in login_page.text
+    assert "/assets/theme-tokens.css" in login_page.text
+    assert '<meta name="color-scheme" content="light dark"' in login_page.text
     assert "login-card" in login_page.text
 
     favicon = client.get("/assets/favicon.png")
@@ -46,6 +49,9 @@ def test_frontend_login_page_and_assets() -> None:
     home_page = client.get("/", follow_redirects=False)
     assert home_page.status_code == 200
     assert "/assets/favicon.png" in home_page.text
+    assert "/assets/theme.js" in home_page.text
+    assert "/assets/theme-tokens.css" in home_page.text
+    assert '<meta name="color-scheme" content="light dark"' in home_page.text
     assert "brand-mark" not in home_page.text
     assert "workspace-shell" in home_page.text
     assert "context-panel" in home_page.text
@@ -62,9 +68,11 @@ def test_frontend_login_page_and_assets() -> None:
     assert "帮助" in home_page.text
     assert "退出登录" in home_page.text
     assert 'id="theme-toggle-btn"' in home_page.text
+    assert 'data-theme-toggle="true"' in home_page.text
     assert 'id="user-menu-btn"' in home_page.text
     assert 'data-header-icon="theme"' in home_page.text
     assert 'data-header-icon="user"' in home_page.text
+    assert 'data-coming-soon="theme"' not in home_page.text
     assert 'id="help-btn"' in home_page.text
     assert 'id="help-modal"' in home_page.text
     assert 'id="help-modal-close"' in home_page.text
@@ -79,6 +87,9 @@ def test_frontend_login_page_and_assets() -> None:
 
     archive_page = client.get("/archive", follow_redirects=False)
     assert archive_page.status_code == 200
+    assert "/assets/theme.js" in archive_page.text
+    assert "/assets/theme-tokens.css" in archive_page.text
+    assert '<meta name="color-scheme" content="light dark"' in archive_page.text
     assert "workspace-shell" in archive_page.text
     assert "app-rail" in archive_page.text
     assert "context-panel" in archive_page.text
@@ -99,9 +110,11 @@ def test_frontend_login_page_and_assets() -> None:
     assert "帮助" in archive_page.text
     assert "退出登录" in archive_page.text
     assert 'id="archive-theme-toggle-btn"' in archive_page.text
+    assert 'data-theme-toggle="true"' in archive_page.text
     assert 'id="archive-user-menu-btn"' in archive_page.text
     assert 'data-header-icon="theme"' in archive_page.text
     assert 'data-header-icon="user"' in archive_page.text
+    assert 'data-coming-soon="theme"' not in archive_page.text
     assert '<p id="archive-request-status" class="status-pill">就绪</p>' in archive_page.text
     assert 'id="archive-list"' in archive_page.text
     assert 'id="archive-search"' in archive_page.text
@@ -122,6 +135,10 @@ def test_frontend_login_page_and_assets() -> None:
     assert app_script.status_code == 200
     assert "/ws/chat" in app_script.text
     assert "new WebSocket" in app_script.text
+    assert "window.__readingTheme" in app_script.text
+    assert "initThemeToggle" in app_script.text
+    assert "已切换到暗色" in app_script.text
+    assert "已切换到浅色" in app_script.text
     assert "__admin" not in app_script.text
     assert "api-base" not in app_script.text
     assert "thread-id" not in app_script.text
@@ -149,12 +166,36 @@ def test_frontend_login_page_and_assets() -> None:
     archive_script = client.get("/assets/archive.js")
     assert archive_script.status_code == 200
     assert "/archives" in archive_script.text
+    assert "window.__readingTheme" in archive_script.text
+    assert "initThemeToggle" in archive_script.text
+    assert "已切换到暗色" in archive_script.text
+    assert "已切换到浅色" in archive_script.text
     assert "/?thread_id=${encodeURIComponent(archive.source_session_id)}" in archive_script.text
     assert "/threads/${encodeURIComponent(threadId)}/messages" in archive_script.text
     assert "/help/user-manual" in archive_script.text
     assert "loadArchives" in archive_script.text
     assert "renderArchiveDetail" in archive_script.text
     assert "loadArchiveThreadMessages" in archive_script.text
+
+    theme_script = client.get("/assets/theme.js")
+    assert theme_script.status_code == 200
+    assert "THEME_STORAGE_KEY" in theme_script.text
+    assert "reading-theme-change" in theme_script.text
+    assert 'data-theme="dark"' not in theme_script.text
+    assert "applyThemePreference" in theme_script.text
+    assert "toggleTheme" in theme_script.text
+    assert "matchMedia" in theme_script.text
+    assert "setThemePreference" in theme_script.text
+
+    theme_tokens = client.get("/assets/theme-tokens.css")
+    assert theme_tokens.status_code == 200
+    tokens_text = theme_tokens.text.replace("\r\n", "\n")
+    assert ':root,\n:root[data-theme="light"] {' in tokens_text
+    assert ':root[data-theme="dark"] {' in tokens_text
+    assert '--bg: #131313;' in tokens_text
+    assert '--accent: #3c4e3a;' in tokens_text
+    assert 'color-scheme: dark;' in tokens_text
+    assert '@media (prefers-color-scheme: dark)' in tokens_text
 
     help_html = client.get("/help/user-manual")
     assert help_html.status_code == 200
@@ -170,6 +211,10 @@ def test_frontend_login_page_and_assets() -> None:
     styles = client.get("/assets/styles.css")
     assert styles.status_code == 200
     styles_text = styles.text.replace("\r\n", "\n")
+    assert ':root[data-theme="dark"] {' not in styles_text
+    assert '--bg: #131313;' not in styles_text
+    assert '--accent: #3c4e3a;' not in styles_text
+    assert '.header-icon-button[data-theme-mode="dark"]' in styles_text
     assert '--context-width: 320px;' in styles_text
     assert ".workspace-shell {\n  min-height: 100vh;\n  display: grid;\n  grid-template-columns: var(--rail-width) var(--context-width) minmax(0, 1fr);" in styles_text
     assert ".archive-context-panel .context-panel-inner {\n  gap: 28px;" in styles_text
@@ -189,6 +234,9 @@ def test_frontend_login_page_and_assets() -> None:
     assert "admin-app" in admin_page.text
     assert "admin-shell" in admin_page.text
     assert "/assets/favicon.png" in admin_page.text
+    assert "/assets/theme.js" in admin_page.text
+    assert "/assets/theme-tokens.css" in admin_page.text
+    assert '<meta name="color-scheme" content="light dark"' in admin_page.text
     assert "brand-mark" not in admin_page.text
 
     admin_script = client.get("/assets/admin.js")

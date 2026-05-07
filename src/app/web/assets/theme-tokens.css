@@ -1,0 +1,123 @@
+/*
+ * 主题层只负责“配色配置”，不承载页面布局。
+ * 组件样式统一消费这些语义 token，这样切换主题时不需要复制一套界面代码。
+ */
+
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f9f9fb;
+  --bg-strong: #ffffff;
+  --panel: #f3f3f5;
+  --panel-strong: #ffffff;
+  --panel-tint: #edeef0;
+  --panel-hover: rgba(255, 255, 255, 0.6);
+  --panel-hover-strong: rgba(243, 243, 245, 0.96);
+  --glass: rgba(255, 255, 255, 0.58);
+  --glass-strong: rgba(249, 249, 251, 0.82);
+  --field-bg: rgba(255, 255, 255, 0.88);
+  --field-bg-strong: rgba(255, 255, 255, 0.92);
+  --field-focus-line: rgba(3, 3, 4, 0.12);
+  --line: rgba(119, 118, 123, 0.22);
+  --line-strong: rgba(119, 118, 123, 0.34);
+  --ink: #1a1c1d;
+  --muted: #5e5e63;
+  --muted-soft: #86868b;
+  --accent: #e8edea;
+  --accent-ink: #1b1b1d;
+  --primary-bg: #030304;
+  --primary-ink: #ffffff;
+  --secondary-bg: rgba(255, 255, 255, 0.5);
+  --secondary-ink: #5e5e63;
+  --secondary-border: rgba(119, 118, 123, 0.08);
+  --pill-bg: rgba(255, 255, 255, 0.74);
+  --pill-ink: #5e5e63;
+  --overlay-backdrop: rgba(249, 249, 251, 0.54);
+  --overlay-panel: rgba(255, 255, 255, 0.94);
+  --message-user-bg: rgba(255, 255, 255, 0.78);
+  --message-user-line: rgba(119, 118, 123, 0.1);
+  --tool-chip-bg: rgba(243, 243, 245, 0.9);
+  --danger: #ba1a1a;
+  --shadow-soft: 0 10px 30px rgba(0, 0, 0, 0.03);
+  --shadow-card: 0 22px 48px rgba(17, 18, 19, 0.06);
+}
+
+/*
+ * 当脚本不可用时，仍然优先跟随系统深色偏好。
+ * 一旦 theme.js 写入 data-theme，显式主题配置会接管这里的兜底结果。
+ */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --bg: #131313;
+    --bg-strong: #0e0e0e;
+    --panel: #1c1b1b;
+    --panel-strong: #201f1f;
+    --panel-tint: #2a2a2a;
+    --panel-hover: rgba(42, 42, 42, 0.9);
+    --panel-hover-strong: rgba(53, 53, 52, 0.96);
+    --glass: rgba(19, 19, 19, 0.94);
+    --glass-strong: rgba(19, 19, 19, 0.82);
+    --field-bg: rgba(32, 31, 31, 0.92);
+    --field-bg-strong: rgba(28, 27, 27, 0.96);
+    --field-focus-line: rgba(213, 198, 157, 0.22);
+    --line: rgba(75, 70, 60, 0.42);
+    --line-strong: rgba(150, 144, 132, 0.38);
+    --ink: #e5e2e1;
+    --muted: #cdc6b8;
+    --muted-soft: #969084;
+    --accent: #3c4e3a;
+    --accent-ink: #aabea5;
+    --primary-bg: #d5c69d;
+    --primary-ink: #393012;
+    --secondary-bg: #353534;
+    --secondary-ink: #e5e2e1;
+    --secondary-border: rgba(75, 70, 60, 0.4);
+    --pill-bg: rgba(32, 31, 31, 0.92);
+    --pill-ink: #cdc6b8;
+    --overlay-backdrop: rgba(19, 19, 19, 0.58);
+    --overlay-panel: rgba(28, 27, 27, 0.96);
+    --message-user-bg: rgba(32, 31, 31, 0.96);
+    --message-user-line: rgba(75, 70, 60, 0.42);
+    --tool-chip-bg: rgba(53, 53, 52, 0.92);
+    --shadow-soft: 0 10px 30px rgba(0, 0, 0, 0.4);
+    --shadow-card: 0 24px 48px rgba(0, 0, 0, 0.36);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #131313;
+  --bg-strong: #0e0e0e;
+  --panel: #1c1b1b;
+  --panel-strong: #201f1f;
+  --panel-tint: #2a2a2a;
+  --panel-hover: rgba(42, 42, 42, 0.9);
+  --panel-hover-strong: rgba(53, 53, 52, 0.96);
+  --glass: rgba(19, 19, 19, 0.94);
+  --glass-strong: rgba(19, 19, 19, 0.82);
+  --field-bg: rgba(32, 31, 31, 0.92);
+  --field-bg-strong: rgba(28, 27, 27, 0.96);
+  --field-focus-line: rgba(213, 198, 157, 0.22);
+  --line: rgba(75, 70, 60, 0.42);
+  --line-strong: rgba(150, 144, 132, 0.38);
+  --ink: #e5e2e1;
+  --muted: #cdc6b8;
+  --muted-soft: #969084;
+  --accent: #3c4e3a;
+  --accent-ink: #aabea5;
+  --primary-bg: #d5c69d;
+  --primary-ink: #393012;
+  --secondary-bg: #353534;
+  --secondary-ink: #e5e2e1;
+  --secondary-border: rgba(75, 70, 60, 0.4);
+  --pill-bg: rgba(32, 31, 31, 0.92);
+  --pill-ink: #cdc6b8;
+  --overlay-backdrop: rgba(19, 19, 19, 0.58);
+  --overlay-panel: rgba(28, 27, 27, 0.96);
+  --message-user-bg: rgba(32, 31, 31, 0.96);
+  --message-user-line: rgba(75, 70, 60, 0.42);
+  --tool-chip-bg: rgba(53, 53, 52, 0.92);
+  --shadow-soft: 0 10px 30px rgba(0, 0, 0, 0.4);
+  --shadow-card: 0 24px 48px rgba(0, 0, 0, 0.36);
+}
