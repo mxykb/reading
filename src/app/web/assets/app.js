@@ -2,6 +2,7 @@ const form = document.getElementById("chat-form");
 const submitBtn = document.getElementById("submit-btn");
 const newThreadBtn = document.getElementById("new-thread-btn");
 const archiveThreadBtn = document.getElementById("archive-thread-btn");
+const helpBtn = document.getElementById("help-btn");
 const logoutBtn = document.getElementById("logout-btn");
 const uploadInput = document.getElementById("document-file");
 
@@ -17,13 +18,19 @@ const archivesList = document.getElementById("archives-list");
 const archivesCount = document.getElementById("archives-count");
 const requestStatus = document.getElementById("request-status");
 const comingSoonTriggers = document.querySelectorAll("[data-coming-soon]");
+const helpModal = document.getElementById("help-modal");
+const helpModalBody = document.getElementById("help-modal-body");
+const helpModalClose = document.getElementById("help-modal-close");
 
 const DEFAULT_TIMEOUT_MS = 130000;
 const COMING_SOON_NOTICE_MS = 2200;
+const HELP_MANUAL_ENDPOINT = "/help/user-manual";
 // 主界面不暴露 thread_id 输入框，当前会话只在前端状态中维护。
 let currentThreadId = "";
 let persistedStatusText = requestStatus.textContent || "就绪";
 let statusNoticeTimer = null;
+let helpManualLoaded = false;
+let helpManualLoadPromise = null;
 
 function ensureThreadId() {
   if (currentThreadId) {
@@ -88,6 +95,68 @@ function buildWebSocketUrl(path) {
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   const host = window.location.host || "127.0.0.1:8000";
   return `${protocol}//${host}${path}`;
+}
+
+function showHelpModalLoading() {
+  helpModalBody.innerHTML = '<p class="help-modal-loading">正在加载说明书...</p>';
+}
+
+function showHelpModalError(detail) {
+  helpModalBody.innerHTML = `
+    <div class="help-modal-state">
+      <p>读取说明书失败：${safeText(detail)}</p>
+      <button type="button" class="secondary-action help-modal-retry" data-help-retry="true">重新加载</button>
+    </div>
+  `;
+}
+
+// 帮助弹窗直接读取仓库里的用户手册渲染结果，避免前端维护另一份说明文案。
+async function loadHelpManualContent(forceReload = false) {
+  if (helpManualLoaded && !forceReload) {
+    return;
+  }
+  if (helpManualLoadPromise && !forceReload) {
+    return helpManualLoadPromise;
+  }
+
+  showHelpModalLoading();
+  helpManualLoadPromise = (async () => {
+    try {
+      const response = await fetchWithTimeout(HELP_MANUAL_ENDPOINT, {}, 30000);
+      if (response.status === 401) {
+        window.location.href = "/login";
+        return;
+      }
+      if (!response.ok) {
+        throw new Error("无法读取用户手册");
+      }
+      helpModalBody.innerHTML = await response.text();
+      helpManualLoaded = true;
+    } catch (error) {
+      helpManualLoaded = false;
+      showHelpModalError(error instanceof Error ? error.message : "unknown error");
+      throw error;
+    } finally {
+      helpManualLoadPromise = null;
+    }
+  })();
+  return helpManualLoadPromise;
+}
+
+function openHelpModal() {
+  helpModal.hidden = false;
+  document.body.classList.add("modal-open");
+  helpModalClose.focus({preventScroll: true});
+  void loadHelpManualContent();
+}
+
+function closeHelpModal() {
+  if (helpModal.hidden) {
+    return;
+  }
+  helpModal.hidden = true;
+  document.body.classList.remove("modal-open");
+  helpBtn.focus({preventScroll: true});
 }
 
 // 所有普通 HTTP 请求统一走同一个超时包装，避免接口卡住后界面一直没有反馈。
@@ -575,9 +644,34 @@ form.addEventListener("submit", submitChat);
 newThreadBtn.addEventListener("click", () => startNewThread());
 archiveThreadBtn.addEventListener("click", archiveCurrentThread);
 uploadInput.addEventListener("change", uploadDocument);
+helpBtn.addEventListener("click", openHelpModal);
 logoutBtn.addEventListener("click", handleLogout);
 comingSoonTriggers.forEach((trigger) => {
   trigger.addEventListener("click", showComingSoon);
+});
+helpModalClose.addEventListener("click", closeHelpModal);
+helpModal.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) {
+    return;
+  }
+  if (target.dataset.helpClose === "backdrop") {
+    closeHelpModal();
+  }
+});
+helpModalBody.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) {
+    return;
+  }
+  if (target.closest("[data-help-retry='true']")) {
+    void loadHelpManualContent(true);
+  }
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !helpModal.hidden) {
+    closeHelpModal();
+  }
 });
 
 startNewThread();

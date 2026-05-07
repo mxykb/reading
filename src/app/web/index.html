@@ -31,6 +31,9 @@
         </nav>
 
         <div class="rail-footer">
+          <button id="help-btn" type="button" class="quiet-button">
+            <span>帮助</span>
+          </button>
           <button id="logout-btn" type="button" class="quiet-button">
             <span>退出登录</span>
           </button>
@@ -120,6 +123,23 @@
         </footer>
       </section>
     </main>
+
+    <div id="help-modal" class="help-modal" hidden>
+      <div class="help-modal-backdrop" data-help-close="backdrop"></div>
+      <section class="help-modal-panel" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
+        <header class="help-modal-header">
+          <div>
+            <p class="eyebrow">Help</p>
+            <h2 id="help-modal-title">用户手册</h2>
+            <p class="help-modal-subtitle">直接查看当前版本的使用说明。</p>
+          </div>
+          <button id="help-modal-close" type="button" class="help-modal-close">关闭</button>
+        </header>
+        <div id="help-modal-body" class="help-modal-body">
+          <p class="help-modal-loading">正在加载说明书...</p>
+        </div>
+      </section>
+    </div>
 
     <script src="/assets/app.js" defer></script>
   </body>

@@ -62,6 +62,15 @@
 
 ## 处理记录
 
+### 2026-05-07 - 主界面增加帮助按钮与用户手册弹窗
+
+- 分支：`codex/windows-local-deployment`
+- 请求：用户要求按 Stitch 的底部帮助位，在主工作台增加一个 `Help/帮助` 按钮，点击后以弹窗形式直接展示 `docs/user-manual.md`，并支持关闭弹窗，整体风格保持与现有 UI 接近。
+- 背景：当前主界面左下只保留了 `退出登录`，没有帮助入口；`docs/user-manual.md` 已经是最新的用户说明，但前端没有内置查看能力，也没有对 `docs/images/user-manual/` 下截图做可访问路由。
+- 改动：在 `src/app/web/index.html` 新增左下 `帮助` 按钮和帮助弹窗结构；在 `src/app/web/assets/app.js` 增加手册加载、首次懒加载缓存、关闭按钮、点击遮罩关闭、`Esc` 关闭和失败重试逻辑；在 `src/app/web/assets/styles.css` 新增帮助弹窗与手册阅读样式；新增 `src/app/services/help_manual.py`，以轻量 Markdown 渲染器把 `docs/user-manual.md` 转成 HTML 片段，并在 `src/app/api/routes.py` 增加 `/help/user-manual` 和 `/help/assets/{asset_path}` 两个受登录保护的接口；同步更新 `tests/test_frontend.py`，覆盖帮助按钮、弹窗骨架、手册 HTML 接口和截图资源访问。
+- 验证：先按 TDD 方式补充 `tests/test_frontend.py` 并运行 `uv run --no-sync pytest -q tests/test_frontend.py::test_frontend_login_page_and_assets`，确认新断言先失败；实现后重跑该测试通过。随后运行 `uv run --no-sync pytest -q tests/test_frontend.py tests/test_auth_login.py tests/test_admin_analytics.py`，结果为 7 passed、80 warnings。额外使用临时 `runtime/manual-help-config.yaml` 以 `memory/local + LLM_BACKEND=mock` 启动本地服务 `http://127.0.0.1:8017`，通过 Playwright 实际登录、点击 `帮助`、确认手册正文与截图加载、再点击 `关闭` 验证弹窗行为，并保存 `output/playwright/help-button-page.png`、`help-modal-open.png` 供人工复核。
+- 后续：当前帮助弹窗使用的是项目内轻量 Markdown 渲染器，已覆盖现有用户手册的标题、列表、段落、行内代码和图片；如果后续手册格式明显扩展为表格、引用块或更复杂嵌套结构，可再考虑引入更完整的 Markdown 渲染方案。
+
 ### 2026-05-06 - 更新用户手册并重拍最新界面截图
 
 - 分支：`codex/update-user-manual-new-screenshots`
