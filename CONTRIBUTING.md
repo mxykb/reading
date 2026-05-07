@@ -62,6 +62,15 @@
 
 ## 处理记录
 
+### 2026-05-07 - 修复帮助弹窗读取说明书失败（镜像缺失 docs）
+
+- 分支：`codex/linux-local-deployment`
+- 请求：排查并修复前端点击“帮助”后提示“读取说明书失败”的问题。
+- 背景：帮助接口 `/help/user-manual` 在后端会读取 `docs/user-manual.md`；但镜像构建时 `.dockerignore` 排除了 `docs`，导致容器内 `/app/docs` 缺失。
+- 改动：修改 `.dockerignore`，移除对 `docs` 的排除，确保用户手册和手册截图资源进入镜像；重建并重启 `reading-app` 容器。
+- 验证：容器内已存在 `/app/docs/user-manual.md`；登录后访问 `/help/user-manual` 返回 `200` 且正确输出手册 HTML；访问 `/help/assets/images/user-manual/login.png` 返回 `200`，图片可读。
+- 后续：如需继续减小镜像体积，可后续改为保留 `docs` 的同时只显式包含 `user-manual.md` 与 `docs/images/user-manual/`。
+
 ### 2026-05-07 - 规范代码分支合并流程并同步 Windows 部署分支
 
 - 分支：`codex/help-manual-modal`
