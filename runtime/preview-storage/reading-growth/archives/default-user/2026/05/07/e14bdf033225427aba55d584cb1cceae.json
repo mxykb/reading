@@ -1,0 +1,18 @@
+{
+  "id": "e14bdf033225427aba55d584cb1cceae",
+  "user_id": "default-user",
+  "source_session_id": "preview-thread-1",
+  "source_session_title": "我在读《瓦尔登湖》，现在最想抓住的是梭罗把生活压到最简之后，到底换来了什么自由。",
+  "book_title": "瓦尔登湖",
+  "author": "梭罗",
+  "title": "阶段性归档 · 05-07 · 我在读《瓦尔登湖》，现在最想抓住的是梭罗",
+  "content": "当前收尾：user: 如果把这种自由翻译到今天的生活里，我想把注意力放回每天真正重要的两件事。\nassistant: 我读到的是：如果把这种自由翻译到今天的生活里，我想把",
+  "session_summary": "user: 我在读《瓦尔登湖》，现在最想抓住的是梭罗把生活压到最简之后，到底换来了什么自由。\nassistant: 我读到的是：我在读《瓦尔登湖》，现在最想抓住的是梭罗把生活压到最简之后，到底换来了什么自由。\n\n我会参考你当前工作记忆里的 3 个片段。\n先不用急着归档，我们可以继续把这个想法聊透。\nuser: 如果把这种自由翻译到今天的生活里，我想把注意力放回每天真正重要的两件事。\nassistant: 我读到的是：如果把这种自由翻译到今天的生活里，我想把注意力放回每天真正重要的两件事。\n\n我会参考你当前工作记忆里的 3 个片段。\n先不用急着归档，我们可以继续把这个想法聊透。",
+  "object_name": "reading-growth/archives/default-user/2026/05/07/e14bdf033225427aba55d584cb1cceae.json",
+  "storage_backend": "local",
+  "url": null,
+  "source_segment_id": "a2747b44b6464d8083d368042861bdf1",
+  "segment_end_turn_index": 2,
+  "archive_kind": "manual",
+  "created_at": "2026-05-07T09:57:11.314086Z"
+}

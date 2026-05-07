@@ -55,6 +55,7 @@ router = APIRouter()
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 INDEX_FILE = WEB_DIR / "index.html"
+ARCHIVE_FILE = WEB_DIR / "archive.html"
 LOGIN_FILE = WEB_DIR / "login.html"
 ADMIN_FILE = WEB_DIR / "admin.html"
 FAVICON_PNG_FILE = WEB_DIR / "assets" / "favicon.png"
@@ -404,6 +405,29 @@ def home(request: Request, auth: AuthSettings = Depends(get_auth_settings)):
         _client_host(request),
     )
     return FileResponse(INDEX_FILE)
+
+
+@router.get("/archive", include_in_schema=False)
+def archive_page(request: Request, auth: AuthSettings = Depends(get_auth_settings)):
+    """归档中心页面：登录后可访问，专门承载归档浏览与回看。"""
+    if auth.enabled and not request.session.get("authenticated"):
+        logger.info(
+            "未登录，归档页跳转到登录页：请求ID：%s 客户端：%s",
+            _request_id(request),
+            _client_host(request),
+        )
+        return RedirectResponse(url="/login", status_code=303)
+
+    if not ARCHIVE_FILE.exists():
+        logger.error("归档页文件不存在：%s", ARCHIVE_FILE)
+        raise HTTPException(status_code=500, detail="archive.html not found")
+
+    logger.info(
+        "返回归档页：请求ID：%s 客户端：%s",
+        _request_id(request),
+        _client_host(request),
+    )
+    return FileResponse(ARCHIVE_FILE)
 
 
 @router.get("/favicon.ico", include_in_schema=False)

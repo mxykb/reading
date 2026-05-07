@@ -21,6 +21,10 @@ def test_frontend_login_page_and_assets() -> None:
     assert root.status_code in (302, 303, 307)
     assert root.headers.get("location") == "/login"
 
+    archive_redirect = client.get("/archive", follow_redirects=False)
+    assert archive_redirect.status_code in (302, 303, 307)
+    assert archive_redirect.headers.get("location") == "/login"
+
     login_page = client.get("/login")
     assert login_page.status_code == 200
     assert "读书成长助手" in login_page.text
@@ -46,19 +50,69 @@ def test_frontend_login_page_and_assets() -> None:
     assert "workspace-shell" in home_page.text
     assert "context-panel" in home_page.text
     assert "stage-panel" in home_page.text
-    assert 'data-coming-soon="archive"' in home_page.text
-    assert 'data-coming-soon="insights"' in home_page.text
-    assert 'data-coming-soon="history"' in home_page.text
+    assert 'href="/archive"' in home_page.text
+    assert "Main Workspace" not in home_page.text
+    assert "Archive" not in home_page.text
+    assert "Insights" not in home_page.text
+    assert "History" not in home_page.text
+    assert "Sign Out" not in home_page.text
+    assert "Help" not in home_page.text
+    assert "主界面" in home_page.text
+    assert "归档" in home_page.text
+    assert "帮助" in home_page.text
+    assert "退出登录" in home_page.text
+    assert 'id="theme-toggle-btn"' in home_page.text
+    assert 'id="user-menu-btn"' in home_page.text
+    assert 'data-header-icon="theme"' in home_page.text
+    assert 'data-header-icon="user"' in home_page.text
     assert 'id="help-btn"' in home_page.text
     assert 'id="help-modal"' in home_page.text
     assert 'id="help-modal-close"' in home_page.text
+    assert '<p id="request-status" class="status-pill">就绪</p>' in home_page.text
     assert 'id="thread-id"' not in home_page.text
     assert 'id="api-base"' not in home_page.text
     assert 'id="mode"' not in home_page.text
     assert 'id="generate-card-btn"' not in home_page.text
     assert 'id="refresh-btn"' not in home_page.text
     assert 'id="cards-list"' not in home_page.text
-    assert 'id="archives-list"' in home_page.text
+    assert 'id="archives-list"' not in home_page.text
+
+    archive_page = client.get("/archive", follow_redirects=False)
+    assert archive_page.status_code == 200
+    assert "workspace-shell" in archive_page.text
+    assert "app-rail" in archive_page.text
+    assert "context-panel" in archive_page.text
+    assert "stage-panel" in archive_page.text
+    assert "archive-shell" not in archive_page.text
+    assert "archive-side-rail" not in archive_page.text
+    assert "archive-topbar" not in archive_page.text
+    assert "Admin" not in archive_page.text
+    assert "Settings" not in archive_page.text
+    assert "Start New Session" not in archive_page.text
+    assert "Reading" not in archive_page.text
+    assert "Insights" not in archive_page.text
+    assert "History" not in archive_page.text
+    assert "Sign Out" not in archive_page.text
+    assert "Help" not in archive_page.text
+    assert "主界面" in archive_page.text
+    assert "归档" in archive_page.text
+    assert "帮助" in archive_page.text
+    assert "退出登录" in archive_page.text
+    assert 'id="archive-theme-toggle-btn"' in archive_page.text
+    assert 'id="archive-user-menu-btn"' in archive_page.text
+    assert 'data-header-icon="theme"' in archive_page.text
+    assert 'data-header-icon="user"' in archive_page.text
+    assert '<p id="archive-request-status" class="status-pill">就绪</p>' in archive_page.text
+    assert 'id="archive-list"' in archive_page.text
+    assert 'id="archive-search"' in archive_page.text
+    assert 'id="archive-status-filters"' in archive_page.text
+    assert 'id="archive-list-count"' in archive_page.text
+    assert 'id="archive-detail-content"' in archive_page.text
+    assert 'id="archive-detail-context"' in archive_page.text
+    assert 'id="archive-detail-thread-messages"' in archive_page.text
+    assert 'id="return-session-link"' in archive_page.text
+    assert 'id="archive-help-btn"' in archive_page.text
+    assert 'id="archive-detail-modal"' not in archive_page.text
 
     script = client.get("/assets/login.js")
     assert script.status_code == 200
@@ -81,16 +135,26 @@ def test_frontend_login_page_and_assets() -> None:
     assert user_bubble_index < websocket_send_index
     assert "loadSessions" in app_script.text
     assert "loadThreadMessages" in app_script.text
-    assert "loadArchives" in app_script.text
     assert "deleteThread" in app_script.text
     assert "showComingSoon" in app_script.text
     assert "功能正在实现中" in app_script.text
     assert "/help/user-manual" in app_script.text
     assert "openHelpModal" in app_script.text
     assert "closeHelpModal" in app_script.text
-    assert "/archives" in app_script.text
     assert "DELETE" in app_script.text
     assert "/threads/${encodeURIComponent(threadId)}/messages" in app_script.text
+    assert "new URLSearchParams(window.location.search)" in app_script.text
+    assert 'url.searchParams.delete("thread_id")' in app_script.text
+
+    archive_script = client.get("/assets/archive.js")
+    assert archive_script.status_code == 200
+    assert "/archives" in archive_script.text
+    assert "/?thread_id=${encodeURIComponent(archive.source_session_id)}" in archive_script.text
+    assert "/threads/${encodeURIComponent(threadId)}/messages" in archive_script.text
+    assert "/help/user-manual" in archive_script.text
+    assert "loadArchives" in archive_script.text
+    assert "renderArchiveDetail" in archive_script.text
+    assert "loadArchiveThreadMessages" in archive_script.text
 
     help_html = client.get("/help/user-manual")
     assert help_html.status_code == 200
@@ -108,6 +172,14 @@ def test_frontend_login_page_and_assets() -> None:
     styles_text = styles.text.replace("\r\n", "\n")
     assert '--context-width: 320px;' in styles_text
     assert ".workspace-shell {\n  min-height: 100vh;\n  display: grid;\n  grid-template-columns: var(--rail-width) var(--context-width) minmax(0, 1fr);" in styles_text
+    assert ".archive-context-panel .context-panel-inner {\n  gap: 28px;" in styles_text
+    assert ".archive-list-item.is-active {" in styles_text
+    assert ".archive-stage-scroll {\n  padding-bottom: 72px;" in styles_text
+    assert ".archive-summary-card,\n.archive-context-card {" in styles_text
+    assert ".archive-thread-messages {\n  display: grid;" in styles_text
+    assert ".archive-shell {" not in styles_text
+    assert ".archive-side-rail {" not in styles_text
+    assert ".archive-topbar {" not in styles_text
     assert ".stage-panel {\n  min-width: 0;\n  min-height: 100vh;\n  display: flex;" in styles_text
     assert ".chat-stream {\n  flex: 1 1 auto;\n  overflow: auto;" in styles_text
     assert ".admin-shell {\n  min-height: 100vh;\n  display: grid;\n  grid-template-columns: 280px minmax(0, 1fr);" in styles_text

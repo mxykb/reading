@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>归档 - 读书成长助手</title>
+    <link rel="icon" type="image/png" href="/assets/favicon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/assets/styles.css" />
+  </head>
+  <body>
+    <main class="workspace-shell archive-workspace-shell">
+      <aside class="app-rail">
+        <header>
+          <h1>读书成长助手</h1>
+          <p>AI 阅读伙伴</p>
+        </header>
+
+        <nav class="rail-nav" aria-label="主导航">
+          <a class="rail-item" href="/">主界面</a>
+          <a class="rail-item active" href="/archive" aria-current="page">归档</a>
+        </nav>
+
+        <div class="rail-footer">
+          <button id="archive-help-btn" type="button" class="quiet-button">帮助</button>
+          <button id="archive-logout-btn" type="button" class="quiet-button">退出登录</button>
+        </div>
+      </aside>
+
+      <aside class="context-panel archive-context-panel">
+        <div class="context-panel-inner">
+          <section class="book-card archive-overview-card">
+            <p class="eyebrow">归档目录</p>
+            <div>
+              <h2>把阶段性的想法留下来</h2>
+              <p>这里展示已经沉淀下来的阅读结论。点开一条，在右侧回看结论和当时的聊天上下文。</p>
+            </div>
+          </section>
+
+          <section class="archive-filter-card">
+            <label class="archive-search-field">
+              <span>搜索归档</span>
+              <input id="archive-search" type="search" placeholder="按标题、书名或内容搜索..." />
+            </label>
+
+            <div id="archive-status-filters" class="archive-status-filters"></div>
+
+            <div class="archive-sort-switch" role="tablist" aria-label="归档排序方式">
+              <button id="archive-sort-time" type="button" class="is-active" data-sort="time">按时间</button>
+              <button id="archive-sort-importance" type="button" data-sort="importance">按重要性</button>
+            </div>
+          </section>
+
+          <section class="sessions-section archive-list-section">
+            <div class="section-title">
+              <h2>归档列表</h2>
+              <span id="archive-list-count">0</span>
+            </div>
+            <p id="archive-active-filter" class="archive-active-filter">正在整理归档...</p>
+            <div id="archive-list" class="archives-list archive-list"></div>
+          </section>
+        </div>
+      </aside>
+
+      <section class="stage-panel archive-stage-panel">
+        <header class="stage-header">
+          <h2>归档</h2>
+          <div class="stage-header-actions">
+            <p id="archive-request-status" class="status-pill">就绪</p>
+            <button
+              id="archive-theme-toggle-btn"
+              class="header-icon-button"
+              type="button"
+              data-coming-soon="theme"
+              aria-label="明暗切换"
+            >
+              <svg
+                class="header-icon-svg"
+                data-header-icon="theme"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  d="M12 3.75V5.5M12 18.5v1.75M5.46 5.46l1.24 1.24M17.3 17.3l1.24 1.24M3.75 12H5.5M18.5 12h1.75M5.46 18.54 6.7 17.3M17.3 6.7l1.24-1.24M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z"
+                />
+              </svg>
+              <span class="visually-hidden">明暗切换</span>
+            </button>
+            <button
+              id="archive-user-menu-btn"
+              class="header-avatar"
+              type="button"
+              data-coming-soon="user"
+              aria-label="用户功能"
+            >
+              <svg
+                class="header-icon-svg"
+                data-header-icon="user"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path d="M19 20a7 7 0 0 0-14 0" />
+                <circle cx="12" cy="8.5" r="3.25" />
+              </svg>
+              <span class="visually-hidden">用户功能</span>
+            </button>
+          </div>
+        </header>
+
+        <section class="chat-stream archive-stage-scroll" aria-live="polite">
+          <div class="reading-column archive-reading-column">
+            <div id="archive-detail-empty" class="archive-detail-empty" hidden>
+              <p class="eyebrow">归档详情</p>
+              <h3>还没有可查看的归档</h3>
+              <p>先在主界面里归档当前想法，或者换一个筛选条件，我们就能在这里继续回看。</p>
+            </div>
+
+            <section id="archive-detail-view" class="archive-detail-view" hidden>
+              <div class="archive-detail-hero">
+                <div class="archive-detail-hero-copy">
+                  <p id="archive-detail-phase" class="eyebrow">阶段性归档</p>
+                  <h3 id="archive-detail-title" class="archive-detail-title">归档详情</h3>
+                  <p id="archive-detail-meta" class="archive-detail-meta"></p>
+                </div>
+                <a id="return-session-link" class="secondary-action return-session-link" href="/" hidden>
+                  回到原会话继续聊
+                </a>
+              </div>
+
+              <div class="archive-detail-chip-row">
+                <span id="archive-detail-kind" class="archive-chip"></span>
+                <span id="archive-detail-status" class="archive-chip"></span>
+                <span id="archive-detail-session" class="archive-chip"></span>
+              </div>
+
+              <section class="archive-summary-card">
+                <div class="archive-section-header">
+                  <div>
+                    <p class="eyebrow">结论</p>
+                    <h4>阶段性总结</h4>
+                  </div>
+                </div>
+                <div id="archive-detail-content" class="archive-detail-content"></div>
+              </section>
+
+              <section class="archive-context-card">
+                <div class="archive-section-header archive-context-header">
+                  <div>
+                    <p class="eyebrow">上下文</p>
+                    <h4>来源会话聊天记录</h4>
+                  </div>
+                  <p id="archive-context-caption" class="archive-context-caption">帮助你回到当时的思路里。</p>
+                </div>
+                <div id="archive-detail-context" class="archive-detail-context">
+                  <div id="archive-detail-context-state" class="archive-context-state"></div>
+                  <div id="archive-detail-thread-messages" class="archive-thread-messages"></div>
+                </div>
+              </section>
+            </section>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <div id="archive-help-modal" class="help-modal" hidden>
+      <div class="help-modal-backdrop" data-help-close="backdrop"></div>
+      <section
+        class="help-modal-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="archive-help-modal-title"
+      >
+        <header class="help-modal-header">
+          <div>
+            <p class="eyebrow">帮助</p>
+            <h2 id="archive-help-modal-title">用户手册</h2>
+            <p class="help-modal-subtitle">直接查看当前版本的使用说明。</p>
+          </div>
+          <button id="archive-help-modal-close" type="button" class="help-modal-close">关闭</button>
+        </header>
+        <div id="archive-help-modal-body" class="help-modal-body">
+          <p class="help-modal-loading">正在加载说明书...</p>
+        </div>
+      </section>
+    </div>
+
+    <script src="/assets/archive.js" defer></script>
+  </body>
+</html>

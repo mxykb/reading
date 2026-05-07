@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>读书成长助手 - 归档</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif:wght@400;500;600&amp;family=Manrope:wght@400;500;600&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+          darkMode: "class",
+          theme: {
+            extend: {
+              "colors": {
+                      "inverse-primary": "#b5ccc1",
+                      "secondary": "#725a3d",
+                      "inverse-on-surface": "#f2f0ef",
+                      "on-primary": "#ffffff",
+                      "on-tertiary-fixed": "#2b1614",
+                      "secondary-container": "#fbdab5",
+                      "on-surface": "#1b1c1b",
+                      "on-secondary-fixed-variant": "#584327",
+                      "tertiary-container": "#b99693",
+                      "outline": "#727875",
+                      "surface-container-high": "#e9e8e6",
+                      "tertiary-fixed": "#ffdad7",
+                      "on-tertiary-container": "#482f2d",
+                      "surface-container-low": "#f5f3f1",
+                      "tertiary-fixed-dim": "#e4beba",
+                      "on-tertiary-fixed-variant": "#5b403e",
+                      "surface-container-lowest": "#ffffff",
+                      "on-background": "#1b1c1b",
+                      "primary-container": "#8da399",
+                      "secondary-fixed": "#feddb8",
+                      "surface-tint": "#4e635a",
+                      "on-primary-fixed": "#0b1f18",
+                      "on-primary-container": "#263932",
+                      "tertiary": "#755755",
+                      "surface-container-highest": "#e4e2e0",
+                      "on-secondary-fixed": "#281803",
+                      "background": "#fbf9f7",
+                      "on-secondary": "#ffffff",
+                      "outline-variant": "#c2c8c4",
+                      "inverse-surface": "#303130",
+                      "error": "#ba1a1a",
+                      "on-surface-variant": "#424845",
+                      "on-tertiary": "#ffffff",
+                      "on-error-container": "#93000a",
+                      "on-error": "#ffffff",
+                      "primary-fixed-dim": "#b5ccc1",
+                      "on-secondary-container": "#765f41",
+                      "surface": "#fbf9f7",
+                      "on-primary-fixed-variant": "#374b43",
+                      "surface-container": "#efeeec",
+                      "surface-variant": "#e4e2e0",
+                      "error-container": "#ffdad6",
+                      "primary-fixed": "#d1e8dd",
+                      "surface-dim": "#dbdad8",
+                      "secondary-fixed-dim": "#e0c29d",
+                      "surface-bright": "#fbf9f7",
+                      "primary": "#4e635a"
+              },
+              "borderRadius": {
+                      "DEFAULT": "0.125rem",
+                      "lg": "0.25rem",
+                      "xl": "0.5rem",
+                      "full": "0.75rem"
+              },
+              "spacing": {
+                      "xxl": "64px",
+                      "unit": "4px",
+                      "sm": "8px",
+                      "reading-gutter": "32px",
+                      "md": "16px",
+                      "xs": "4px",
+                      "lg": "24px",
+                      "xl": "40px",
+                      "container-margin": "20px"
+              },
+              "fontFamily": {
+                      "h1-editorial": [
+                              "Noto Serif"
+                      ],
+                      "label-caps": [
+                              "Manrope"
+                      ],
+                      "caption": [
+                              "Manrope"
+                      ],
+                      "h2-subheading": [
+                              "Noto Serif"
+                      ],
+                      "display-title": [
+                              "Noto Serif"
+                      ],
+                      "body-reading": [
+                              "system-ui, -apple-system, sans-serif"
+                      ],
+                      "body-ui": [
+                              "Manrope"
+                      ]
+              },
+              "fontSize": {
+                      "h1-editorial": [
+                              "28px",
+                              {
+                                      "lineHeight": "1.5",
+                                      "fontWeight": "500"
+                              }
+                      ],
+                      "label-caps": [
+                              "12px",
+                              {
+                                      "lineHeight": "1.2",
+                                      "letterSpacing": "0.05em",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "caption": [
+                              "14px",
+                              {
+                                      "lineHeight": "1.4",
+                                      "fontWeight": "400"
+                              }
+                      ],
+                      "h2-subheading": [
+                              "22px",
+                              {
+                                      "lineHeight": "1.5",
+                                      "fontWeight": "500"
+                              }
+                      ],
+                      "display-title": [
+                              "34px",
+                              {
+                                      "lineHeight": "1.4",
+                                      "letterSpacing": "-0.01em",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "body-reading": [
+                              "18px",
+                              {
+                                      "lineHeight": "1.8",
+                                      "letterSpacing": "0.02em",
+                                      "fontWeight": "400"
+                              }
+                      ],
+                      "body-ui": [
+                              "16px",
+                              {
+                                      "lineHeight": "1.6",
+                                      "fontWeight": "400"
+                              }
+                      ]
+              }
+      },
+          },
+        }
+      </script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 24;
+        }
+        .material-symbols-outlined.fill {
+            font-variation-settings: 'FILL' 1;
+        }
+        body {
+            background-color: #fbf9f7; /* bg-surface */
+            color: #1b1c1b; /* text-on-surface */
+        }
+        /* Custom scrollbar for premium feel */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #e4e2e0;
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #c2c8c4;
+        }
+    </style>
+</head>
+<body class="bg-surface text-on-surface font-body-ui min-h-screen flex selection:bg-primary-container selection:text-on-primary-container">
+<!-- Top AppBar (Mobile Only) -->
+<header class="md:hidden flex justify-between items-center w-full px-container-margin py-md bg-surface border-b border-outline-variant flat no shadows fixed top-0 z-50">
+<div class="font-h1-editorial text-h1-editorial font-medium text-on-surface">读书成长助手</div>
+<div class="flex items-center gap-sm text-primary">
+<span class="material-symbols-outlined cursor-pointer hover:text-primary transition-colors duration-200">search</span>
+<span class="material-symbols-outlined cursor-pointer hover:text-primary transition-colors duration-200">tune</span>
+<span class="material-symbols-outlined cursor-pointer hover:text-primary transition-colors duration-200">sort</span>
+<button class="ml-sm font-label-caps text-label-caps text-primary border border-primary px-sm py-xs rounded hover:bg-surface-container transition-colors">返回会话</button>
+</div>
+</header>
+<!-- SideNavBar (Web Only) -->
+<nav class="hidden md:flex flex-col h-screen fixed left-0 top-0 py-xl bg-surface-container-low border-r border-outline-variant w-64 z-40">
+<!-- Header -->
+<div class="px-lg mb-xl">
+<div class="flex items-center gap-md mb-md">
+<div class="w-10 h-10 rounded-full bg-surface-container-highest flex items-center justify-center overflow-hidden border border-outline-variant">
+<!-- Placeholder for Avatar -->
+<span class="material-symbols-outlined text-outline">person</span>
+</div>
+<div>
+<h2 class="font-h2-subheading text-h2-subheading font-medium text-secondary">知识沉积</h2>
+<p class="font-caption text-caption text-on-surface-variant">积土成山，风雨兴焉</p>
+</div>
+</div>
+<button class="w-full flex items-center justify-center gap-sm py-sm bg-primary text-on-primary font-body-ui text-body-ui rounded hover:opacity-90 transition-opacity">
+<span class="material-symbols-outlined" style="font-size: 18px;">arrow_back</span>
+                返回当前阅读
+            </button>
+</div>
+<!-- Navigation Tabs -->
+<div class="flex-1 flex flex-col gap-unit">
+<!-- Active Tab -->
+<a class="flex items-center gap-md px-lg py-md text-primary font-bold border-r-2 border-primary bg-surface-container-highest scale-[0.98] transition-transform duration-150" href="#">
+<span class="material-symbols-outlined fill">inventory_2</span>
+<span class="font-label-caps text-label-caps">全部归档</span>
+</a>
+<!-- Inactive Tabs -->
+<a class="flex items-center gap-md px-lg py-md text-on-surface-variant hover:bg-surface-container transition-all" href="#">
+<span class="material-symbols-outlined">menu_book</span>
+<span class="font-label-caps text-label-caps">按书目</span>
+</a>
+<div class="px-lg py-xs pl-[52px]">
+<ul class="flex flex-col gap-xs font-caption text-caption text-on-surface-variant">
+<li class="cursor-pointer hover:text-primary transition-colors">哲学 (12)</li>
+<li class="cursor-pointer hover:text-primary transition-colors">文学 (8)</li>
+<li class="cursor-pointer hover:text-primary transition-colors">心理学 (4)</li>
+</ul>
+</div>
+<a class="flex items-center gap-md px-lg py-md text-on-surface-variant hover:bg-surface-container transition-all mt-sm" href="#">
+<span class="material-symbols-outlined">search</span>
+<span class="font-label-caps text-label-caps">搜索</span>
+</a>
+</div>
+<!-- Footer Tabs -->
+<div class="mt-auto flex flex-col gap-unit pt-md border-t border-outline-variant mx-lg">
+<a class="flex items-center gap-md py-sm text-on-surface-variant hover:text-primary transition-colors" href="#">
+<span class="material-symbols-outlined" style="font-size: 20px;">settings</span>
+<span class="font-label-caps text-label-caps">设置</span>
+</a>
+<a class="flex items-center gap-md py-sm text-on-surface-variant hover:text-primary transition-colors" href="#">
+<span class="material-symbols-outlined" style="font-size: 20px;">help_outline</span>
+<span class="font-label-caps text-label-caps">帮助</span>
+</a>
+</div>
+</nav>
+<!-- Main Content Area (Layout wrapper for middle and right columns) -->
+<main class="flex-1 flex flex-col md:flex-row md:ml-64 mt-[73px] md:mt-0 h-[calc(100vh-73px)] md:h-screen">
+<!-- Middle Column: Archive List -->
+<section class="w-full md:w-[350px] lg:w-[400px] flex flex-col border-r border-outline-variant bg-surface h-full overflow-hidden">
+<!-- List Header/Filters -->
+<div class="flex justify-between items-center px-lg py-md border-b border-outline-variant bg-surface-bright sticky top-0 z-10">
+<h3 class="font-h2-subheading text-h2-subheading text-on-surface font-medium">文献拾遗</h3>
+<div class="flex gap-sm text-on-surface-variant">
+<button class="hover:text-primary transition-colors"><span class="material-symbols-outlined" style="font-size: 20px;">filter_list</span></button>
+<button class="hover:text-primary transition-colors"><span class="material-symbols-outlined" style="font-size: 20px;">sort</span></button>
+</div>
+</div>
+<!-- List Items Container -->
+<div class="flex-1 overflow-y-auto">
+<!-- Active List Item -->
+<article class="p-lg border-b border-outline-variant bg-surface-container-low cursor-pointer relative">
+<div class="absolute left-0 top-0 bottom-0 w-[3px] bg-primary"></div>
+<div class="flex justify-between items-start mb-sm">
+<span class="font-caption text-caption text-secondary">关于孤独的思考</span>
+<span class="font-caption text-caption text-outline">2023-10-15</span>
+</div>
+<h4 class="font-h2-subheading text-h2-subheading font-medium text-on-surface mb-xs">瓦尔登湖</h4>
+<p class="font-caption text-caption text-on-surface-variant mb-md">亨利·戴维·梭罗</p>
+<p class="font-body-ui text-body-ui text-on-surface-variant line-clamp-2">
+                        我步入丛林，因为我希望生活得有意义，我希望活的深刻，并汲取生命中所有的精华。然后从中学习，以免让我在生命终结时，却发现自己从来没有活过。
+                    </p>
+</article>
+<!-- Inactive List Item 1 -->
+<article class="p-lg border-b border-outline-variant hover:bg-surface-container transition-colors cursor-pointer group">
+<div class="flex justify-between items-start mb-sm">
+<span class="font-caption text-caption text-secondary group-hover:text-primary transition-colors">存在与时间</span>
+<span class="font-caption text-caption text-outline">2023-09-28</span>
+</div>
+<h4 class="font-h2-subheading text-h2-subheading font-medium text-on-surface mb-xs">存在与时间</h4>
+<p class="font-caption text-caption text-on-surface-variant mb-md">马丁·海德格尔</p>
+<p class="font-body-ui text-body-ui text-on-surface-variant line-clamp-2">
+                        向死而生。只有在面对死亡的本真可能性时，此在才能从常人的沉沦中觉醒，获得其本真的存在。
+                    </p>
+</article>
+<!-- Inactive List Item 2 -->
+<article class="p-lg border-b border-outline-variant hover:bg-surface-container transition-colors cursor-pointer group">
+<div class="flex justify-between items-start mb-sm">
+<span class="font-caption text-caption text-secondary group-hover:text-primary transition-colors">现代性反思</span>
+<span class="font-caption text-caption text-outline">2023-09-12</span>
+</div>
+<h4 class="font-h2-subheading text-h2-subheading font-medium text-on-surface mb-xs">单向度的人</h4>
+<p class="font-caption text-caption text-on-surface-variant mb-md">赫伯特·马尔库塞</p>
+<p class="font-body-ui text-body-ui text-on-surface-variant line-clamp-2">
+                        发达工业社会成功地压制了人们心中的否定性、批判性和超越性的向度，使这个社会成了单向度的社会，而生活于其中的人成了单向度的人。
+                    </p>
+</article>
+<!-- Inactive List Item 3 -->
+<article class="p-lg border-b border-outline-variant hover:bg-surface-container transition-colors cursor-pointer group">
+<div class="flex justify-between items-start mb-sm">
+<span class="font-caption text-caption text-secondary group-hover:text-primary transition-colors">历史的必然与偶然</span>
+<span class="font-caption text-caption text-outline">2023-08-05</span>
+</div>
+<h4 class="font-h2-subheading text-h2-subheading font-medium text-on-surface mb-xs">人类简史</h4>
+<p class="font-caption text-caption text-on-surface-variant mb-md">尤瓦尔·赫拉利</p>
+<p class="font-body-ui text-body-ui text-on-surface-variant line-clamp-2">
+                        智人之所以能征服世界，是因为拥有独特的语言能力，能够讨论虚构的事物。这种能力使得大批互不相识的人能够有效合作。
+                    </p>
+</article>
+</div>
+</section>
+<!-- Right Column: Content Detail (Reading Area) -->
+<section class="flex-1 flex flex-col bg-surface-bright relative h-full overflow-hidden">
+<!-- Top Progress Bar (simulated reading progress) -->
+<div class="w-full h-[2px] bg-surface-container-highest absolute top-0 left-0 z-20">
+<div class="h-full bg-primary w-1/3"></div>
+</div>
+<!-- Detail Header (Desktop Actions) -->
+<div class="hidden md:flex justify-end items-center px-xl py-lg sticky top-0 z-10">
+<button class="flex items-center gap-sm px-md py-sm border border-outline text-on-surface-variant hover:text-primary hover:border-primary rounded transition-all font-body-ui text-body-ui bg-surface">
+<span class="material-symbols-outlined" style="font-size: 18px;">open_in_new</span>
+                    回到原会话继续聊
+                </button>
+</div>
+<!-- Reading Canvas -->
+<div class="flex-1 overflow-y-auto px-container-margin md:px-reading-gutter py-xl md:py-xxl flex justify-center">
+<div class="max-w-[720px] w-full">
+<!-- Metadata Header -->
+<header class="mb-xxl text-center">
+<div class="inline-block px-sm py-xs bg-tertiary-container/20 text-tertiary rounded font-label-caps text-label-caps mb-lg border border-tertiary-container/30">
+                            关于孤独的思考
+                        </div>
+<h1 class="font-display-title text-display-title text-on-surface mb-md">瓦尔登湖</h1>
+<p class="font-body-ui text-body-ui text-on-surface-variant">亨利·戴维·梭罗 · 归档于 2023年10月15日</p>
+</header>
+<!-- Core Content -->
+<article class="font-body-reading text-body-reading text-on-surface space-y-lg">
+<!-- Thematic Image / Book Cover Abstraction -->
+<div class="w-full aspect-[21/9] bg-surface-container-high rounded border border-outline-variant mb-xl overflow-hidden relative">
+<img class="w-full h-full object-cover opacity-80 mix-blend-multiply" data-alt="A serene, minimalist landscape photograph of a calm lake surrounded by dense, dark green pine trees under a soft, overcast sky. The image has a low-saturation, film-like quality with muted greens and soft grays, evoking a sense of deep quiet and reflection. The lighting is diffused, casting no harsh shadows, perfectly matching a tranquil, intellectual reading environment." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBzS15eWXX-Mr2guzMjDLQhxCeP-Wc5u9GjW_4v2UBak6PI1SsWJeEZfcsHyxHDgDo6QAif5R_QmGhXxKvNA9vAMtiqgbjPY3izOzpoHQUpaAbVkKJF0d2Z7-5jF7aChax9ZV_GoEoHEbq0ZTd5l5SwSdgAyRE_mEpiWsrk8LD9HaBzpCKI-OHMeOfrHkG4cHHz_2eplOzvf_gIKQ7j2wkuaise1ZFCYHtqNVvOrQCi25Gu26U_AOiCb9t0x9zhWYWc83qrg9-mF_-L"/>
+</div>
+<p>
+                            我步入丛林，因为我希望生活得有意义，我希望活的深刻，并汲取生命中所有的精华。然后从中学习，以免让我在生命终结时，却发现自己从来没有活过。
+                        </p>
+<p>
+                            我们总是匆匆忙忙地去生活，去工作，去社交，却很少停下来思考：这一切真的是我想要的吗？梭罗在瓦尔登湖畔的两年零两个月，是对这种现代生活节奏的深刻反叛。他试图证明，一个人可以通过极简的物质生活，获得精神上的极大富足。
+                        </p>
+<!-- Highlight / Quote Block -->
+<blockquote class="my-xl pl-lg border-l-2 border-primary text-secondary font-h1-editorial text-h1-editorial italic opacity-90">
+                            "时间决定你会在生命中遇见谁，你的心决定你想要谁出现在你的生命里，而你的行为决定最后谁能留下。"
+                        </blockquote>
+<p>
+                            在这个信息爆炸的时代，我们的注意力被无情地切割、分散。社交媒体上的点赞、短视频的刺激，让我们的大脑始终处于一种浅层的兴奋状态。归档这段文字，是为了提醒自己，需要刻意练习"深度无聊"，在静谧中找回内心的秩序。
+                        </p>
+<!-- Interactive Annotation Chip -->
+<div class="my-lg flex flex-wrap gap-sm">
+<span class="inline-flex items-center gap-xs px-sm py-xs bg-secondary-container/30 text-on-secondary-container rounded border border-secondary-container/50 font-caption text-caption cursor-pointer hover:bg-secondary-container/50 transition-colors">
+<span class="material-symbols-outlined" style="font-size: 14px;">edit_note</span>
+                                个人感悟
+                            </span>
+<span class="inline-flex items-center gap-xs px-sm py-xs bg-surface-container text-on-surface-variant rounded border border-outline-variant font-caption text-caption cursor-pointer hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined" style="font-size: 14px;">bookmark</span>
+                                极简主义
+                            </span>
+</div>
+<div class="h-[1px] w-full bg-outline-variant my-xl"></div>
+<h3 class="font-h2-subheading text-h2-subheading text-on-surface mb-md mt-lg">行动与反思</h3>
+<p>
+                            真正的孤独不是身处荒野，而是在人群中迷失了自我。接下来的一个月，尝试每周安排半天的"数字断舍离"，不带手机，只带一本书和一个笔记本，去附近的公园坐坐。
+                        </p>
+</article>
+<!-- Bottom Spacer for comfortable scrolling -->
+<div class="h-xxl"></div>
+</div>
+</div>
+<!-- Mobile Action FAB (Only visible on mobile, substitutes top header action) -->
+<button class="md:hidden absolute bottom-lg right-lg w-14 h-14 bg-primary text-on-primary rounded-full flex items-center justify-center shadow-lg hover:opacity-90 transition-opacity z-30">
+<span class="material-symbols-outlined">open_in_new</span>
+</button>
+</section>
+</main>
+</body></html>

@@ -1,0 +1,10 @@
+auth:
+  enabled: false
+  session_secret: preview-session-secret
+admin:
+  enabled: false
+database:
+  backend: memory
+storage:
+  backend: local
+  local_dir: runtime/storage

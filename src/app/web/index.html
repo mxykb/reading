@@ -18,16 +18,16 @@
       <aside class="app-rail">
         <header>
           <h1>读书成长助手</h1>
-          <p>AI Reading Companion</p>
+          <p>AI 阅读伙伴</p>
         </header>
 
         <nav class="rail-nav" aria-label="主导航">
-          <button class="rail-item active" type="button">
-            <span>Main Workspace</span>
-          </button>
-          <button class="rail-item" type="button" data-coming-soon="archive">
-            <span>Archive</span>
-          </button>
+          <a class="rail-item active" href="/" aria-current="page">
+            <span>主界面</span>
+          </a>
+          <a class="rail-item" href="/archive">
+            <span>归档</span>
+          </a>
         </nav>
 
         <div class="rail-footer">
@@ -43,7 +43,7 @@
       <aside class="context-panel">
         <div class="context-panel-inner">
           <section class="book-card">
-            <p class="eyebrow">Current Reading</p>
+            <p class="eyebrow">当前阅读</p>
             <div>
               <h2>和一本书慢慢聊</h2>
               <p>把摘抄、问题、联想和你的判断都留在这里。</p>
@@ -51,7 +51,7 @@
             <div class="meta-grid">
               <label>
                 <span>书名</span>
-                <input id="book-title" type="text" placeholder="例如：瓦尔登湖" />
+                <input id="book-title" type="text" placeholder="例如：《瓦尔登湖》" />
               </label>
               <label>
                 <span>作者</span>
@@ -74,26 +74,52 @@
             </div>
             <div id="sessions-list" class="sessions-list"></div>
           </section>
-
-          <section class="archives-section">
-            <div class="section-title">
-              <h2>读书归档</h2>
-              <span id="archives-count">0</span>
-            </div>
-            <div id="archives-list" class="archives-list"></div>
-          </section>
         </div>
       </aside>
 
       <section class="stage-panel">
         <header class="stage-header">
-          <h2>Main Workspace</h2>
-          <div class="stage-tabs" aria-label="工作台视图">
-            <button class="stage-tab is-active" type="button">Reading</button>
-            <button class="stage-tab" type="button" data-coming-soon="insights">Insights</button>
-            <button class="stage-tab" type="button" data-coming-soon="history">History</button>
+          <h2>主界面</h2>
+          <div class="stage-header-actions">
+            <p id="request-status" class="status-pill">就绪</p>
+            <button
+              id="theme-toggle-btn"
+              class="header-icon-button"
+              type="button"
+              data-coming-soon="theme"
+              aria-label="明暗切换"
+            >
+              <svg
+                class="header-icon-svg"
+                data-header-icon="theme"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  d="M12 3.75V5.5M12 18.5v1.75M5.46 5.46l1.24 1.24M17.3 17.3l1.24 1.24M3.75 12H5.5M18.5 12h1.75M5.46 18.54 6.7 17.3M17.3 6.7l1.24-1.24M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z"
+                />
+              </svg>
+              <span class="visually-hidden">明暗切换</span>
+            </button>
+            <button
+              id="user-menu-btn"
+              class="header-avatar"
+              type="button"
+              data-coming-soon="user"
+              aria-label="用户功能"
+            >
+              <svg
+                class="header-icon-svg"
+                data-header-icon="user"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path d="M19 20a7 7 0 0 0-14 0" />
+                <circle cx="12" cy="8.5" r="3.25" />
+              </svg>
+              <span class="visually-hidden">用户功能</span>
+            </button>
           </div>
-          <p id="request-status" class="status-pill">就绪</p>
         </header>
 
         <section id="chat-stream" class="chat-stream" aria-live="polite">
@@ -119,7 +145,7 @@
               </div>
             </form>
           </div>
-          <p class="footer-note">The quiet act of reading is the ultimate resistance.</p>
+          <p class="footer-note">安静地读下去，本身就是一种抵达。</p>
         </footer>
       </section>
     </main>
@@ -129,7 +155,7 @@
       <section class="help-modal-panel" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
         <header class="help-modal-header">
           <div>
-            <p class="eyebrow">Help</p>
+            <p class="eyebrow">帮助</p>
             <h2 id="help-modal-title">用户手册</h2>
             <p class="help-modal-subtitle">直接查看当前版本的使用说明。</p>
           </div>

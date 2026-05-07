@@ -62,6 +62,33 @@
 
 ## 处理记录
 
+### 2026-05-07 - 归档页按主界面统一骨架并改为分栏详情
+
+- 分支：`codex/archive-screen-from-stitch`
+- 请求：用户要求归档页和主界面保持同一套主框架与左侧标签尺寸，只保留左侧 `主界面/归档`、左下 `帮助/退出登录`，移除顶部重复标签，补成太阳/月亮风格的明暗切换图标，并把归档页改成与 Stitch 项目 `13610934974828210107` 一致的“中间列表、右侧详情”分栏布局，右侧详情拆成“阶段性总结”和“来源会话聊天记录”两部分。
+- 背景：上一轮虽然已经把 `/archive` 做成独立页面，也统一了部分中文标签，但整体骨架和主界面还不完全一致；同时归档内容仍然偏“整页展开”，没有按 Stitch 稿中的 master-detail 结构展示。
+- 改动：先按 TDD 更新 `tests/test_frontend.py`，把归档页静态契约改成与主界面共用 `workspace-shell / app-rail / context-panel / stage-panel` 骨架，并新增对主题图标按钮、列表区、右侧详情区、来源会话消息区的断言；随后重写 `src/app/web/index.html` 的顶部图标按钮，把原本文字占位改成太阳/月亮和用户图标，同时保留 `就绪` 状态位；重写 `src/app/web/archive.html`，让它与主界面使用同一套左侧标签栏和顶部结构，中间栏承载归档搜索、筛选、排序和列表，右侧承载详情；重写 `src/app/web/assets/archive.js`，把交互从“整体归档视图/弹窗详情”改成“点左中栏列表，右侧即时更新详情”，并新增按 `source_session_id` 拉取真实聊天记录、缓存消息和防止旧请求覆盖当前详情的逻辑；补齐 `src/app/web/assets/styles.css`，让归档页中栏和右栏的留白、字号、卡片边距、激活态、消息气泡样式与主界面尽量对齐，同时移除旧 `archive-shell / archive-topbar / archive-detail-modal` 等结构性样式依赖。
+- 验证：运行 `uv run --no-sync pytest -q tests/test_frontend.py tests/test_auth_login.py tests/test_admin_analytics.py`，结果为 `7 passed, 80 warnings`，warnings 均为仓库既有的 LangGraph typing warning；另外使用本地预览服务配合 Edge 无头模式生成 `output/playwright/home-unified-layout.png` 与 `output/playwright/archive-unified-layout.png`，人工比对主界面和归档页的左侧栏宽度、按钮层级和分栏结构。
+- 后续：本轮没有修改数据库代码；Windows 本地数据库连不上仍然是既有配置问题，根因保持不变：默认配置指向 `mysql-latest:3306`，该 Docker 网络别名在当前本机环境不可解析、也没有本地 MySQL 监听可接管。
+
+### 2026-05-07 - 统一主界面与归档页框架并排查 Windows 本地数据库连接失败
+
+- 分支：`codex/archive-screen-from-stitch`
+- 请求：用户要求把主界面和归档页收回同一套主框架，左侧仅保留“主界面/归档”，左下仅保留“帮助/退出登录”，顶部删除重复页签，统一改成中文，并保留状态提示“就绪”；同时排查 Windows 本地启动时数据库连不上的原因，但先不要改数据库相关代码。
+- 背景：上一轮独立归档页已经按 Stitch 稿拆出了 `/archive`，但归档页仍保留了额外的左侧入口、顶部重复页签和英文标签，导致与主界面框架不一致；当前默认配置 `src/app/config.yaml` 仍把数据库指向 `mysql-latest:3306`，需要确认在 Windows 本地环境里到底是配置问题、主机名解析问题还是服务未启动。
+- 改动：先按 TDD 更新 `tests/test_frontend.py`，新增对主界面和归档页统一框架的静态断言，要求页面不再显示 `Main Workspace`、`Archive`、`Reading`、`Insights`、`History`、`Admin`、`Settings`、`Start New Session` 等旧入口，且新增顶部 `theme-toggle/user` 占位和状态位“就绪”；随后重写 `src/app/web/index.html` 与 `src/app/web/archive.html`，统一左侧导航、左下角入口和顶部结构，并把页面里剩余可见标签改成中文；同步调整 `src/app/web/assets/archive.js`，移除旧归档页中已删除的顶部和侧栏按钮引用，改为让“明暗切换/用户功能”占位使用顶部状态位反馈“功能正在实现中”；补充 `src/app/web/assets/styles.css`，为两页共用的顶部按钮和状态区新增样式，并移除/替换掉与旧归档页标签区相关的布局规则。
+- 验证：先运行 `uv run --no-sync pytest -q tests/test_frontend.py::test_frontend_login_page_and_assets`，观察到旧英文导航和旧顶部标签导致的预期失败；完成页面与样式修改后重新运行同一测试通过；随后运行 `uv run --no-sync pytest -q tests/test_frontend.py tests/test_auth_login.py tests/test_admin_analytics.py`，结果为 `7 passed`、`80 warnings`（均为既有 LangGraph typing warning）。数据库排查方面，读取 `src/app/config.yaml` 与 `src/app/config.docker.yaml` 后确认默认数据库目标为 `mysql-latest:3306`；本机环境中 `docker` 命令不可用，且 `Get-NetTCPConnection` 未发现 `3306/3307` 监听；使用 `socket.getaddrinfo('mysql-latest', 3306)` 直接复现主机名解析失败；再通过 `TestClient` 登录后请求 `/users/current`，实际拿到 `pymysql.err.OperationalError: (2003, "Can't connect to MySQL server on 'mysql-latest' ([Errno 11001] getaddrinfo failed)")`，确认真正失败点是 Windows 本机无法解析并连接 Docker 网络别名 `mysql-latest`。
+- 后续：前端结构这轮已经按用户要求统一；数据库问题暂未改代码，当前结论是默认配置依赖 Docker 网络中的 `mysql-latest` 主机名，而 Windows 本地环境既没有可解析该别名的网络，也没有本机可用的 MySQL 监听，因此任何首次访问用户/会话接口时都会报同样的连接错误。若后续要让 Windows 本地可直接运行，需要在“运行方式/配置”层面选择具体方案后再动手。
+
+### 2026-05-07 - 按指定 Stitch 项目重构独立归档页
+
+- 分支：`codex/archive-screen-from-stitch`
+- 请求：用户提供已有的 Stitch 项目 `13610934974828210107`，要求按其中现成的“归档中心”页面实现新的前端归档界面，并与主工作台中的会话历史彻底分开。
+- 背景：主工作台前一轮已经把 `Archive` 入口从会话侧栏独立出来，并新增了 `/archive` 路由；但最初参考的是误建的临时 Stitch 项目，布局是三栏 master-detail 方案，不符合用户已有 Stitch 项目里真正的归档页。用户随后提供了正确的 Stitch 项目 ID 和 screen ID `9361eade74ce4abb8a37cf298d0499b9`，因此本轮需要把归档页改回与现有 Stitch 稿一致的“左侧固定导航 + 顶部工具栏 + 书籍筛选栏 + 右侧归档卡片网格”结构。
+- 改动：保留并继续使用 `src/app/api/routes.py` 中新增的 `/archive` 页面路由；保留 `src/app/web/index.html` 中通往独立归档页的入口，以及 `src/app/web/assets/app.js` 里通过 `thread_id` 查询参数回到原会话的逻辑；重写 `src/app/web/archive.html`，改成与用户 Stitch 稿一致的独立归档页骨架；重写 `src/app/web/assets/archive.js`，把归档列表改成按状态、书籍、搜索词和排序方式驱动的卡片网格，并把“查看详情”改为弹窗；重写 `src/app/web/assets/styles.css` 中归档页的大段样式，移除旧版 `archive-browser`、`archive-detail-panel` 等遗留布局，补齐新版固定边栏、顶栏、筛选列、卡片网格和详情弹窗的响应式规则；补充卡片标题、摘要和引文的行数裁切，避免长归档把卡片高度撑爆；同步更新 `tests/test_frontend.py`，把静态断言从旧归档布局切换到新的 Stitch 归档页契约。
+- 验证：先按 TDD 思路更新 `tests/test_frontend.py`，让它断言新的归档页结构和旧类名已移除；运行 `uv run --no-sync pytest -q tests/test_frontend.py::test_frontend_login_page_and_assets`，先看到因旧样式残留导致失败，再清理 `styles.css` 响应式遗留后重新通过；随后运行 `uv run --no-sync pytest -q tests/test_frontend.py tests/test_auth_login.py tests/test_admin_analytics.py`，结果为 `7 passed`、`80 warnings`（均为既有 LangGraph typing warning）；另外临时使用 `runtime/archive-preview-config.yaml` 以 `auth=false + LLM_BACKEND=mock` 在本机启动预览服务，并用本机 Edge 无头模式生成 `output/playwright/archive-stitch-implementation.png`，人工确认归档页已经接近 Stitch 稿的整体布局与层级。
+- 后续：本轮只处理了用户指定的归档页，不同步 Linux 部署分支；如后续需要继续按 Stitch 细化归档页，优先收口空状态、多归档时的卡片组合节奏，以及与真实数据规模对应的筛选/导出体验。
+
 ### 2026-05-07 - 修复帮助弹窗读取说明书失败（镜像缺失 docs）
 
 - 分支：`codex/linux-local-deployment`

@@ -14,8 +14,6 @@ const chatStream = document.getElementById("chat-stream");
 const chatColumn = chatStream.querySelector(".reading-column") || chatStream;
 const sessionsList = document.getElementById("sessions-list");
 const sessionsCount = document.getElementById("sessions-count");
-const archivesList = document.getElementById("archives-list");
-const archivesCount = document.getElementById("archives-count");
 const requestStatus = document.getElementById("request-status");
 const comingSoonTriggers = document.querySelectorAll("[data-coming-soon]");
 const helpModal = document.getElementById("help-modal");
@@ -31,6 +29,8 @@ let persistedStatusText = requestStatus.textContent || "就绪";
 let statusNoticeTimer = null;
 let helpManualLoaded = false;
 let helpManualLoadPromise = null;
+const initialThreadId = new URLSearchParams(window.location.search).get("thread_id") || "";
+let hasRestoredInitialThread = false;
 
 function ensureThreadId() {
   if (currentThreadId) {
@@ -95,6 +95,15 @@ function buildWebSocketUrl(path) {
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   const host = window.location.host || "127.0.0.1:8000";
   return `${protocol}//${host}${path}`;
+}
+
+function clearInitialThreadQuery() {
+  if (!initialThreadId) {
+    return;
+  }
+  const url = new URL(window.location.href);
+  url.searchParams.delete("thread_id");
+  window.history.replaceState({}, "", `${url.pathname}${url.search}`);
 }
 
 function showHelpModalLoading() {
@@ -400,6 +409,15 @@ async function loadSessions() {
   }
   const data = await response.json();
   renderSessions(data.threads || []);
+  // 归档页返回主工作台时会把来源 thread_id 带回来，这里只恢复一次，避免覆盖用户随后手动切换的会话。
+  if (!hasRestoredInitialThread && initialThreadId) {
+    hasRestoredInitialThread = true;
+    const matchedThread = (data.threads || []).find((item) => item.id === initialThreadId);
+    if (matchedThread) {
+      await loadThreadMessages(initialThreadId);
+      clearInitialThreadQuery();
+    }
+  }
 }
 
 function renderThreadMessages(messages) {
@@ -449,63 +467,6 @@ async function deleteThread(threadId) {
   setStatus("已删除");
 }
 
-function renderArchives(archives) {
-  window.__readingArchives = archives || [];
-  archivesList.innerHTML = "";
-  archivesCount.textContent = String(window.__readingArchives.length);
-  if (!archives || archives.length === 0) {
-    const empty = document.createElement("p");
-    empty.className = "empty-text";
-    empty.textContent = "还没有读书归档";
-    archivesList.appendChild(empty);
-    return;
-  }
-
-  archives.forEach((archive) => {
-    const item = document.createElement("article");
-    item.className = "archive-item";
-
-    const card = document.createElement("div");
-    card.className = "archive-card";
-
-    const meta = document.createElement("div");
-    meta.className = "archive-meta";
-    meta.textContent = `${formatShortDate(archive.created_at)} · ${safeText(archive.source_session_title)}`;
-
-    const title = document.createElement("h3");
-    title.textContent = safeText(archive.title);
-
-    const content = document.createElement("p");
-    content.textContent = safeText(archive.content);
-
-    card.append(meta, title, content);
-    item.appendChild(card);
-
-    const context = document.createElement("details");
-    const summary = document.createElement("summary");
-    summary.textContent = "查看当时会话上下文";
-    const body = document.createElement("pre");
-    body.textContent = safeText(archive.session_summary);
-    context.append(summary, body);
-    item.appendChild(context);
-
-    archivesList.appendChild(item);
-  });
-}
-
-async function loadArchives() {
-  const response = await fetchWithTimeout("/archives");
-  if (response.status === 401) {
-    window.location.href = "/login";
-    return;
-  }
-  if (!response.ok) {
-    throw new Error("无法读取读书归档");
-  }
-  const data = await response.json();
-  renderArchives(data.archives || []);
-}
-
 async function archiveCurrentThread() {
   const threadId = ensureThreadId();
   setBusy(true);
@@ -528,7 +489,6 @@ async function archiveCurrentThread() {
       throw new Error(data.detail || "归档失败");
     }
     appendMessage("assistant", `已归档：${data.archive.title}\n\n${data.archive.content}`);
-    await loadArchives();
     setStatus("已归档");
   } catch (error) {
     appendMessage("assistant", `归档失败：${error instanceof Error ? error.message : "unknown error"}`);
@@ -578,9 +538,6 @@ async function submitChat(event) {
       updateMessageBubble(assistantBubble, safeText(data.response));
     }
     await loadSessions();
-    if (data.archive) {
-      await loadArchives();
-    }
     setStatus("就绪");
   } catch (error) {
     if (error && error.status === 401) {
@@ -676,4 +633,3 @@ document.addEventListener("keydown", (event) => {
 
 startNewThread();
 loadSessions().catch(() => setStatus("就绪"));
-loadArchives().catch(() => setStatus("就绪"));
