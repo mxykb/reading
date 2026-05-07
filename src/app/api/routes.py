@@ -7,7 +7,7 @@ from time import time
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, WebSocket
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from pydantic import ValidationError
 from starlette.concurrency import iterate_in_threadpool
 from starlette.websockets import WebSocketDisconnect
@@ -45,6 +45,7 @@ from app.api.schemas import (
 )
 from app.auth import AdminAuthSettings, AuthSettings, verify_password
 from app.services.document_storage import DocumentStorage, StoredDocument
+from app.services.help_manual import render_user_manual_html, resolve_help_asset_path
 from app.services.reading_service import ReadingService
 from app.utils.logging import get_logger
 
@@ -431,6 +432,39 @@ def login_page(request: Request, auth: AuthSettings = Depends(get_auth_settings)
 
     logger.info("返回登录页：请求ID：%s", _request_id(request))
     return FileResponse(LOGIN_FILE)
+
+
+@router.get("/help/user-manual", include_in_schema=False, response_class=HTMLResponse)
+def help_user_manual(
+    request: Request,
+    _: None = Depends(require_auth),
+) -> HTMLResponse:
+    """为前端帮助弹窗提供已渲染的用户手册 HTML。"""
+    logger.info("返回用户手册弹窗内容：请求ID：%s", _request_id(request))
+    return HTMLResponse(render_user_manual_html())
+
+
+@router.get("/help/assets/{asset_path:path}", include_in_schema=False)
+def help_user_manual_asset(
+    asset_path: str,
+    request: Request,
+    _: None = Depends(require_auth),
+):
+    """把手册里引用的图片限制在 docs 目录内对外提供。"""
+    try:
+        file_path = resolve_help_asset_path(asset_path)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if not file_path.exists() or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="help asset not found")
+
+    logger.info(
+        "返回用户手册资源：请求ID：%s 资源：%s",
+        _request_id(request),
+        file_path.name,
+    )
+    return FileResponse(file_path)
 
 
 @router.post("/auth/login", response_model=LoginResponse, include_in_schema=False)

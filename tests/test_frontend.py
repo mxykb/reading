@@ -49,6 +49,9 @@ def test_frontend_login_page_and_assets() -> None:
     assert 'data-coming-soon="archive"' in home_page.text
     assert 'data-coming-soon="insights"' in home_page.text
     assert 'data-coming-soon="history"' in home_page.text
+    assert 'id="help-btn"' in home_page.text
+    assert 'id="help-modal"' in home_page.text
+    assert 'id="help-modal-close"' in home_page.text
     assert 'id="thread-id"' not in home_page.text
     assert 'id="api-base"' not in home_page.text
     assert 'id="mode"' not in home_page.text
@@ -82,9 +85,23 @@ def test_frontend_login_page_and_assets() -> None:
     assert "deleteThread" in app_script.text
     assert "showComingSoon" in app_script.text
     assert "功能正在实现中" in app_script.text
+    assert "/help/user-manual" in app_script.text
+    assert "openHelpModal" in app_script.text
+    assert "closeHelpModal" in app_script.text
     assert "/archives" in app_script.text
     assert "DELETE" in app_script.text
     assert "/threads/${encodeURIComponent(threadId)}/messages" in app_script.text
+
+    help_html = client.get("/help/user-manual")
+    assert help_html.status_code == 200
+    assert "text/html" in help_html.headers["content-type"]
+    assert "<h1>读书成长助手用户手册</h1>" in help_html.text
+    assert "/help/assets/images/user-manual/login.png" in help_html.text
+    assert "当前已经可以使用的功能" in help_html.text
+
+    help_image = client.get("/help/assets/images/user-manual/login.png")
+    assert help_image.status_code == 200
+    assert help_image.headers["content-type"].startswith("image/png")
 
     styles = client.get("/assets/styles.css")
     assert styles.status_code == 200
