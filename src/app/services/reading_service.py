@@ -161,22 +161,33 @@ class ReadingService:
     def get_current_user(self) -> UserRecord:
         return self.chat_repository.get_default_user()
 
-    def list_chat_sessions(self):
-        user = self.get_current_user()
+    def get_user_by_id(self, user_id: str) -> UserRecord | None:
+        return self.chat_repository.get_user_by_id(user_id)
+
+    def _resolve_user(self, user_id: str | None = None) -> UserRecord:
+        if user_id:
+            user = self.get_user_by_id(user_id)
+            if user is None:
+                raise ValueError("user not found")
+            return user
+        return self.get_current_user()
+
+    def list_chat_sessions(self, *, user_id: str | None = None):
+        user = self._resolve_user(user_id)
         return self.chat_repository.list_sessions(user_id=user.id)
 
-    def list_chat_messages(self, thread_id: str) -> list[ChatMessageRecord]:
-        user = self.get_current_user()
+    def list_chat_messages(self, thread_id: str, *, user_id: str | None = None) -> list[ChatMessageRecord]:
+        user = self._resolve_user(user_id)
         return self.chat_repository.list_messages(session_id=thread_id, user_id=user.id)
 
-    def delete_chat_session(self, thread_id: str) -> bool:
+    def delete_chat_session(self, thread_id: str, *, user_id: str | None = None) -> bool:
         """Soft-delete one current-user session while keeping backend messages available."""
-        user = self.get_current_user()
+        user = self._resolve_user(user_id)
         return self.chat_repository.soft_delete_session(session_id=thread_id, user_id=user.id)
 
-    def list_archives(self) -> list[UserArchive]:
+    def list_archives(self, *, user_id: str | None = None) -> list[UserArchive]:
         """Return current user's persisted archives, independent from session list visibility."""
-        user = self.get_current_user()
+        user = self._resolve_user(user_id)
         return self.archive_storage.list_archives(user_id=user.id)
 
     def pop_last_stream_archive(self, thread_id: str) -> UserArchive | None:
@@ -212,6 +223,7 @@ class ReadingService:
         author: str | None = None,
         mode: str | None = None,
         request_id: str | None = None,
+        user_id: str | None = None,
     ) -> ChatResult:
         logger.info(
             "开始处理聊天：线程：%s 请求ID：%s 模式提示：%s 消息长度：%d",
@@ -270,7 +282,7 @@ class ReadingService:
                     "mode_hint": mode,
                 },
             )
-            user = self.get_current_user()
+            user = self._resolve_user(user_id)
             self.chat_repository.upsert_session(
                 session_id=thread_id,
                 user_id=user.id,
@@ -285,6 +297,7 @@ class ReadingService:
                     book_title=book_title,
                     author=author,
                     request_id=request_id,
+                    user_id=user.id,
                 )
                 response = (
                     f"已为你完成这次阶段性归档。\n\n"
@@ -432,6 +445,7 @@ class ReadingService:
         author: str | None = None,
         mode: str | None = None,
         request_id: str | None = None,
+        user_id: str | None = None,
     ) -> Iterator[str]:
         """Stream a normal chat response and persist the completed turn."""
         logger.info(
@@ -485,7 +499,7 @@ class ReadingService:
                     "mode_hint": mode,
                 },
             )
-            user = self.get_current_user()
+            user = self._resolve_user(user_id)
             self.chat_repository.upsert_session(
                 session_id=thread_id,
                 user_id=user.id,
@@ -500,6 +514,7 @@ class ReadingService:
                     book_title=book_title,
                     author=author,
                     request_id=request_id,
+                    user_id=user.id,
                 )
                 response = (
                     f"已为你完成这次阶段性归档。\n\n"
@@ -711,13 +726,14 @@ class ReadingService:
         book_title: str | None = None,
         author: str | None = None,
         request_id: str | None = None,
+        user_id: str | None = None,
     ) -> UserArchive:
         """Create one current-thread stage archive and persist it as user-level JSON."""
-        messages = self.list_chat_messages(thread_id)
+        user = self._resolve_user(user_id)
+        messages = self.list_chat_messages(thread_id, user_id=user.id)
         if not messages:
             raise ValueError("当前会话还没有内容，无法归档。")
 
-        user = self.get_current_user()
         segment = self.structured_memory_repo.get_or_create_open_segment(user_id=user.id, thread_id=thread_id)
         turns = self._list_segment_turns(thread_id=thread_id, segment=segment)
         if not turns:

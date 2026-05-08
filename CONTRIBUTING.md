@@ -367,3 +367,21 @@
 - 改动：新增 `AGENTS.md`，写明每次运行前要读 `AGENTS.md` 和 `CONTRIBUTING.md`、改动前拉取远端并创建按功能命名的分支；新增 `CONTRIBUTING.md`，记录项目目标、当前 MVP 进度、协作流程、处理记录格式和本轮记录。
 - 验证：文档类改动，未运行 pytest；通过文件检查确认新增文档内容。
 - 后续：后续每轮任务都应按本文件格式追加处理记录。
+
+### 2026-05-08 - 增加邮箱注册登录用户系统
+
+- 分支：`codex/user-email-auth`
+- 请求：把现有单密码登录改成真实用户系统，支持邮箱验证码注册、密码登录、服务端缓存验证码、发送限流和异步邮件发送。
+- 背景：处理前仓库仍以单密码登录和 `default-user` 作为主路径，登录页只有密码输入框，后台统计测试也仍假设所有业务数据都挂在 `default-user` 下；同时 Windows 部署相关地址不应再被测试硬编码进主分支默认配置校验。
+- 改动：新增 `src/app/services/verification_codes.py`、`src/app/services/user_auth_service.py`、`src/app/services/email_sender.py`，实现验证码签发/校验、邮箱注册、密码哈希验证和 SMTP/日志邮件发送；扩展 `src/app/persistence/chat_repository.py` 及其导出，新增真实用户账号表与按邮箱/用户 ID 读取能力；更新 `src/app/services/reading_service.py`、`src/app/main.py`、`src/app/api/routes.py`、`src/app/api/schemas.py`、`src/app/auth/security.py`，把登录态从单密码切到“注册用户 + session”；重写 `src/app/web/login.html` 与 `src/app/web/assets/login.js` 为登录/注册双面板；在 `src/app/config.yaml` 和 `src/app/config.docker.yaml` 中补充 `auth.registration` 与 `email` 配置；同步更新 `README.md`、`docs/frontend.md`、`docs/user-manual.md`；补充 `tests/auth_helpers.py`、`tests/test_auth_login.py` 并更新 `tests/test_frontend.py`、`tests/test_websocket_chat.py`、`tests/test_admin_analytics.py`、`tests/test_history_qa_flow.py`、`tests/test_storage_config.py` 等测试，使其改为真实注册用户视角。
+- 验证：先后运行 `uv run --no-sync pytest -q tests/test_admin_analytics.py`、`uv run --no-sync pytest -q tests/test_auth_login.py tests/test_frontend.py tests/test_websocket_chat.py tests/test_admin_analytics.py tests/test_user_sessions.py tests/test_api.py tests/test_example_run.py`，最后运行完整 `uv run --no-sync pytest -q`，结果为 `38 passed, 250 warnings`；warnings 均为仓库既有的 LangGraph typing warning。
+- 后续：当前验证码缓存仍是单进程内存实现，适合单实例 MVP；如果后续部署成多实例，需要把验证码缓存和发送频控迁移到 Redis 等共享存储，并继续补“找回密码 / 修改邮箱 / 安全通知”等用户安全能力。
+
+### 2026-05-08 - 接入 163 邮箱 SMTP 发信配置
+
+- 分支：`codex/user-email-auth`
+- 请求：用户提供 163 邮箱地址与授权码，希望直接用免费 163 邮箱发送注册验证码。
+- 背景：上一轮已经完成邮箱注册登录链路与 SMTP 发信能力，但默认仍是 `email.backend=log` 的开发模式，只能记日志，不能真正发信。
+- 改动：更新 `src/app/config.yaml` 与 `src/app/config.docker.yaml` 的 `email` 段，启用 `smtp` 后端并写入 163 邮箱常用配置：`smtp.163.com:465`、`use_ssl=true`、`use_tls=false`，同时填入当前发信账号；保留 README 中已有的 163 配置说明。
+- 验证：先用 `load_project_config('src/app/config.yaml')` 读取配置，确认 YAML 结构有效；再用 `smtplib.SMTP_SSL` 实际连接 `smtp.163.com:465` 并调用 `login(...)`，返回 `SMTP_LOGIN_OK`；最后运行完整 `uv run --no-sync pytest -q`，结果为 `38 passed, 250 warnings`。
+- 后续：当前已经通过 SMTP 登录校验，下一步可以直接走真实的 `/auth/register/send-code` 流程验证收件；如需避免把敏感凭证长期留在仓库文件中，后续建议再把邮箱账号和授权码迁移到环境变量或独立密钥管理。

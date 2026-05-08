@@ -7,6 +7,7 @@ from app.persistence.chat_repository import (
     ChatTurnRecord,
     InMemoryChatRepository,
     MySQLChatRepository,
+    UserAuthAccountRecord,
     UserRecord,
     build_chat_repository,
 )
@@ -25,6 +26,7 @@ __all__ = [
     "InMemoryChatRepository",
     "MySQLChatRepository",
     "MySQLStructuredMemoryRepository",
+    "UserAuthAccountRecord",
     "UserRecord",
     "build_chat_repository",
     "build_structured_memory_repository",

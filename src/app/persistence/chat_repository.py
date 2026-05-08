@@ -19,6 +19,15 @@ class UserRecord:
 
 
 @dataclass(frozen=True)
+class UserAuthAccountRecord:
+    user_id: str
+    email: str
+    password_hash: str
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True)
 class ChatSessionRecord:
     id: str
     user_id: str
@@ -91,6 +100,21 @@ class ChatTurnRecord:
 
 class ChatRepository(Protocol):
     def get_default_user(self) -> UserRecord:
+        ...
+
+    def get_user_by_id(self, user_id: str) -> UserRecord | None:
+        ...
+
+    def get_auth_account_by_email(self, *, email: str) -> UserAuthAccountRecord | None:
+        ...
+
+    def create_user_account(
+        self,
+        *,
+        email: str,
+        password_hash: str,
+        display_name: str,
+    ) -> UserRecord:
         ...
 
     def upsert_session(
@@ -168,6 +192,7 @@ class InMemoryChatRepository(ChatRepository):
             display_name="默认用户",
         )
         self._users: dict[str, UserRecord] = {self.default_user.id: self.default_user}
+        self._auth_accounts: dict[str, UserAuthAccountRecord] = {}
         self._sessions: dict[str, ChatSessionRecord] = {}
         self._deleted_sessions: dict[str, datetime] = {}
         self._messages: dict[str, list[ChatMessageRecord]] = {}
@@ -176,6 +201,42 @@ class InMemoryChatRepository(ChatRepository):
 
     def get_default_user(self) -> UserRecord:
         return self.default_user
+
+    def get_user_by_id(self, user_id: str) -> UserRecord | None:
+        with self._lock:
+            return self._users.get(user_id)
+
+    def get_auth_account_by_email(self, *, email: str) -> UserAuthAccountRecord | None:
+        normalized = (email or "").strip().lower()
+        with self._lock:
+            return self._auth_accounts.get(normalized)
+
+    def create_user_account(
+        self,
+        *,
+        email: str,
+        password_hash: str,
+        display_name: str,
+    ) -> UserRecord:
+        normalized = (email or "").strip().lower()
+        with self._lock:
+            if normalized in self._auth_accounts:
+                raise ValueError("email already registered")
+            user = UserRecord(
+                id=f"user-{uuid4().hex}",
+                username=normalized,
+                display_name=display_name,
+            )
+            now = utcnow()
+            self._users[user.id] = user
+            self._auth_accounts[normalized] = UserAuthAccountRecord(
+                user_id=user.id,
+                email=normalized,
+                password_hash=password_hash,
+                created_at=now,
+                updated_at=now,
+            )
+            return user
 
     def upsert_session(
         self,
@@ -308,6 +369,9 @@ class InMemoryChatRepository(ChatRepository):
         summaries: list[AdminUserSummaryRecord] = []
         for user in users:
             user_sessions = [item for item in sessions if item.user_id == user.id]
+            has_auth_account = any(account.user_id == user.id for account in self._auth_accounts.values())
+            if user.id == self.default_user.id and not user_sessions and not has_auth_account:
+                continue
             user_messages = [
                 message
                 for session in user_sessions
@@ -461,6 +525,19 @@ class MySQLChatRepository(ChatRepository):
                         )
                         cursor.execute(
                             """
+                            CREATE TABLE IF NOT EXISTS user_auth_accounts (
+                              user_id VARCHAR(64) PRIMARY KEY,
+                              email VARCHAR(255) NOT NULL UNIQUE,
+                              password_hash VARCHAR(255) NOT NULL,
+                              created_at DATETIME(6) NOT NULL,
+                              updated_at DATETIME(6) NOT NULL,
+                              is_active TINYINT(1) NOT NULL DEFAULT 1,
+                              CONSTRAINT fk_user_auth_accounts_user FOREIGN KEY (user_id) REFERENCES users(id)
+                            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                            """
+                        )
+                        cursor.execute(
+                            """
                             CREATE TABLE IF NOT EXISTS chat_sessions (
                               id VARCHAR(128) PRIMARY KEY,
                               user_id VARCHAR(64) NOT NULL,
@@ -578,6 +655,91 @@ class MySQLChatRepository(ChatRepository):
     def get_default_user(self) -> UserRecord:
         self._initialize()
         return self.default_user
+
+    def get_user_by_id(self, user_id: str) -> UserRecord | None:
+        self._initialize()
+        with self._connect(database=self.database) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT id, username, display_name
+                    FROM users
+                    WHERE id = %s AND is_active = 1
+                    """,
+                    (user_id,),
+                )
+                row = cursor.fetchone()
+        if not row:
+            return None
+        return UserRecord(
+            id=row["id"],
+            username=row["username"],
+            display_name=row["display_name"],
+        )
+
+    def get_auth_account_by_email(self, *, email: str) -> UserAuthAccountRecord | None:
+        self._initialize()
+        normalized = (email or "").strip().lower()
+        with self._connect(database=self.database) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT user_id, email, password_hash, created_at, updated_at
+                    FROM user_auth_accounts
+                    WHERE email = %s AND is_active = 1
+                    """,
+                    (normalized,),
+                )
+                row = cursor.fetchone()
+        if not row:
+            return None
+        return UserAuthAccountRecord(
+            user_id=row["user_id"],
+            email=row["email"],
+            password_hash=row["password_hash"],
+            created_at=self._as_aware(row["created_at"]) or utcnow(),
+            updated_at=self._as_aware(row["updated_at"]) or utcnow(),
+        )
+
+    def create_user_account(
+        self,
+        *,
+        email: str,
+        password_hash: str,
+        display_name: str,
+    ) -> UserRecord:
+        self._initialize()
+        normalized = (email or "").strip().lower()
+        if self.get_auth_account_by_email(email=normalized):
+            raise ValueError("email already registered")
+
+        user = UserRecord(
+            id=f"user-{uuid4().hex}",
+            username=normalized,
+            display_name=display_name,
+        )
+        now = utcnow().replace(tzinfo=None)
+        with self._connect(database=self.database) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO users (id, username, display_name, created_at, updated_at)
+                    VALUES (%s, %s, %s, %s, %s)
+                    """,
+                    (user.id, user.username, user.display_name, now, now),
+                )
+                try:
+                    cursor.execute(
+                        """
+                        INSERT INTO user_auth_accounts (user_id, email, password_hash, created_at, updated_at)
+                        VALUES (%s, %s, %s, %s, %s)
+                        """,
+                        (user.id, normalized, password_hash, now, now),
+                    )
+                except Exception:
+                    cursor.execute("DELETE FROM users WHERE id = %s", (user.id,))
+                    raise
+        return user
 
     def upsert_session(
         self,
@@ -836,6 +998,7 @@ class MySQLChatRepository(ChatRepository):
                       u.id,
                       u.username,
                       u.display_name,
+                      MAX(a.user_id IS NOT NULL) AS has_auth_account,
                       COUNT(DISTINCT s.id) AS session_count,
                       COUNT(m.id) AS message_count,
                       SUM(CASE WHEN m.role = 'assistant' THEN 1 ELSE 0 END) AS turn_count,
@@ -843,6 +1006,7 @@ class MySQLChatRepository(ChatRepository):
                       COALESCE(AVG(CASE WHEN m.role = 'assistant' AND m.duration_ms > 0 THEN m.duration_ms ELSE NULL END), 0) AS avg_duration_ms,
                       MAX(m.created_at) AS last_message_at
                     FROM users u
+                    LEFT JOIN user_auth_accounts a ON a.user_id = u.id AND a.is_active = 1
                     LEFT JOIN chat_sessions s ON s.user_id = u.id AND s.is_deleted = 0
                     LEFT JOIN chat_messages m ON m.session_id = s.id
                     WHERE u.is_active = 1
@@ -851,6 +1015,13 @@ class MySQLChatRepository(ChatRepository):
                     """
                 )
                 rows = cursor.fetchall()
+        filtered_rows = [
+            row
+            for row in rows
+            if row["id"] != self.default_user.id
+            or int(row.get("session_count") or 0) > 0
+            or bool(row.get("has_auth_account"))
+        ]
         return [
             AdminUserSummaryRecord(
                 id=row["id"],
@@ -863,7 +1034,7 @@ class MySQLChatRepository(ChatRepository):
                 avg_duration_ms=int(row.get("avg_duration_ms") or 0),
                 last_message_at=self._as_aware(row.get("last_message_at")),
             )
-            for row in rows
+            for row in filtered_rows
         ]
 
     def list_admin_sessions(self, *, user_id: str) -> list[AdminSessionSummaryRecord]:

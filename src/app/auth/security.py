@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class AuthSettings:
-    """Runtime auth settings for password-only login."""
+    """Runtime auth settings for user-session login."""
 
     enabled: bool
     password_hash: str
@@ -84,9 +84,6 @@ def build_auth_settings(
         if session_secret_override is None
         else session_secret_override
     )
-
-    if enabled and not password_hash:
-        raise ValueError("auth is enabled but auth.password_hash is empty")
 
     return AuthSettings(
         enabled=enabled,

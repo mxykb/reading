@@ -2,11 +2,11 @@ from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
-from app.auth import hash_password
 from app.llm.client import MockReadingCoachLLM, RegistryReadingCoachLLM
 from app.main import create_app
 from app.services.archive_storage import ArchiveStorage
 from app.services.reading_service import ReadingService
+from tests.auth_helpers import CaptureEmailSender, register_user_via_api
 
 
 def test_websocket_chat_streams_response_and_keeps_conversation_for_cards() -> None:
@@ -55,12 +55,12 @@ def test_websocket_chat_streams_response_and_keeps_conversation_for_cards() -> N
 
 
 def test_websocket_chat_requires_login_when_auth_enabled() -> None:
-    encoded = hash_password("test-pass", salt=b"0123456789abcdef")
+    sender = CaptureEmailSender()
     app = create_app(
         service=ReadingService(llm=MockReadingCoachLLM()),
         auth_enabled=True,
-        auth_password_hash=encoded,
         auth_session_secret="test-session-secret",
+        email_sender=sender,
     )
     client = TestClient(app)
 
@@ -68,6 +68,20 @@ def test_websocket_chat_requires_login_when_auth_enabled() -> None:
         event = websocket.receive_json()
 
     assert event == {"type": "error", "status": 401, "detail": "Unauthorized"}
+
+    register_user_via_api(client, sender)
+
+    with client.websocket_connect("/ws/chat") as websocket:
+        websocket.send_json(
+            {
+                "thread_id": "ws-auth-ok",
+                "message": "帮我梳理这一段的关键意思",
+                "book_title": None,
+                "author": None,
+                "mode": None,
+            }
+        )
+        assert websocket.receive_json() == {"type": "accepted", "thread_id": "ws-auth-ok"}
 
 
 class FlakyStreamModel:

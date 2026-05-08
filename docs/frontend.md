@@ -14,7 +14,7 @@
 ## 2. 页面结构
 
 - `src/app/web/login.html`
-  - 密码输入与登录提交
+  - 登录/注册双面板，包含邮箱验证码注册与邮箱密码登录
 - `src/app/web/index.html`
   - 全屏聊天工作台
   - 左侧品牌区、历史会话切换、会话假删除、读书归档列表、文档上传和书籍上下文输入
@@ -35,9 +35,11 @@
 
 ### 登录页状态
 
-- `idle`：等待输入密码
-- `submitting`：登录请求中
-- `error`：显示登录失败原因
+- `login-idle`：等待输入邮箱和密码
+- `register-idle`：等待输入邮箱、验证码和两次密码
+- `sending-code`：发送验证码中
+- `submitting`：登录或注册请求中
+- `error`：显示登录/注册失败原因
 - `success`：跳转到 `/`
 
 ### 主页状态
@@ -58,10 +60,12 @@
 ## 4. 登录流程
 
 1. 用户访问 `/`，未登录会被后端重定向到 `/login`。
-2. 登录页调用 `POST /auth/login`。
-3. 登录成功后跳回 `/`。
-4. 前端在业务请求遇到 `401` 时自动跳转 `/login`。
-5. 点击“退出登录”调用 `POST /auth/logout`。
+2. 第一次使用时，注册面板先调用 `POST /auth/register/send-code` 发送邮箱验证码。
+3. 用户输入验证码和两次密码后，注册面板调用 `POST /auth/register`。
+4. 已有账号时，登录面板调用 `POST /auth/login`。
+5. 登录或注册成功后都跳回 `/`。
+6. 前端在业务请求遇到 `401` 时自动跳转 `/login`。
+7. 点击“退出登录”调用 `POST /auth/logout`。
 
 后台登录不复用普通登录密码；`/__admin` 页面调用 `POST /admin/auth/login`，成功后才能读取 `/admin/*` 统计接口。
 
@@ -78,7 +82,7 @@
 
 ### 5.2 历史会话切换
 
-1. 页面初始化时调用 `GET /threads` 读取当前默认用户的会话列表。
+1. 页面初始化时调用 `GET /threads` 读取当前登录用户的会话列表。
 2. 点击历史会话后调用 `GET /threads/{thread_id}/messages`。
 3. 前端清空当前聊天流并按 `role` 回放消息。
 4. 后续发送继续使用该 `thread_id`。
@@ -114,12 +118,46 @@
 
 ## 6. 前后端数据契约（字段逐项）
 
-### 6.1 登录接口 `POST /auth/login`
+### 6.1 发送验证码接口 `POST /auth/register/send-code`
 
 请求：
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---:|---|
+| `email` | `string` | 是 | 注册邮箱 |
+
+响应：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `success` | `boolean` | 是否成功 |
+| `message` | `string` | 提示信息 |
+
+说明：
+
+- 验证码保存在服务端缓存，不会返回给前端。
+- 默认有效期约 5 分钟。
+- 同一邮箱 60 秒内不可重复发送。
+- 同一 IP 每小时发送次数受限。
+
+### 6.2 注册接口 `POST /auth/register`
+
+请求：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---:|---|
+| `email` | `string` | 是 | 注册邮箱 |
+| `code` | `string` | 是 | 邮箱验证码 |
+| `password` | `string` | 是 | 密码 |
+| `confirm_password` | `string` | 是 | 再输一次密码 |
+
+### 6.3 登录接口 `POST /auth/login`
+
+请求：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---:|---|
+| `email` | `string` | 是 | 已注册邮箱 |
 | `password` | `string` | 是 | 用户输入的密码 |
 
 响应：
@@ -129,7 +167,7 @@
 | `success` | `boolean` | 是否成功 |
 | `message` | `string` | 提示信息 |
 
-### 6.2 对话 WebSocket `/ws/chat`
+### 6.4 对话 WebSocket `/ws/chat`
 
 前端默认普通聊天通道，固定使用当前页面同源地址拼接 `WebSocket /ws/chat`。
 
@@ -152,7 +190,7 @@
 | `done` | `thread_id` / `response` / `analysis_object` / `growth_card` / `archive` | 完整回复结束，普通聊天的分析对象和成长卡片为空；归档触发时 `archive` 不为空 |
 | `error` | `status` / `detail` | 认证、参数或服务错误 |
 
-### 6.3 HTTP 兼容接口 `POST /chat`
+### 6.5 HTTP 兼容接口 `POST /chat`
 
 请求：
 
@@ -175,46 +213,46 @@
 | `archive` | `object \| null` | 明确归档触发时返回用户级归档 |
 | `response` | `string` | 助手回复文本 |
 
-### 6.4 当前用户接口 `GET /users/current`
+### 6.6 当前用户接口 `GET /users/current`
 
 响应：
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `user.id` | `string` | 当前默认用户 ID |
-| `user.username` | `string` | 当前默认用户名 |
+| `user.id` | `string` | 当前登录用户 ID |
+| `user.username` | `string` | 当前登录邮箱 |
 | `user.display_name` | `string` | 展示名 |
 
-### 6.5 会话列表接口 `GET /threads`
+### 6.7 会话列表接口 `GET /threads`
 
 响应：
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `user` | `object` | 当前默认用户 |
+| `user` | `object` | 当前登录用户 |
 | `threads` | `object[]` | 当前用户的会话列表 |
 
 每个 `thread` 包含：`id/user_id/title/book_title/author/created_at/updated_at/last_message_at/message_count`。
 
-### 6.6 会话消息接口 `GET /threads/{thread_id}/messages`
+### 6.8 会话消息接口 `GET /threads/{thread_id}/messages`
 
 每条消息包含：`id/session_id/user_id/role/content/created_at`。AI 消息的 `user_id` 是模型名称。
 
-### 6.7 会话删除接口 `DELETE /threads/{thread_id}`
+### 6.9 会话删除接口 `DELETE /threads/{thread_id}`
 
 从当前用户侧边栏隐藏会话。后端保留消息，不做物理删除。
 
-### 6.8 用户级归档接口 `POST /threads/{thread_id}/archive`
+### 6.10 用户级归档接口 `POST /threads/{thread_id}/archive`
 
 把当前会话内容沉淀为一条用户级读书归档。
 
 响应中 `archive` 包含：`id/user_id/source_session_id/source_session_title/title/content/session_summary/object_name/storage_backend/url/created_at`。
 
-### 6.9 归档列表接口 `GET /archives`
+### 6.11 归档列表接口 `GET /archives`
 
 返回当前用户全部读书归档。归档不依赖会话列表展示，即使原会话被假删除，归档仍会显示。
 
-### 6.10 旧成长卡片接口 `POST /threads/{thread_id}/cards/generate`
+### 6.12 旧成长卡片接口 `POST /threads/{thread_id}/cards/generate`
 
 主界面当前不展示该入口，但接口仍保留，便于后续重新接入或由其他客户端调用。
 

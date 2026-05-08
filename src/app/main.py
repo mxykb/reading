@@ -28,8 +28,11 @@ from app.persistence.chat_repository import build_chat_repository
 from app.persistence.memory_repository import build_structured_memory_repository
 from app.services.archive_storage import ArchiveStorage
 from app.services.document_storage import DocumentStorage
+from app.services.email_sender import VerificationEmailSender, build_verification_email_sender
 from app.services.reading_service import ReadingService
 from app.services.trace_storage import TraceStorage
+from app.services.user_auth_service import UserAuthService
+from app.services.verification_codes import VerificationCodeService
 from app.utils.logging import configure_logging, get_logger
 from app.utils.tracing import SessionTraceWriter
 
@@ -44,6 +47,10 @@ def create_app(
     auth_session_secret: str | None = None,
     admin_password_hash: str | None = None,
     document_storage: DocumentStorage | None = None,
+    email_sender: VerificationEmailSender | None = None,
+    registration_code_ttl_seconds: int | None = None,
+    registration_resend_cooldown_seconds: int | None = None,
+    registration_ip_hourly_limit: int | None = None,
 ) -> FastAPI:
     load_dotenv()
     configure_logging()
@@ -77,6 +84,31 @@ def create_app(
         archive_storage=ArchiveStorage(project_config),
         trace_writer=SessionTraceWriter(trace_storage=TraceStorage(project_config)),
     )
+    registration_config = project_config.get("auth", {}).get("registration", {})
+    # 注册验证码策略跟着项目配置走，测试里可以通过 create_app 参数覆写，
+    # 这样既能覆盖限流/过期边界，也不会把生产配置硬编码到测试里。
+    verification_service = VerificationCodeService(
+        ttl_seconds=(
+            registration_code_ttl_seconds
+            if registration_code_ttl_seconds is not None
+            else int(registration_config.get("code_ttl_seconds") or 300)
+        ),
+        resend_cooldown_seconds=(
+            registration_resend_cooldown_seconds
+            if registration_resend_cooldown_seconds is not None
+            else int(registration_config.get("resend_cooldown_seconds") or 60)
+        ),
+        ip_hourly_limit=(
+            registration_ip_hourly_limit
+            if registration_ip_hourly_limit is not None
+            else int(registration_config.get("ip_hourly_limit") or 20)
+        ),
+    )
+    app.state.user_auth_service = UserAuthService(
+        chat_repository=app.state.reading_service.chat_repository,
+        verification_codes=verification_service,
+    )
+    app.state.verification_email_sender = email_sender or build_verification_email_sender(project_config)
     app.state.structured_memory_repository = structured_memory_repository
     app.state.document_storage = document_storage or DocumentStorage(project_config)
 

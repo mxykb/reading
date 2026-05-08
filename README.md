@@ -22,8 +22,9 @@
 - pytest 核心流程测试
 - LLM 可替换（`registry` / `mock`）
 - 使用 `registry` + `config.yaml` 管理模型提供方，默认 `qwen`
-- 支持密码登录（单密码，无用户体系），登录后才能进入主页和调用核心接口
-- 后端已有默认用户系统，当前固定为 `default-user`，为后续用户切换预留
+- 支持邮箱注册/登录，注册验证码服务端缓存 5 分钟，同邮箱 60 秒内不可重复发送，并限制同 IP 每小时发送次数
+- 用户密码使用 PBKDF2 哈希存储，前端和接口都不会保存或返回明文密码
+- 登录后按真实用户隔离会话、归档和后台统计视角
 - 普通聊天会话和消息可持久化到 MySQL；AI 消息的 `user_id` 记录模型名称
 - 隐藏后台 `/__admin` 可按用户/会话查看逐轮 token、耗时和模式统计，需独立后台密码
 - 调试追踪落盘（每次 `/chat` / `/ws/chat` 的 LLM 输入/输出、耗时、最终结果）
@@ -184,8 +185,8 @@ flowchart TD
 - 工作记忆：普通聊天先装配“长期事实背景 + 当前阶段已沉淀记忆 + 当前阶段未沉淀对话”，再生成回答。
 - 长期事实记忆：保存用户偏好、背景、角色设定、稳定约束等，可跨任务复用；状态采用 `active / superseded / invalidated`。
 - 普通 `/chat` / `/ws/chat` 会把聊天消息写入会话仓储，并在回复后异步写入单轮记忆评估。
-- 当前默认用户为 `default-user`；前端可在侧边栏切换该用户下的历史会话并继续聊。
-- MySQL 消息表中，用户消息的 `user_id` 是默认用户 ID，AI 消息的 `user_id` 是模型名称。
+- 认证启用时，聊天、归档和后台统计都会绑定到当前登录用户；认证关闭或纯服务测试场景下仍会回退到内置 `default-user`。
+- MySQL 消息表中，用户消息的 `user_id` 是当前业务用户 ID，AI 消息的 `user_id` 是模型名称。
 - AI 消息会额外记录后台统计字段：识别模式、估算 token、耗时。
 - 输入 `我要进入后台` 会触发隐藏后台验证流程，触发语和后台密码尝试不会写入聊天记忆。
 - 手动归档会关闭当前 `segment`，归档内容只总结当前阶段，不会跨归档点。
@@ -224,12 +225,24 @@ flowchart TD
 
 ### 5) 登录认证
 
+- 普通用户认证已升级为“邮箱验证码注册 + 邮箱密码登录”。
 - 认证配置在 `src/app/config.yaml` 的 `auth` 段：
   - `enabled`: 是否启用登录保护
-  - `password_hash`: PBKDF2 哈希（不保存明文密码）
   - `session_secret`: 会话签名密钥
-- 默认演示密码为 `reading@2026`（对应当前示例 hash，建议上线前立即替换）。
-- 生成新密码哈希：
+  - `registration.code_ttl_seconds`: 验证码有效期，默认 300 秒
+  - `registration.resend_cooldown_seconds`: 同邮箱重发冷却，默认 60 秒
+  - `registration.ip_hourly_limit`: 同 IP 每小时发送次数上限，默认 20
+- 邮件发送配置在 `src/app/config.yaml` 的 `email` 段：
+  - `backend=log`：开发环境只写日志，不真正发信
+  - `backend=smtp`：通过 `email.smtp.*` 连接真实 SMTP 服务器发送验证码
+- 如果你想直接用免费邮箱，当前模板已经按 163 邮箱的常见 SMTP 参数预置：
+  - `host=smtp.163.com`
+  - `port=465`
+  - `use_ssl=true`
+  - `use_tls=false`
+  - `username` / `password` 需要填写你自己的 163 邮箱账号和“客户端授权码”
+- `auth.password_hash` 仍保留在配置中，仅用于兼容历史单密码流程；当前普通登录不再直接使用它。
+- 如需为后台或兼容场景生成新的 PBKDF2 哈希：
 
 ```bash
 python -m app.auth.generate_hash "your-new-password"
@@ -247,7 +260,8 @@ python -m app.auth.generate_hash "your-new-password"
 ### 7) 用户与会话存储
 
 - 配置位置：`src/app/config.yaml` 的 `database` 段。
-- 当前固定默认用户：`default-user` / `default` / `默认用户`。
+- 系统保留一个内置默认用户：`default-user` / `default` / `默认用户`，用于认证关闭、纯服务测试或历史兼容场景。
+- 正常登录流程下，会按注册出来的真实用户写入 `users`、`chat_sessions` 和 `chat_messages`。
 - `database.backend=mysql` 时，启动后的首次会话/用户接口访问会自动建库建表。
 - 主要表：
   - `users`
@@ -309,6 +323,8 @@ uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 http://127.0.0.1:8000/
 ```
 
+未登录时会自动跳转到 `/login`。第一次使用请先注册账号并完成邮箱验证码校验。
+
 ## API 示例
 
 ### 1) WebSocket `/ws/chat`
@@ -338,21 +354,55 @@ curl -X POST "http://127.0.0.1:8000/chat" \
   }'
 ```
 
-### 3) GET `/users/current`
+### 1) POST `/auth/register/send-code`
+
+```bash
+curl -X POST "http://127.0.0.1:8000/auth/register/send-code" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "reader@example.com"
+  }'
+```
+
+### 2) POST `/auth/register`
+
+```bash
+curl -X POST "http://127.0.0.1:8000/auth/register" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "reader@example.com",
+    "code": "123456",
+    "password": "ReaderPass_2026!",
+    "confirm_password": "ReaderPass_2026!"
+  }'
+```
+
+### 3) POST `/auth/login`
+
+```bash
+curl -X POST "http://127.0.0.1:8000/auth/login" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "reader@example.com",
+    "password": "ReaderPass_2026!"
+  }'
+```
+
+### 4) GET `/users/current`
 
 ```bash
 curl "http://127.0.0.1:8000/users/current"
 ```
 
-### 4) GET `/threads`
+### 5) GET `/threads`
 
-读取当前默认用户的会话列表。
+读取当前登录用户的会话列表。
 
 ```bash
 curl "http://127.0.0.1:8000/threads"
 ```
 
-### 5) GET `/threads/{thread_id}/messages`
+### 6) GET `/threads/{thread_id}/messages`
 
 读取指定会话的聊天消息，用于前端切换会话后回放。
 
@@ -360,7 +410,7 @@ curl "http://127.0.0.1:8000/threads"
 curl "http://127.0.0.1:8000/threads/t-001/messages"
 ```
 
-### 6) DELETE `/threads/{thread_id}`
+### 7) DELETE `/threads/{thread_id}`
 
 从当前用户的会话列表中隐藏该会话。后端不会物理删除消息。
 
@@ -368,7 +418,7 @@ curl "http://127.0.0.1:8000/threads/t-001/messages"
 curl -X DELETE "http://127.0.0.1:8000/threads/t-001"
 ```
 
-### 7) POST `/threads/{thread_id}/archive`
+### 8) POST `/threads/{thread_id}/archive`
 
 把当前会话到此刻的内容总结成一条用户级读书归档，并写入存储对象。
 
@@ -381,7 +431,7 @@ curl -X POST "http://127.0.0.1:8000/threads/t-001/archive" \
   }'
 ```
 
-### 8) GET `/archives`
+### 9) GET `/archives`
 
 读取当前用户的全部读书归档，归档不依附于某个会话列表展示，但会记录生成它的会话 ID 和当时上下文摘要。
 
@@ -389,7 +439,7 @@ curl -X POST "http://127.0.0.1:8000/threads/t-001/archive" \
 curl "http://127.0.0.1:8000/archives"
 ```
 
-### 9) POST `/threads/{thread_id}/cards/generate`
+### 10) POST `/threads/{thread_id}/cards/generate`
 
 把上次归档后的聊天内容总结为成长卡片并写入会话记忆。
 
@@ -403,26 +453,26 @@ curl -X POST "http://127.0.0.1:8000/threads/t-001/cards/generate" \
   }'
 ```
 
-### 10) POST `/documents/upload`
+### 11) POST `/documents/upload`
 
 ```bash
 curl -X POST "http://127.0.0.1:8000/documents/upload" \
   -F "file=@./example.pdf"
 ```
 
-### 11) GET `/threads/{thread_id}/memory`
+### 12) GET `/threads/{thread_id}/memory`
 
 ```bash
 curl "http://127.0.0.1:8000/threads/t-001/memory"
 ```
 
-### 12) GET `/threads/{thread_id}/cards`
+### 13) GET `/threads/{thread_id}/cards`
 
 ```bash
 curl "http://127.0.0.1:8000/threads/t-001/cards"
 ```
 
-### 13) GET `/health`
+### 14) GET `/health`
 
 ```bash
 curl "http://127.0.0.1:8000/health"
@@ -441,12 +491,12 @@ pytest -q
 - 历史问答读取会话记忆
 - API 基础调用
 - 前端静态页面与资源可访问
-- 登录保护流程（未登录重定向、登录后可访问、退出后失效）
+- 注册/登录流程（验证码、邮箱密码登录、退出后失效）
 
 ## 后续扩展建议
 
 1. 引入 SQLite/Postgres 持久化 `GrowthCard` 和 `session_memory`。
 2. 为 `history_qa` 增加检索排序（时间衰减、主题匹配）。
-3. 增加用户维度和鉴权（多用户隔离）。
+3. 增加找回密码、邮箱变更与安全设备通知。
 4. 增加异步任务与可观测性（Tracing / Metrics）。
 5. 前端可视化成长卡片时间线与行动跟踪看板。

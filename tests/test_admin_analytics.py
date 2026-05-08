@@ -7,28 +7,32 @@ from app.llm.client import MockReadingCoachLLM
 from app.main import create_app
 from app.persistence.chat_repository import InMemoryChatRepository
 from app.services.reading_service import ReadingService
+from tests.auth_helpers import CaptureEmailSender, login_user_via_api, register_user_via_api
 
 
-def build_admin_client() -> tuple[TestClient, InMemoryChatRepository]:
+def build_admin_client() -> tuple[TestClient, InMemoryChatRepository, CaptureEmailSender]:
     chat_repo = InMemoryChatRepository()
+    sender = CaptureEmailSender()
     app = create_app(
         service=ReadingService(
             llm=MockReadingCoachLLM(),
             chat_repository=chat_repo,
         ),
         auth_enabled=True,
-        auth_password_hash=hash_password("user-pass", salt=b"0123456789abcdef"),
         auth_session_secret="test-session-secret",
         admin_password_hash=hash_password("admin-pass", salt=b"fedcba9876543210"),
+        email_sender=sender,
     )
-    return TestClient(app), chat_repo
+    client = TestClient(app)
+    register_user_via_api(client, sender, email="reader@example.com", password="user-pass")
+    client.post("/auth/logout")
+    return client, chat_repo, sender
 
 
 def test_admin_apis_require_separate_admin_password_and_expose_turn_analytics() -> None:
-    client, _ = build_admin_client()
+    client, _, _ = build_admin_client()
 
-    normal_login = client.post("/auth/login", json={"password": "user-pass"})
-    assert normal_login.status_code == 200
+    login_user_via_api(client, email="reader@example.com", password="user-pass")
 
     blocked_users = client.get("/admin/users")
     assert blocked_users.status_code == 401
@@ -61,13 +65,15 @@ def test_admin_apis_require_separate_admin_password_and_expose_turn_analytics() 
     assert users.status_code == 200
     user_rows = users.json()["users"]
     assert len(user_rows) == 1
-    assert user_rows[0]["id"] == "default-user"
+    # 后台应返回当前真实注册用户，而不是旧的默认占位用户。
+    assert user_rows[0]["username"] == "reader@example.com"
     assert user_rows[0]["session_count"] == 1
     assert user_rows[0]["turn_count"] == 1
     assert user_rows[0]["total_tokens"] > 0
     assert user_rows[0]["avg_duration_ms"] >= 0
 
-    sessions = client.get("/admin/users/default-user/sessions")
+    user_id = user_rows[0]["id"]
+    sessions = client.get(f"/admin/users/{user_id}/sessions")
     assert sessions.status_code == 200
     session_rows = sessions.json()["sessions"]
     assert len(session_rows) == 1
@@ -89,8 +95,8 @@ def test_admin_apis_require_separate_admin_password_and_expose_turn_analytics() 
 
 
 def test_admin_gate_chat_messages_are_not_persisted_or_sent_to_model() -> None:
-    client, _ = build_admin_client()
-    assert client.post("/auth/login", json={"password": "user-pass"}).status_code == 200
+    client, _, _ = build_admin_client()
+    login_user_via_api(client, email="reader@example.com", password="user-pass")
 
     gate = client.post(
         "/chat",
@@ -128,8 +134,8 @@ def test_admin_gate_chat_messages_are_not_persisted_or_sent_to_model() -> None:
 
 
 def test_websocket_admin_gate_does_not_persist_messages() -> None:
-    client, _ = build_admin_client()
-    assert client.post("/auth/login", json={"password": "user-pass"}).status_code == 200
+    client, _, _ = build_admin_client()
+    login_user_via_api(client, email="reader@example.com", password="user-pass")
 
     with client.websocket_connect("/ws/chat") as websocket:
         websocket.send_json(
@@ -175,8 +181,8 @@ def test_websocket_admin_gate_does_not_persist_messages() -> None:
 
 
 def test_websocket_admin_gate_survives_frontend_per_message_connections() -> None:
-    client, _ = build_admin_client()
-    assert client.post("/auth/login", json={"password": "user-pass"}).status_code == 200
+    client, _, _ = build_admin_client()
+    login_user_via_api(client, email="reader@example.com", password="user-pass")
 
     with client.websocket_connect("/ws/chat") as websocket:
         websocket.send_json(
@@ -221,8 +227,8 @@ def test_websocket_admin_gate_survives_frontend_per_message_connections() -> Non
 
 
 def test_admin_memory_endpoints_expose_structured_memory_records() -> None:
-    client, _ = build_admin_client()
-    assert client.post("/auth/login", json={"password": "user-pass"}).status_code == 200
+    client, _, _ = build_admin_client()
+    login_user_via_api(client, email="reader@example.com", password="user-pass")
 
     for index in range(20):
         chat = client.post(
@@ -239,7 +245,13 @@ def test_admin_memory_endpoints_expose_structured_memory_records() -> None:
 
     assert client.post("/admin/auth/login", json={"password": "admin-pass"}).status_code == 200
 
-    facts = client.get("/admin/users/default-user/long-term-facts")
+    users = client.get("/admin/users")
+    assert users.status_code == 200
+    user_rows = users.json()["users"]
+    assert len(user_rows) == 1
+    user_id = user_rows[0]["id"]
+
+    facts = client.get(f"/admin/users/{user_id}/long-term-facts")
     assert facts.status_code == 200
     fact_rows = facts.json()["facts"]
     assert len(fact_rows) >= 1

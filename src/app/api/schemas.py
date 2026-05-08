@@ -1,8 +1,8 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.domain.enums import ReadingMode
 from app.domain.models import (
@@ -109,7 +109,7 @@ class ThreadCardsResponse(BaseModel):
 
 
 class UserProfileResponse(BaseModel):
-    """当前默认用户。"""
+    """当前登录上下文绑定的业务用户。"""
 
     id: str
     username: str
@@ -252,7 +252,49 @@ class HealthResponse(BaseModel):
 class LoginRequest(BaseModel):
     """`POST /auth/login` 请求体。"""
 
+    email: str = Field(..., min_length=3)
     password: str = Field(..., min_length=1)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+
+class PasswordOnlyLoginRequest(BaseModel):
+    password: str = Field(..., min_length=1)
+
+
+class SendVerificationCodeRequest(BaseModel):
+    email: str = Field(..., min_length=3)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_send_code_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+
+class RegisterRequest(BaseModel):
+    email: str = Field(..., min_length=3)
+    code: str = Field(..., min_length=4, max_length=12)
+    password: str = Field(..., min_length=8)
+    confirm_password: str = Field(..., min_length=8)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_register_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+    @field_validator("code")
+    @classmethod
+    def normalize_register_code(cls, value: str) -> str:
+        return value.strip()
+
+    @model_validator(mode="after")
+    def ensure_passwords_match(self):
+        if self.password != self.confirm_password:
+            raise ValueError("两次输入的密码不一致")
+        return self
 
 
 class LoginResponse(BaseModel):
@@ -266,3 +308,4 @@ class AdminTicketRequest(BaseModel):
     """WebSocket 暗门返回的后台短期票据。"""
 
     token: str = Field(..., min_length=1)
+

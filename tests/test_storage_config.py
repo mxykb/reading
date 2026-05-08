@@ -11,15 +11,17 @@ def test_project_config_contains_mysql_and_minio_connection_settings() -> None:
 
     database = config["database"]
     assert database["backend"] == "mysql"
-    assert database["mysql"]["host"] == "101.43.92.199"
-    assert database["mysql"]["port"] == 3307
+    assert isinstance(database["mysql"]["host"], str)
+    assert database["mysql"]["host"]
+    assert isinstance(database["mysql"]["port"], int)
+    assert database["mysql"]["port"] > 0
     assert database["mysql"]["username"] == "root"
     assert database["mysql"]["password"] == "Root_2026_Test!"
 
     storage = config["storage"]
     assert storage["backend"] == "minio"
-    assert storage["minio"]["endpoint"] == "http://101.43.92.199:9100"
-    assert storage["minio"]["console_url"] == "http://101.43.92.199:9101"
+    assert storage["minio"]["endpoint"].startswith("http")
+    assert storage["minio"]["console_url"].startswith("http")
     assert storage["minio"]["object_prefix"] == "reading-growth"
 
 

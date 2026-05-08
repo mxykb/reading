@@ -1,19 +1,18 @@
 ﻿from fastapi.testclient import TestClient
 
-from app.auth import hash_password
 from app.llm.client import MockReadingCoachLLM
 from app.main import create_app
 from app.services.reading_service import ReadingService
+from tests.auth_helpers import CaptureEmailSender, register_user_via_api
 
 
 def test_frontend_login_page_and_assets() -> None:
-    # 直接用测试里可复现的明文密码生成 hash，避免依赖难以辨认的硬编码密文。
-    encoded = hash_password("test-pass", salt=b"0123456789abcdef")
+    sender = CaptureEmailSender()
     app = create_app(
         service=ReadingService(llm=MockReadingCoachLLM()),
         auth_enabled=True,
-        auth_password_hash=encoded,
         auth_session_secret="test-session-secret",
+        email_sender=sender,
     )
     client = TestClient(app)
 
@@ -33,6 +32,9 @@ def test_frontend_login_page_and_assets() -> None:
     assert "/assets/theme-tokens.css" in login_page.text
     assert '<meta name="color-scheme" content="light dark"' in login_page.text
     assert "login-card" in login_page.text
+    assert "register-form" in login_page.text
+    assert "send-code-btn" in login_page.text
+    assert 'type="email"' in login_page.text
 
     favicon = client.get("/assets/favicon.png")
     assert favicon.status_code == 200
@@ -42,9 +44,8 @@ def test_frontend_login_page_and_assets() -> None:
     assert favicon_root.status_code == 200
     assert favicon_root.headers["content-type"].startswith("image/png")
 
-    # 通过真实登录流程拿到 session，确保首页断言覆盖的是生产态访问路径。
-    login = client.post("/auth/login", json={"password": "test-pass"})
-    assert login.status_code == 200
+    # 通过真实注册流程拿到 session，确保首页断言覆盖的是生产态访问路径。
+    register_user_via_api(client, sender)
 
     home_page = client.get("/", follow_redirects=False)
     assert home_page.status_code == 200
@@ -130,6 +131,9 @@ def test_frontend_login_page_and_assets() -> None:
     script = client.get("/assets/login.js")
     assert script.status_code == 200
     assert "doLogin" in script.text
+    assert "sendVerificationCode" in script.text
+    assert "/auth/register/send-code" in script.text
+    assert "/auth/register" in script.text
 
     app_script = client.get("/assets/app.js")
     assert app_script.status_code == 200

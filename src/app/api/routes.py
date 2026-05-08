@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
@@ -6,7 +6,7 @@ from secrets import token_urlsafe
 from time import time
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, WebSocket
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile, WebSocket
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from pydantic import ValidationError
 from starlette.concurrency import iterate_in_threadpool
@@ -37,6 +37,9 @@ from app.api.schemas import (
     HealthResponse,
     LoginRequest,
     LoginResponse,
+    PasswordOnlyLoginRequest,
+    RegisterRequest,
+    SendVerificationCodeRequest,
     ThreadListResponse,
     ThreadCardsResponse,
     ThreadMessagesResponse,
@@ -44,9 +47,13 @@ from app.api.schemas import (
     UserProfileResponse,
 )
 from app.auth import AdminAuthSettings, AuthSettings, verify_password
+from app.persistence.chat_repository import UserRecord
 from app.services.document_storage import DocumentStorage, StoredDocument
+from app.services.email_sender import VerificationEmailSender
 from app.services.help_manual import render_user_manual_html, resolve_help_asset_path
 from app.services.reading_service import ReadingService
+from app.services.user_auth_service import UserAuthService
+from app.services.verification_codes import VerificationCodeError, VerificationRateLimitError
 from app.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -63,6 +70,8 @@ ADMIN_GATE_TRIGGER = "我要进入后台"
 ADMIN_GATE_PENDING_KEY = "admin_gate_pending"
 ADMIN_TICKET_TTL_SECONDS = 300
 ADMIN_GATE_TTL_SECONDS = 300
+AUTH_SESSION_KEY = "authenticated"
+AUTH_USER_ID_SESSION_KEY = "authenticated_user_id"
 
 
 def _request_id(request: Request) -> str:
@@ -212,6 +221,83 @@ def get_admin_auth_settings(request: Request) -> AdminAuthSettings:
     return settings
 
 
+def get_user_auth_service(request: Request) -> UserAuthService:
+    service: UserAuthService | None = getattr(request.app.state, "user_auth_service", None)
+    if service is None:
+        logger.error(
+            "读取用户认证服务失败：请求ID：%s 路径：%s",
+            _request_id(request),
+            request.url.path,
+        )
+        raise HTTPException(status_code=500, detail="User auth service not initialized")
+    return service
+
+
+def get_verification_email_sender(request: Request) -> VerificationEmailSender:
+    sender: VerificationEmailSender | None = getattr(request.app.state, "verification_email_sender", None)
+    if sender is None:
+        logger.error(
+            "读取验证码邮件发送器失败：请求ID：%s 路径：%s",
+            _request_id(request),
+            request.url.path,
+        )
+        raise HTTPException(status_code=500, detail="Verification email sender not initialized")
+    return sender
+
+
+def _session_is_authenticated(session: dict) -> bool:
+    return bool(session.get(AUTH_SESSION_KEY) and session.get(AUTH_USER_ID_SESSION_KEY))
+
+
+def _login_user_session(request: Request, user: UserRecord) -> None:
+    request.session[AUTH_SESSION_KEY] = True
+    request.session[AUTH_USER_ID_SESSION_KEY] = user.id
+
+
+def _resolve_authenticated_user(
+    *,
+    session: dict,
+    auth: AuthSettings,
+    auth_service: UserAuthService,
+    fallback_user: Callable[[], UserRecord],
+) -> UserRecord | None:
+    if not auth.enabled:
+        return fallback_user()
+
+    if not _session_is_authenticated(session):
+        return None
+
+    user_id = str(session.get(AUTH_USER_ID_SESSION_KEY) or "").strip()
+    if not user_id:
+        return None
+
+    return auth_service.get_user_by_id(user_id)
+
+
+def require_current_user(
+    request: Request,
+    auth: AuthSettings = Depends(get_auth_settings),
+    auth_service: UserAuthService = Depends(get_user_auth_service),
+    service: ReadingService = Depends(get_service),
+) -> UserRecord:
+    user = _resolve_authenticated_user(
+        session=request.session,
+        auth=auth,
+        auth_service=auth_service,
+        fallback_user=service.get_current_user,
+    )
+    if user is not None:
+        return user
+
+    logger.warning(
+        "认证失败：请求ID：%s 路径：%s 客户端：%s",
+        _request_id(request),
+        request.url.path,
+        _client_host(request),
+    )
+    raise HTTPException(status_code=401, detail="Unauthorized")
+
+
 def require_auth(
     request: Request,
     auth: AuthSettings = Depends(get_auth_settings),
@@ -225,7 +311,7 @@ def require_auth(
         )
         return
 
-    if request.session.get("authenticated"):
+    if _session_is_authenticated(request.session):
         logger.debug(
             "认证通过：请求ID：%s 路径：%s",
             _request_id(request),
@@ -387,7 +473,7 @@ def _handle_admin_gate_message(
 @router.get("/", include_in_schema=False)
 def home(request: Request, auth: AuthSettings = Depends(get_auth_settings)):
     """主页：登录后可访问。"""
-    if auth.enabled and not request.session.get("authenticated"):
+    if auth.enabled and not _session_is_authenticated(request.session):
         logger.info(
             "未登录，跳转到登录页：请求ID：%s 客户端：%s",
             _request_id(request),
@@ -410,7 +496,7 @@ def home(request: Request, auth: AuthSettings = Depends(get_auth_settings)):
 @router.get("/archive", include_in_schema=False)
 def archive_page(request: Request, auth: AuthSettings = Depends(get_auth_settings)):
     """归档中心页面：登录后可访问，专门承载归档浏览与回看。"""
-    if auth.enabled and not request.session.get("authenticated"):
+    if auth.enabled and not _session_is_authenticated(request.session):
         logger.info(
             "未登录，归档页跳转到登录页：请求ID：%s 客户端：%s",
             _request_id(request),
@@ -446,7 +532,7 @@ def login_page(request: Request, auth: AuthSettings = Depends(get_auth_settings)
         logger.info("认证已关闭，登录页跳回主页：请求ID：%s", _request_id(request))
         return RedirectResponse(url="/", status_code=303)
 
-    if request.session.get("authenticated"):
+    if _session_is_authenticated(request.session):
         logger.info("已登录，登录页跳回主页：请求ID：%s", _request_id(request))
         return RedirectResponse(url="/", status_code=303)
 
@@ -491,36 +577,78 @@ def help_user_manual_asset(
     return FileResponse(file_path)
 
 
-@router.post("/auth/login", response_model=LoginResponse, include_in_schema=False)
+@router.post("/auth/register/send-code", response_model=LoginResponse, include_in_schema=False)
+def send_registration_code(
+    payload: SendVerificationCodeRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    auth: AuthSettings = Depends(get_auth_settings),
+    auth_service: UserAuthService = Depends(get_user_auth_service),
+    email_sender: VerificationEmailSender = Depends(get_verification_email_sender),
+) -> LoginResponse:
+    if not auth.enabled:
+        return LoginResponse(success=False, message="Auth disabled")
+
+    try:
+        issued = auth_service.issue_registration_code(
+            email=payload.email,
+            client_ip=_client_host(request),
+        )
+    except VerificationRateLimitError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # 发信放到背景任务里，避免 SMTP 往返时间拖慢注册入口的接口响应。
+    background_tasks.add_task(
+        email_sender.send_verification_code,
+        email=payload.email,
+        code=issued.code,
+        expires_in_seconds=issued.expires_in_seconds,
+    )
+    return LoginResponse(success=True, message="验证码已发送")
+
+
+@router.post("/auth/register", response_model=LoginResponse, include_in_schema=False)
+def register(
+    payload: RegisterRequest,
+    request: Request,
+    auth: AuthSettings = Depends(get_auth_settings),
+    auth_service: UserAuthService = Depends(get_user_auth_service),
+) -> LoginResponse:
+    if not auth.enabled:
+        request.session.clear()
+        _login_user_session(request, auth_service.chat_repository.get_default_user())
+        return LoginResponse(success=True, message="Auth disabled")
+
+    try:
+        user = auth_service.register_user(
+            email=payload.email,
+            code=payload.code,
+            password=payload.password,
+            confirm_password=payload.confirm_password,
+        )
+    except VerificationCodeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    request.session.clear()
+    _login_user_session(request, user)
+    return LoginResponse(success=True, message="注册成功")
+
+
+@router.post("/auth/legacy-login", response_model=LoginResponse, include_in_schema=False)
 def login(
     payload: LoginRequest,
     request: Request,
     auth: AuthSettings = Depends(get_auth_settings),
+    auth_service: UserAuthService = Depends(get_user_auth_service),
 ) -> LoginResponse:
-    """密码登录：验证成功后写入会话。"""
-    if not auth.enabled:
-        request.session["authenticated"] = True
-        logger.info("认证已关闭，直接登录：请求ID：%s", _request_id(request))
-        return LoginResponse(success=True, message="Auth disabled")
-
-    if verify_password(payload.password, auth.password_hash):
-        request.session["authenticated"] = True
-        logger.info(
-            "登录成功：请求ID：%s 客户端：%s",
-            _request_id(request),
-            _client_host(request),
-        )
-        return LoginResponse(success=True, message="登录成功")
-
-    logger.warning(
-        "登录失败，密码错误：请求ID：%s 客户端：%s",
-        _request_id(request),
-        _client_host(request),
-    )
-    raise HTTPException(status_code=401, detail="密码错误")
+    return login_v2(payload=payload, request=request, auth=auth, auth_service=auth_service)
 
 
-@router.post("/auth/logout", response_model=LoginResponse, include_in_schema=False)
+@router.post("/auth/legacy-logout", response_model=LoginResponse, include_in_schema=False)
 def logout(request: Request) -> LoginResponse:
     """退出登录。"""
     request.session.clear()
@@ -532,20 +660,52 @@ def logout(request: Request) -> LoginResponse:
     return LoginResponse(success=True, message="已退出登录")
 
 
-@router.get("/auth/status", response_model=LoginResponse, include_in_schema=False)
+@router.get("/auth/legacy-status", response_model=LoginResponse, include_in_schema=False)
 def auth_status(
     request: Request,
     auth: AuthSettings = Depends(get_auth_settings),
 ) -> LoginResponse:
-    """查询当前会话认证状态。"""
-    authed = (not auth.enabled) or bool(request.session.get("authenticated"))
-    message = "已登录" if authed else "未登录"
-    logger.debug(
-        "读取认证状态：请求ID：%s 已认证：%s",
-        _request_id(request),
-        authed,
-    )
-    return LoginResponse(success=authed, message=message)
+    return auth_status_v2(request=request, auth=auth)
+
+
+@router.post("/auth/login", response_model=LoginResponse, include_in_schema=False)
+def login_v2(
+    payload: LoginRequest,
+    request: Request,
+    auth: AuthSettings = Depends(get_auth_settings),
+    auth_service: UserAuthService = Depends(get_user_auth_service),
+) -> LoginResponse:
+    if not auth.enabled:
+        request.session.clear()
+        _login_user_session(request, auth_service.chat_repository.get_default_user())
+        return LoginResponse(success=True, message="Auth disabled")
+
+    try:
+        user = auth_service.authenticate_user(email=payload.email, password=payload.password)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if user is None:
+        raise HTTPException(status_code=401, detail="邮箱或密码错误")
+
+    request.session.clear()
+    _login_user_session(request, user)
+    return LoginResponse(success=True, message="登录成功")
+
+
+@router.post("/auth/logout", response_model=LoginResponse, include_in_schema=False)
+def logout_v2(request: Request) -> LoginResponse:
+    request.session.clear()
+    return LoginResponse(success=True, message="已退出登录")
+
+
+@router.get("/auth/status", response_model=LoginResponse, include_in_schema=False)
+def auth_status_v2(
+    request: Request,
+    auth: AuthSettings = Depends(get_auth_settings),
+) -> LoginResponse:
+    authed = (not auth.enabled) or _session_is_authenticated(request.session)
+    return LoginResponse(success=authed, message="已登录" if authed else "未登录")
 
 
 @router.get("/__admin", include_in_schema=False)
@@ -573,7 +733,7 @@ def admin_auth_status(
 
 @router.post("/admin/auth/login", response_model=LoginResponse, include_in_schema=False)
 def admin_login(
-    payload: LoginRequest,
+    payload: PasswordOnlyLoginRequest,
     request: Request,
     admin_auth: AdminAuthSettings = Depends(get_admin_auth_settings),
 ) -> LoginResponse:
@@ -692,21 +852,17 @@ def admin_list_session_memory_records(
 
 @router.get("/users/current", response_model=CurrentUserResponse)
 def get_current_user(
-    service: ReadingService = Depends(get_service),
-    _: None = Depends(require_auth),
+    user: UserRecord = Depends(require_current_user),
 ) -> CurrentUserResponse:
-    """读取当前业务用户。当前阶段固定为默认用户。"""
-    return CurrentUserResponse(user=_user_response(service.get_current_user()))
+    return CurrentUserResponse(user=_user_response(user))
 
 
 @router.get("/threads", response_model=ThreadListResponse)
 def list_threads(
     service: ReadingService = Depends(get_service),
-    _: None = Depends(require_auth),
+    user: UserRecord = Depends(require_current_user),
 ) -> ThreadListResponse:
-    """列出当前用户的聊天会话，供前端侧边栏切换。"""
-    user = service.get_current_user()
-    threads = service.list_chat_sessions()
+    threads = service.list_chat_sessions(user_id=user.id)
     return ThreadListResponse(
         user=_user_response(user),
         threads=[_session_response(item) for item in threads],
@@ -717,10 +873,9 @@ def list_threads(
 def list_thread_messages(
     thread_id: str,
     service: ReadingService = Depends(get_service),
-    _: None = Depends(require_auth),
+    user: UserRecord = Depends(require_current_user),
 ) -> ThreadMessagesResponse:
-    """读取某个会话的聊天消息，AI 消息的 user_id 为模型名称。"""
-    messages = service.list_chat_messages(thread_id)
+    messages = service.list_chat_messages(thread_id, user_id=user.id)
     return ThreadMessagesResponse(
         thread_id=thread_id,
         messages=[_message_response(item) for item in messages],
@@ -731,10 +886,10 @@ def list_thread_messages(
 def delete_thread(
     thread_id: str,
     service: ReadingService = Depends(get_service),
-    _: None = Depends(require_auth),
+    user: UserRecord = Depends(require_current_user),
 ) -> DeleteThreadResponse:
     """Soft-delete one session from the current user's visible list."""
-    deleted = service.delete_chat_session(thread_id)
+    deleted = service.delete_chat_session(thread_id, user_id=user.id)
     if not deleted:
         raise HTTPException(status_code=404, detail="thread not found")
     return DeleteThreadResponse(success=True, thread_id=thread_id)
@@ -746,7 +901,7 @@ def archive_thread(
     payload: ArchiveCurrentThreadRequest,
     request: Request,
     service: ReadingService = Depends(get_service),
-    _: None = Depends(require_auth),
+    user: UserRecord = Depends(require_current_user),
 ) -> ArchiveResponse:
     """Archive the current thread into one user-level stage summary."""
     try:
@@ -755,6 +910,7 @@ def archive_thread(
             book_title=payload.book_title,
             author=payload.author,
             request_id=_request_id(request),
+            user_id=user.id,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -764,10 +920,12 @@ def archive_thread(
 @router.get("/archives", response_model=ArchiveListResponse)
 def list_archives(
     service: ReadingService = Depends(get_service),
-    _: None = Depends(require_auth),
+    user: UserRecord = Depends(require_current_user),
 ) -> ArchiveListResponse:
     """List current user's persisted archives across all sessions."""
-    return ArchiveListResponse(archives=[_archive_response(item) for item in service.list_archives()])
+    return ArchiveListResponse(
+        archives=[_archive_response(item) for item in service.list_archives(user_id=user.id)]
+    )
 
 
 @router.post("/chat", response_model=ChatResponse)
@@ -776,7 +934,7 @@ def chat(
     request: Request,
     service: ReadingService = Depends(get_service),
     admin_auth: AdminAuthSettings = Depends(get_admin_auth_settings),
-    _: None = Depends(require_auth),
+    user: UserRecord = Depends(require_current_user),
 ) -> ChatResponse:
     """主对话接口：调用图流程并返回结构化结果 + markdown。"""
     request_id = _request_id(request)
@@ -809,6 +967,7 @@ def chat(
             author=payload.author,
             mode=payload.mode.value if payload.mode else None,
             request_id=request_id,
+            user_id=user.id,
         )
         logger.info(
             "聊天请求处理成功：请求ID：%s 线程：%s 模式：%s 卡片ID：%s",
@@ -854,7 +1013,7 @@ async def chat_websocket(websocket: WebSocket) -> None:
         await websocket.close(code=1011)
         return
 
-    if auth.enabled and not websocket.session.get("authenticated"):
+    if auth.enabled and not _session_is_authenticated(websocket.session):
         logger.warning(
             "WebSocket 认证失败：请求ID：%s 客户端：%s",
             request_id,
@@ -876,6 +1035,24 @@ async def chat_websocket(websocket: WebSocket) -> None:
         logger.error("WebSocket 读取服务实例失败：请求ID：%s", request_id)
         await _send_websocket_error(websocket, status_code=500, detail="ReadingService not initialized")
         await websocket.close(code=1011)
+        return
+
+    auth_service: UserAuthService | None = getattr(websocket.app.state, "user_auth_service", None)
+    if auth_service is None:
+        logger.error("WebSocket 用户认证服务不存在：请求ID：%s", request_id)
+        await _send_websocket_error(websocket, status_code=500, detail="User auth service not initialized")
+        await websocket.close(code=1011)
+        return
+
+    current_user = _resolve_authenticated_user(
+        session=websocket.session,
+        auth=auth,
+        auth_service=auth_service,
+        fallback_user=service.get_current_user,
+    )
+    if current_user is None:
+        await _send_websocket_error(websocket, status_code=401, detail="Unauthorized")
+        await websocket.close(code=1008)
         return
 
     session_cookie = websocket.cookies.get("session")
@@ -958,6 +1135,7 @@ async def chat_websocket(websocket: WebSocket) -> None:
                 author=payload.author,
                 mode=payload.mode.value if payload.mode else None,
                 request_id=request_id,
+                user_id=current_user.id,
             )
             async for chunk in iterate_in_threadpool(stream):
                 response_parts.append(chunk)
