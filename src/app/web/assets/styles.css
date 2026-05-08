@@ -1,6 +1,6 @@
-/*
- * 页面样式只消费语义 token；真正的明暗主题配置在 theme-tokens.css 中维护。
- * 这样布局与组件不需要复制两份，只在根节点切换 data-theme 即可。
+﻿/*
+ * 椤甸潰鏍峰紡鍙秷璐硅涔?token锛涚湡姝ｇ殑鏄庢殫涓婚閰嶇疆鍦?theme-tokens.css 涓淮鎶ゃ€?
+ * 杩欐牱甯冨眬涓庣粍浠朵笉闇€瑕佸鍒朵袱浠斤紝鍙湪鏍硅妭鐐瑰垏鎹?data-theme 鍗冲彲銆?
  */
 :root {
   --radius-sm: 12px;
@@ -370,6 +370,11 @@ label span {
 
 .quiet-button:hover {
   background: var(--panel-hover);
+}
+
+.quiet-button.is-active {
+  color: var(--accent-ink);
+  background: var(--accent);
 }
 
 .context-panel {
@@ -2621,3 +2626,287 @@ label span {
     font-size: 16px;
   }
 }
+
+/* Settings */
+.settings-context-panel .context-panel-inner {
+  gap: 28px;
+}
+
+.settings-overview-card h2 {
+  font-size: 28px;
+}
+
+.settings-section-nav,
+.settings-side-card,
+.settings-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--panel) 96%, transparent);
+  box-shadow: var(--shadow-card);
+}
+
+.settings-section-nav {
+  display: grid;
+  gap: 8px;
+  padding: 18px;
+}
+
+.settings-jump-link {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  border-radius: 12px;
+  color: var(--muted);
+  text-decoration: none;
+  background: transparent;
+}
+
+.settings-jump-link:hover {
+  background: var(--panel-hover);
+  color: var(--ink);
+}
+
+.settings-side-card {
+  padding: 22px 20px;
+}
+
+.settings-side-meta {
+  display: grid;
+  gap: 18px;
+}
+
+.settings-side-meta p:last-child {
+  margin: 8px 0 0;
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.settings-stage-scroll {
+  padding-bottom: 72px;
+}
+
+.settings-reading-column {
+  display: grid;
+  gap: 22px;
+  padding-bottom: 16px;
+}
+
+.settings-card {
+  padding: 28px 28px 24px;
+}
+
+.settings-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.settings-card-header h3 {
+  margin: 10px 0 0;
+  font-family: "Newsreader", "PingFang SC", serif;
+  font-size: 28px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+.settings-profile-layout {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.settings-avatar-stack {
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+}
+
+.settings-avatar-preview {
+  width: 128px;
+  height: 128px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel));
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: "Newsreader", "PingFang SC", serif;
+  font-size: 36px;
+}
+
+.settings-avatar-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.settings-avatar-preview.has-image span {
+  display: none;
+}
+
+.settings-upload-trigger {
+  min-height: 42px;
+}
+
+.settings-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.settings-field-grid input,
+.settings-field-grid select {
+  min-height: 48px;
+  padding: 12px 16px;
+  background: var(--field-bg-strong);
+}
+
+.settings-field-full {
+  grid-column: 1 / -1;
+}
+
+.settings-field-note {
+  color: var(--muted-soft);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.settings-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.settings-card-actions-split {
+  justify-content: space-between;
+}
+
+.settings-preference-list {
+  display: grid;
+  gap: 16px;
+}
+
+.settings-preference-row,
+.settings-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 0;
+}
+
+.settings-preference-row + .settings-preference-row,
+.settings-preference-row + .settings-toggle-row,
+.settings-toggle-row + .settings-toggle-row {
+  border-top: 1px solid var(--line);
+}
+
+.settings-preference-row p,
+.settings-toggle-row p,
+.settings-privacy-item p {
+  margin: 0;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.settings-preference-row small,
+.settings-toggle-row small,
+.settings-privacy-item small {
+  display: block;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.settings-inline-select {
+  width: auto;
+  min-width: 148px;
+  padding: 10px 14px;
+}
+
+.settings-theme-pills {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.settings-pill {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+}
+
+.settings-pill.is-active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.settings-toggle-row input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--accent);
+}
+
+.settings-privacy-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.settings-privacy-item {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px 18px 16px;
+  background: color-mix(in srgb, var(--field-bg) 84%, transparent);
+}
+
+.settings-privacy-item strong {
+  display: block;
+  margin-top: 10px;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.danger-action {
+  min-height: 52px;
+  border-radius: 12px;
+  padding: 0 18px;
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger) 34%, transparent);
+  color: var(--danger);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.danger-action:hover {
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
+}
+
+@media (max-width: 900px) {
+  .settings-profile-layout,
+  .settings-field-grid,
+  .settings-privacy-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-preference-row,
+  .settings-toggle-row,
+  .settings-card-actions-split {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+

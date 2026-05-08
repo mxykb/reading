@@ -3,6 +3,7 @@ const submitBtn = document.getElementById("submit-btn");
 const newThreadBtn = document.getElementById("new-thread-btn");
 const archiveThreadBtn = document.getElementById("archive-thread-btn");
 const helpBtn = document.getElementById("help-btn");
+const settingsBtn = document.getElementById("settings-btn");
 const logoutBtn = document.getElementById("logout-btn");
 const uploadInput = document.getElementById("document-file");
 
@@ -611,6 +612,11 @@ newThreadBtn.addEventListener("click", () => startNewThread());
 archiveThreadBtn.addEventListener("click", archiveCurrentThread);
 uploadInput.addEventListener("change", uploadDocument);
 helpBtn.addEventListener("click", openHelpModal);
+if (settingsBtn) {
+  settingsBtn.addEventListener("click", () => {
+    window.location.href = "/settings";
+  });
+}
 logoutBtn.addEventListener("click", handleLogout);
 if (window.__readingTheme) {
   // 主界面和归档页共用同一套主题状态，切换后立即持久化并同步到整站。

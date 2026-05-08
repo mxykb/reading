@@ -67,7 +67,9 @@ def test_frontend_login_page_and_assets() -> None:
     assert "主界面" in home_page.text
     assert "归档" in home_page.text
     assert "帮助" in home_page.text
+    assert "设置" in home_page.text
     assert "退出登录" in home_page.text
+    assert 'id="settings-btn"' in home_page.text
     assert 'id="theme-toggle-btn"' in home_page.text
     assert 'data-theme-toggle="true"' in home_page.text
     assert 'id="user-menu-btn"' in home_page.text
@@ -109,7 +111,9 @@ def test_frontend_login_page_and_assets() -> None:
     assert "主界面" in archive_page.text
     assert "归档" in archive_page.text
     assert "帮助" in archive_page.text
+    assert "设置" in archive_page.text
     assert "退出登录" in archive_page.text
+    assert 'id="archive-settings-btn"' in archive_page.text
     assert 'id="archive-theme-toggle-btn"' in archive_page.text
     assert 'data-theme-toggle="true"' in archive_page.text
     assert 'id="archive-user-menu-btn"' in archive_page.text
@@ -127,6 +131,29 @@ def test_frontend_login_page_and_assets() -> None:
     assert 'id="return-session-link"' in archive_page.text
     assert 'id="archive-help-btn"' in archive_page.text
     assert 'id="archive-detail-modal"' not in archive_page.text
+
+    settings_page = client.get("/settings", follow_redirects=False)
+    assert settings_page.status_code == 200
+    assert "/assets/theme.js" in settings_page.text
+    assert "/assets/theme-tokens.css" in settings_page.text
+    assert "workspace-shell" in settings_page.text
+    assert "主界面" in settings_page.text
+    assert "归档" in settings_page.text
+    assert "帮助" in settings_page.text
+    assert "设置" in settings_page.text
+    assert "退出登录" in settings_page.text
+    assert "个人资料" in settings_page.text
+    assert "AI 模型配置" in settings_page.text
+    assert "系统偏好" in settings_page.text
+    assert "存储与隐私" in settings_page.text
+    assert "数据导出" in settings_page.text
+    assert "注销账号" in settings_page.text
+    assert 'id="settings-profile-form"' in settings_page.text
+    assert 'id="settings-model-form"' in settings_page.text
+    assert 'id="settings-preferences-form"' in settings_page.text
+    assert 'id="settings-avatar-upload"' in settings_page.text
+    assert 'id="settings-export-btn"' in settings_page.text
+    assert 'id="settings-delete-btn"' in settings_page.text
 
     script = client.get("/assets/login.js")
     assert script.status_code == 200
@@ -180,6 +207,17 @@ def test_frontend_login_page_and_assets() -> None:
     assert "loadArchives" in archive_script.text
     assert "renderArchiveDetail" in archive_script.text
     assert "loadArchiveThreadMessages" in archive_script.text
+
+    settings_script = client.get("/assets/settings.js")
+    assert settings_script.status_code == 200
+    assert "/users/settings" in settings_script.text
+    assert "/users/settings/profile" in settings_script.text
+    assert "/users/settings/model" in settings_script.text
+    assert "/users/settings/preferences" in settings_script.text
+    assert "/users/settings/avatar" in settings_script.text
+    assert "/users/export" in settings_script.text
+    assert "/users/account" in settings_script.text
+    assert "API Key 会加密保存" in settings_script.text
 
     theme_script = client.get("/assets/theme.js")
     assert theme_script.status_code == 200

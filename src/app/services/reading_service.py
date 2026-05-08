@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from time import perf_counter
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from langchain_core.messages import HumanMessage
@@ -50,6 +50,9 @@ from app.utils.tracing import (
 )
 
 logger = get_logger(__name__)
+
+if TYPE_CHECKING:
+    from app.services.user_settings_service import UserSettingsService
 
 
 @dataclass
@@ -106,6 +109,7 @@ class ReadingService:
         self.chat_repository = chat_repository or InMemoryChatRepository()
         self.memory_job_runner = memory_job_runner or ThreadPoolMemoryJobRunner()
         self.default_user_id = default_user_id
+        self.user_settings_service: UserSettingsService | None = None
         # 普通聊天只保存在当前进程内；点击生成卡片时，会总结上次归档后的这段聊天。
         self.conversation_logs: dict[str, list[ConversationEntry]] = {}
         self.last_card_offsets: dict[str, int] = {}
@@ -149,14 +153,30 @@ class ReadingService:
 
     @property
     def assistant_user_id(self) -> str:
-        model = getattr(self.llm, "model", None)
+        return self.assistant_user_id_for_llm(self.llm)
+
+    @staticmethod
+    def assistant_user_id_for_llm(llm: ReadingCoachLLM) -> str:
+        model = getattr(llm, "model", None)
         model_name = (
             getattr(model, "model_name", None)
             or getattr(model, "model", None)
-            or getattr(self.llm, "model_name", None)
-            or getattr(self.llm, "model", None)
+            or getattr(llm, "model_name", None)
+            or getattr(llm, "model", None)
         )
-        return str(model_name or type(self.llm).__name__)
+        return str(model_name or type(llm).__name__)
+
+    def _resolve_llm_for_user(self, user_id: str) -> ReadingCoachLLM:
+        if self.user_settings_service is None:
+            return self.llm
+        try:
+            return self.user_settings_service.resolve_llm_for_user(
+                user_id=user_id,
+                fallback_llm=self.llm,
+            )
+        except Exception as exc:
+            logger.warning("按用户设置解析模型失败，回退到默认模型：用户：%s 错误：%s", user_id, exc)
+            return self.llm
 
     def get_current_user(self) -> UserRecord:
         return self.chat_repository.get_default_user()
@@ -329,7 +349,8 @@ class ReadingService:
                     archive=archive,
                     response=response,
                 )
-            detected_mode = self._detect_turn_mode(message=message, mode=mode)
+            llm = self._resolve_llm_for_user(user.id)
+            detected_mode = self._detect_turn_mode(message=message, mode=mode, llm=llm)
             prepared_state = self.chat_graph.prepare(
                 {
                     "user_id": user.id,
@@ -350,7 +371,7 @@ class ReadingService:
                 conversation_log=conversation_log,
             )
             started = perf_counter()
-            response = self.llm.chat(
+            response = llm.chat(
                 user_input=message,
                 book_title=book_title,
                 author=author,
@@ -370,6 +391,7 @@ class ReadingService:
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
                 duration_ms=duration_ms,
+                assistant_user_id=self.assistant_user_id_for_llm(llm),
             )
             if segment_id:
                 self._dispatch_turn_memory_job(
@@ -379,6 +401,7 @@ class ReadingService:
                     turn=persisted_turn,
                     user_input=message,
                     assistant_response=response,
+                    llm=llm,
                 )
             trace.end_step(
                 graph_step_idx,
@@ -541,7 +564,8 @@ class ReadingService:
                 )
                 yield response
                 return
-            detected_mode = self._detect_turn_mode(message=message, mode=mode)
+            llm = self._resolve_llm_for_user(user.id)
+            detected_mode = self._detect_turn_mode(message=message, mode=mode, llm=llm)
             prepared_state = self.chat_graph.prepare(
                 {
                     "user_id": user.id,
@@ -562,7 +586,7 @@ class ReadingService:
                 conversation_log=conversation_log,
             )
             response_parts: list[str] = []
-            stream_fn = getattr(self.llm, "chat_stream", None)
+            stream_fn = getattr(llm, "chat_stream", None)
             started = perf_counter()
             if callable(stream_fn):
                 chunks = stream_fn(
@@ -574,7 +598,7 @@ class ReadingService:
                 )
             else:
                 chunks = [
-                    self.llm.chat(
+                    llm.chat(
                         user_input=message,
                         book_title=book_title,
                         author=author,
@@ -603,6 +627,7 @@ class ReadingService:
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
                 duration_ms=duration_ms,
+                assistant_user_id=self.assistant_user_id_for_llm(llm),
             )
             if segment_id:
                 self._dispatch_turn_memory_job(
@@ -612,6 +637,7 @@ class ReadingService:
                     turn=persisted_turn,
                     user_input=message,
                     assistant_response=response,
+                    llm=llm,
                 )
             trace.end_step(
                 stream_step_idx,
@@ -746,14 +772,20 @@ class ReadingService:
             closed_by="manual_archive",
         )
         segment_messages = self._list_messages_for_turns(turns)
-        source_session_title = self._resolve_thread_title(thread_id=thread_id, fallback_message=messages[0].content)
+        source_session_title = self._resolve_thread_title(
+            thread_id=thread_id,
+            fallback_message=messages[0].content,
+            user_id=user.id,
+        )
         session_summary = self._build_session_summary(segment_messages)
+        llm = self._resolve_llm_for_user(user.id)
         archive_content = self._build_archive_content(
             thread_id=thread_id,
             segment=closed_segment,
             turns=turns,
             book_title=book_title,
             author=author,
+            llm=llm,
         )
         created_at = datetime.now(timezone.utc)
         archive_id = uuid4().hex
@@ -821,6 +853,7 @@ class ReadingService:
         prompt_tokens: int = 0,
         completion_tokens: int = 0,
         duration_ms: int = 0,
+        assistant_user_id: str | None = None,
     ) -> ChatTurnRecord:
         user_record = self.chat_repository.append_message(
             session_id=thread_id,
@@ -831,7 +864,7 @@ class ReadingService:
         total_tokens = max(0, int(prompt_tokens or 0)) + max(0, int(completion_tokens or 0))
         assistant_record = self.chat_repository.append_message(
             session_id=thread_id,
-            user_id=self.assistant_user_id,
+            user_id=assistant_user_id or self.assistant_user_id,
             role="assistant",
             content=assistant_message,
             mode=mode,
@@ -865,10 +898,18 @@ class ReadingService:
         turn: ChatTurnRecord,
         user_input: str,
         assistant_response: str,
+        llm: ReadingCoachLLM,
     ) -> None:
         # 记忆评估和阶段总结不阻塞主对话链路；失败只记日志，不影响用户回复。
+        memory_pipeline = build_memory_pipeline(
+            MemoryPipelineNodes(
+                llm=llm,
+                structured_memory_repo=self.structured_memory_repo,
+                chat_repository=self.chat_repository,
+            )
+        )
         self.memory_job_runner.submit(
-            lambda: self.memory_graph.invoke(
+            lambda: memory_pipeline.invoke(
                 {
                     "user_id": user_id,
                     "thread_id": thread_id,
@@ -900,7 +941,13 @@ class ReadingService:
                 messages.append(turn.assistant_message)
         return messages
 
-    def _detect_turn_mode(self, *, message: str, mode: str | None) -> ReadingMode | None:
+    def _detect_turn_mode(
+        self,
+        *,
+        message: str,
+        mode: str | None,
+        llm: ReadingCoachLLM | None = None,
+    ) -> ReadingMode | None:
         if mode:
             try:
                 return ReadingMode(mode)
@@ -908,7 +955,7 @@ class ReadingService:
                 logger.warning("未知模式提示，跳过后台模式记录：%s", mode)
                 return None
         try:
-            return self.llm.classify_mode(user_input=message, source_text=message)
+            return (llm or self.llm).classify_mode(user_input=message, source_text=message)
         except Exception as exc:
             logger.warning("后台统计模式识别失败，继续普通聊天：%s", exc)
             return None
@@ -933,8 +980,8 @@ class ReadingService:
         )
         return any(phrase in normalized for phrase in archive_phrases)
 
-    def _resolve_thread_title(self, *, thread_id: str, fallback_message: str) -> str:
-        for session in self.list_chat_sessions():
+    def _resolve_thread_title(self, *, thread_id: str, fallback_message: str, user_id: str) -> str:
+        for session in self.chat_repository.list_sessions(user_id=user_id):
             if session.id == thread_id:
                 return session.title
         return build_session_title(fallback_message)
@@ -957,12 +1004,13 @@ class ReadingService:
         turns: list[ChatTurnRecord],
         book_title: str | None,
         author: str | None,
+        llm: ReadingCoachLLM,
     ) -> str:
         phase_memories = self.structured_memory_repo.list_phase_memories(segment_id=segment.id)
         last_phase_end = max((item.end_turn_index for item in phase_memories), default=segment.start_turn_index - 1)
         tail_turns = [turn for turn in turns if turn.turn_index > last_phase_end]
         try:
-            summary = self.llm.summarize_manual_archive(
+            summary = llm.summarize_manual_archive(
                 phase_memory_summaries=[item.summary for item in phase_memories],
                 recent_turns=[
                     f"user: {turn.user_message.content}\nassistant: {turn.assistant_message.content if turn.assistant_message else ''}".rstrip()

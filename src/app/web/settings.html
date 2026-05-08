@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>设置 - 读书成长助手</title>
+    <link rel="icon" type="image/png" href="/assets/favicon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;600&display=swap"
+      rel="stylesheet"
+    />
+    <script src="/assets/theme.js"></script>
+    <link rel="stylesheet" href="/assets/theme-tokens.css" />
+    <link rel="stylesheet" href="/assets/styles.css" />
+  </head>
+  <body>
+    <main class="workspace-shell settings-workspace-shell">
+      <aside class="app-rail">
+        <header>
+          <h1>读书成长助手</h1>
+          <p>AI 阅读伙伴</p>
+        </header>
+
+        <nav class="rail-nav" aria-label="主导航">
+          <a class="rail-item" href="/">主界面</a>
+          <a class="rail-item" href="/archive">归档</a>
+        </nav>
+
+        <div class="rail-footer">
+          <button id="settings-help-btn" type="button" class="quiet-button">帮助</button>
+          <button id="settings-btn" type="button" class="quiet-button is-active">设置</button>
+          <button id="settings-logout-btn" type="button" class="quiet-button">退出登录</button>
+        </div>
+      </aside>
+
+      <aside class="context-panel settings-context-panel">
+        <div class="context-panel-inner">
+          <section class="book-card settings-overview-card">
+            <p class="eyebrow">设置中心</p>
+            <div>
+              <h2>把你的阅读助手调成顺手的样子</h2>
+              <p>这里会保存你的个人资料、模型选择和使用偏好。模型 API Key 会在服务端加密保存，不会明文写入数据库。</p>
+            </div>
+          </section>
+
+          <section class="settings-section-nav">
+            <a class="settings-jump-link" href="#settings-profile-form">个人资料</a>
+            <a class="settings-jump-link" href="#settings-model-form">AI 模型配置</a>
+            <a class="settings-jump-link" href="#settings-preferences-form">系统偏好</a>
+            <a class="settings-jump-link" href="#settings-privacy-card">存储与隐私</a>
+          </section>
+
+          <section class="sessions-section settings-side-card">
+            <div class="section-title">
+              <h2>当前状态</h2>
+            </div>
+            <div class="settings-side-meta">
+              <div>
+                <p class="eyebrow">主题</p>
+                <p id="settings-side-theme">system</p>
+              </div>
+              <div>
+                <p class="eyebrow">模型</p>
+                <p id="settings-side-model">未设置</p>
+              </div>
+              <div>
+                <p class="eyebrow">存储</p>
+                <p id="settings-side-storage">-</p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </aside>
+
+      <section class="stage-panel settings-stage-panel">
+        <header class="stage-header">
+          <h2>设置</h2>
+          <div class="stage-header-actions">
+            <p id="settings-request-status" class="status-pill">就绪</p>
+            <button
+              id="settings-theme-toggle-btn"
+              class="header-icon-button"
+              type="button"
+              data-theme-toggle="true"
+              aria-label="明暗切换"
+            >
+              <svg class="header-icon-svg" data-header-icon="theme" viewBox="0 0 24 24" aria-hidden="true"></svg>
+              <span class="visually-hidden">明暗切换</span>
+            </button>
+            <button
+              id="settings-user-menu-btn"
+              class="header-avatar"
+              type="button"
+              data-coming-soon="user"
+              aria-label="用户功能"
+            >
+              <svg class="header-icon-svg" data-header-icon="user" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M19 20a7 7 0 0 0-14 0" />
+                <circle cx="12" cy="8.5" r="3.25" />
+              </svg>
+              <span class="visually-hidden">用户功能</span>
+            </button>
+          </div>
+        </header>
+
+        <section class="chat-stream settings-stage-scroll">
+          <div class="reading-column settings-reading-column">
+            <form id="settings-profile-form" class="settings-card settings-form-card">
+              <div class="settings-card-header">
+                <div>
+                  <p class="eyebrow">个人资料</p>
+                  <h3>头像与显示名称</h3>
+                </div>
+              </div>
+              <div class="settings-profile-layout">
+                <div class="settings-avatar-stack">
+                  <div id="settings-avatar-preview" class="settings-avatar-preview">
+                    <span id="settings-avatar-initials">读</span>
+                    <img id="settings-avatar-image" alt="用户头像" hidden />
+                  </div>
+                  <label class="secondary-action settings-upload-trigger" for="settings-avatar-upload">更换头像</label>
+                  <input id="settings-avatar-upload" class="visually-hidden" type="file" accept="image/*" />
+                </div>
+                <div class="settings-field-grid">
+                  <label>
+                    <span>显示名称</span>
+                    <input id="settings-display-name" type="text" maxlength="64" />
+                  </label>
+                  <label>
+                    <span>电子邮箱（不可更改）</span>
+                    <input id="settings-email" type="email" disabled />
+                  </label>
+                </div>
+              </div>
+              <div class="settings-card-actions">
+                <button id="settings-profile-save" type="submit" class="primary-action">保存更改</button>
+              </div>
+            </form>
+
+            <form id="settings-model-form" class="settings-card settings-form-card">
+              <div class="settings-card-header">
+                <div>
+                  <p class="eyebrow">AI 模型配置</p>
+                  <h3>切换你的模型与 Key</h3>
+                </div>
+              </div>
+              <div class="settings-field-grid">
+                <label>
+                  <span>模型提供商</span>
+                  <select id="settings-model-provider"></select>
+                </label>
+                <label>
+                  <span>选择模型</span>
+                  <input id="settings-model-name" type="text" placeholder="例如：qwen-plus" />
+                </label>
+                <label class="settings-field-full">
+                  <span>API 密钥（已加密）</span>
+                  <input id="settings-model-api-key" type="password" placeholder="留空表示保持已保存的密钥不变" />
+                  <small class="settings-field-note">API Key 会加密保存，不会明文写入数据库。</small>
+                </label>
+                <label class="settings-field-full">
+                  <span>Base URL</span>
+                  <input id="settings-model-base-url" type="url" placeholder="未填写时使用该提供商默认地址" />
+                </label>
+                <label>
+                  <span>Temperature</span>
+                  <input id="settings-model-temperature" type="number" min="0" max="2" step="0.1" />
+                </label>
+                <label>
+                  <span>Max Tokens</span>
+                  <input id="settings-model-max-tokens" type="number" min="1" step="1" />
+                </label>
+              </div>
+              <div class="settings-card-actions">
+                <button id="settings-model-save" type="submit" class="primary-action">保存模型配置</button>
+              </div>
+            </form>
+
+            <form id="settings-preferences-form" class="settings-card settings-form-card">
+              <div class="settings-card-header">
+                <div>
+                  <p class="eyebrow">系统偏好</p>
+                  <h3>语言、主题与提醒</h3>
+                </div>
+              </div>
+              <div class="settings-preference-list">
+                <div class="settings-preference-row">
+                  <div>
+                    <p>显示语言</p>
+                    <small>设置界面文案偏好</small>
+                  </div>
+                  <select id="settings-language-preference" class="settings-inline-select">
+                    <option value="zh-CN">简体中文</option>
+                    <option value="en-US">English</option>
+                  </select>
+                </div>
+                <div class="settings-preference-row">
+                  <div>
+                    <p>外观主题</p>
+                    <small>保存你偏好的默认视觉风格</small>
+                  </div>
+                  <div class="settings-theme-pills">
+                    <button type="button" class="settings-pill" data-theme-choice="system">跟随系统</button>
+                    <button type="button" class="settings-pill" data-theme-choice="light">明亮</button>
+                    <button type="button" class="settings-pill" data-theme-choice="dark">暗色</button>
+                  </div>
+                </div>
+                <label class="settings-toggle-row">
+                  <div>
+                    <p>启用通知</p>
+                    <small>保留后续提醒入口</small>
+                  </div>
+                  <input id="settings-notifications-enabled" type="checkbox" />
+                </label>
+                <label class="settings-toggle-row">
+                  <div>
+                    <p>每日阅读提醒</p>
+                    <small>记录你是否希望收到日常提醒</small>
+                  </div>
+                  <input id="settings-daily-reminder-enabled" type="checkbox" />
+                </label>
+              </div>
+              <div class="settings-card-actions">
+                <button id="settings-preferences-save" type="submit" class="primary-action">保存偏好</button>
+              </div>
+            </form>
+
+            <section id="settings-privacy-card" class="settings-card settings-form-card">
+              <div class="settings-card-header">
+                <div>
+                  <p class="eyebrow">存储与隐私</p>
+                  <h3>数据导出与账号管理</h3>
+                </div>
+              </div>
+              <div class="settings-privacy-grid">
+                <div class="settings-privacy-item">
+                  <p>当前存储后端</p>
+                  <strong id="settings-storage-backend">-</strong>
+                  <small>用于头像、归档和文档的实际存储位置</small>
+                </div>
+                <div class="settings-privacy-item">
+                  <p>API Key 存储方式</p>
+                  <strong>加密保存</strong>
+                  <small>你的密钥在服务端以加密形式持久化，不会明文入库</small>
+                </div>
+              </div>
+              <div class="settings-card-actions settings-card-actions-split">
+                <button id="settings-export-btn" type="button" class="secondary-action">数据导出</button>
+                <button id="settings-delete-btn" type="button" class="danger-action">注销账号</button>
+              </div>
+            </section>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <div id="settings-help-modal" class="help-modal" hidden>
+      <div class="help-modal-backdrop" data-help-close="backdrop"></div>
+      <section class="help-modal-panel" role="dialog" aria-modal="true" aria-labelledby="settings-help-modal-title">
+        <header class="help-modal-header">
+          <div>
+            <p class="eyebrow">帮助</p>
+            <h2 id="settings-help-modal-title">用户手册</h2>
+            <p class="help-modal-subtitle">直接查看当前版本的使用说明。</p>
+          </div>
+          <button id="settings-help-modal-close" type="button" class="help-modal-close">关闭</button>
+        </header>
+        <div id="settings-help-modal-body" class="help-modal-body">
+          <p class="help-modal-loading">正在加载说明书...</p>
+        </div>
+      </section>
+    </div>
+
+    <script src="/assets/settings.js" defer></script>
+  </body>
+</html>

@@ -26,6 +26,7 @@ const archiveDetailThreadMessages = document.getElementById("archive-detail-thre
 const returnSessionLink = document.getElementById("return-session-link");
 
 const helpBtn = document.getElementById("archive-help-btn");
+const settingsBtn = document.getElementById("archive-settings-btn");
 const logoutBtn = document.getElementById("archive-logout-btn");
 const helpModal = document.getElementById("archive-help-modal");
 const helpModalBody = document.getElementById("archive-help-modal-body");
@@ -579,6 +580,11 @@ if (window.__readingTheme) {
 archiveUserMenuBtn.addEventListener("click", showComingSoon);
 
 helpBtn.addEventListener("click", openHelpModal);
+if (settingsBtn) {
+  settingsBtn.addEventListener("click", () => {
+    window.location.href = "/settings";
+  });
+}
 logoutBtn.addEventListener("click", () => {
   void handleLogout();
 });

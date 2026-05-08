@@ -31,6 +31,7 @@
 
         <div class="rail-footer">
           <button id="archive-help-btn" type="button" class="quiet-button">帮助</button>
+          <button id="archive-settings-btn" type="button" class="quiet-button">设置</button>
           <button id="archive-logout-btn" type="button" class="quiet-button">退出登录</button>
         </div>
       </aside>
@@ -41,7 +42,7 @@
             <p class="eyebrow">归档目录</p>
             <div>
               <h2>把阶段性的想法留下来</h2>
-              <p>这里展示已经沉淀下来的阅读结论。点开一条，在右侧回看结论和当时的聊天上下文。</p>
+              <p>这里展示已经沉淀下来的阅读结论。点开一条，就能在右侧回看结论和当时的聊天上下文。</p>
             </div>
           </section>
 
@@ -82,12 +83,7 @@
               data-theme-toggle="true"
               aria-label="明暗切换"
             >
-              <svg
-                class="header-icon-svg"
-                data-header-icon="theme"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              ></svg>
+              <svg class="header-icon-svg" data-header-icon="theme" viewBox="0 0 24 24" aria-hidden="true"></svg>
               <span class="visually-hidden">明暗切换</span>
             </button>
             <button
@@ -97,12 +93,7 @@
               data-coming-soon="user"
               aria-label="用户功能"
             >
-              <svg
-                class="header-icon-svg"
-                data-header-icon="user"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
+              <svg class="header-icon-svg" data-header-icon="user" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M19 20a7 7 0 0 0-14 0" />
                 <circle cx="12" cy="8.5" r="3.25" />
               </svg>
@@ -168,12 +159,7 @@
 
     <div id="archive-help-modal" class="help-modal" hidden>
       <div class="help-modal-backdrop" data-help-close="backdrop"></div>
-      <section
-        class="help-modal-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="archive-help-modal-title"
-      >
+      <section class="help-modal-panel" role="dialog" aria-modal="true" aria-labelledby="archive-help-modal-title">
         <header class="help-modal-header">
           <div>
             <p class="eyebrow">帮助</p>

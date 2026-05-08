@@ -1,5 +1,6 @@
 ﻿from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 from secrets import token_urlsafe
@@ -7,7 +8,7 @@ from time import time
 from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile, WebSocket
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from pydantic import ValidationError
 from starlette.concurrency import iterate_in_threadpool
 from starlette.websockets import WebSocketDisconnect
@@ -40,11 +41,15 @@ from app.api.schemas import (
     PasswordOnlyLoginRequest,
     RegisterRequest,
     SendVerificationCodeRequest,
-    ThreadListResponse,
     ThreadCardsResponse,
+    ThreadListResponse,
     ThreadMessagesResponse,
     ThreadMemoryResponse,
+    UpdateUserModelSettingsRequest,
+    UpdateUserPreferencesRequest,
+    UpdateUserProfileRequest,
     UserProfileResponse,
+    UserSettingsResponse,
 )
 from app.auth import AdminAuthSettings, AuthSettings, verify_password
 from app.persistence.chat_repository import UserRecord
@@ -53,6 +58,7 @@ from app.services.email_sender import VerificationEmailSender
 from app.services.help_manual import render_user_manual_html, resolve_help_asset_path
 from app.services.reading_service import ReadingService
 from app.services.user_auth_service import UserAuthService
+from app.services.user_settings_service import UserSettingsService
 from app.services.verification_codes import VerificationCodeError, VerificationRateLimitError
 from app.utils.logging import get_logger
 
@@ -63,6 +69,7 @@ router = APIRouter()
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 INDEX_FILE = WEB_DIR / "index.html"
 ARCHIVE_FILE = WEB_DIR / "archive.html"
+SETTINGS_FILE = WEB_DIR / "settings.html"
 LOGIN_FILE = WEB_DIR / "login.html"
 ADMIN_FILE = WEB_DIR / "admin.html"
 FAVICON_PNG_FILE = WEB_DIR / "assets" / "favicon.png"
@@ -91,7 +98,12 @@ def _user_response(user) -> UserProfileResponse:
         id=user.id,
         username=user.username,
         display_name=user.display_name,
+        avatar_url=getattr(user, "avatar_url", None),
     )
+
+
+def _settings_response(payload: dict) -> UserSettingsResponse:
+    return UserSettingsResponse.model_validate(payload)
 
 
 def _session_response(session) -> ChatSessionResponse:
@@ -243,6 +255,18 @@ def get_verification_email_sender(request: Request) -> VerificationEmailSender:
         )
         raise HTTPException(status_code=500, detail="Verification email sender not initialized")
     return sender
+
+
+def get_user_settings_service(request: Request) -> UserSettingsService:
+    service: UserSettingsService | None = getattr(request.app.state, "user_settings_service", None)
+    if service is None:
+        logger.error(
+            "读取用户设置服务失败：请求ID：%s 路径：%s",
+            _request_id(request),
+            request.url.path,
+        )
+        raise HTTPException(status_code=500, detail="User settings service not initialized")
+    return service
 
 
 def _session_is_authenticated(session: dict) -> bool:
@@ -514,6 +538,29 @@ def archive_page(request: Request, auth: AuthSettings = Depends(get_auth_setting
         _client_host(request),
     )
     return FileResponse(ARCHIVE_FILE)
+
+
+@router.get("/settings", include_in_schema=False)
+def settings_page(request: Request, auth: AuthSettings = Depends(get_auth_settings)):
+    """设置页面：登录后可访问，承载用户资料、模型和偏好配置。"""
+    if auth.enabled and not _session_is_authenticated(request.session):
+        logger.info(
+            "未登录，设置页跳转到登录页：请求ID：%s 客户端：%s",
+            _request_id(request),
+            _client_host(request),
+        )
+        return RedirectResponse(url="/login", status_code=303)
+
+    if not SETTINGS_FILE.exists():
+        logger.error("设置页文件不存在：%s", SETTINGS_FILE)
+        raise HTTPException(status_code=500, detail="settings.html not found")
+
+    logger.info(
+        "返回设置页：请求ID：%s 客户端：%s",
+        _request_id(request),
+        _client_host(request),
+    )
+    return FileResponse(SETTINGS_FILE)
 
 
 @router.get("/favicon.ico", include_in_schema=False)
@@ -850,11 +897,138 @@ def admin_list_session_memory_records(
     )
 
 
-@router.get("/users/current", response_model=CurrentUserResponse)
+@router.get(
+    "/users/current",
+    response_model=CurrentUserResponse,
+    response_model_exclude_none=True,
+)
 def get_current_user(
     user: UserRecord = Depends(require_current_user),
 ) -> CurrentUserResponse:
     return CurrentUserResponse(user=_user_response(user))
+
+
+@router.get("/users/settings", response_model=UserSettingsResponse)
+def get_user_settings(
+    user: UserRecord = Depends(require_current_user),
+    settings_service: UserSettingsService = Depends(get_user_settings_service),
+) -> UserSettingsResponse:
+    return _settings_response(settings_service.get_public_settings_payload(user_id=user.id))
+
+
+@router.put("/users/settings/profile", response_model=UserSettingsResponse)
+def update_user_settings_profile(
+    payload: UpdateUserProfileRequest,
+    user: UserRecord = Depends(require_current_user),
+    settings_service: UserSettingsService = Depends(get_user_settings_service),
+) -> UserSettingsResponse:
+    settings_service.update_profile(user_id=user.id, display_name=payload.display_name)
+    return _settings_response(settings_service.get_public_settings_payload(user_id=user.id))
+
+
+@router.post("/users/settings/avatar", response_model=CurrentUserResponse)
+async def upload_user_avatar(
+    file: UploadFile = File(...),
+    user: UserRecord = Depends(require_current_user),
+    settings_service: UserSettingsService = Depends(get_user_settings_service),
+    storage: DocumentStorage = Depends(get_document_storage),
+) -> CurrentUserResponse:
+    content_type = (file.content_type or "").lower()
+    if not content_type.startswith("image/"):
+        raise HTTPException(status_code=400, detail="头像只支持图片文件")
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="头像文件不能为空")
+    stored = storage.save(
+        filename=file.filename or "avatar.png",
+        content=content,
+        content_type=file.content_type,
+    )
+    updated = settings_service.update_profile(
+        user_id=user.id,
+        display_name=user.display_name,
+        avatar_url=stored.url or stored.object_name,
+    )
+    return CurrentUserResponse(user=_user_response(updated))
+
+
+@router.put("/users/settings/model", response_model=UserSettingsResponse)
+def update_user_model_settings(
+    payload: UpdateUserModelSettingsRequest,
+    user: UserRecord = Depends(require_current_user),
+    settings_service: UserSettingsService = Depends(get_user_settings_service),
+) -> UserSettingsResponse:
+    settings_service.update_model_settings(
+        user_id=user.id,
+        provider=payload.provider,
+        model=payload.model,
+        base_url=payload.base_url,
+        api_key=payload.api_key,
+        temperature=payload.temperature,
+        max_tokens=payload.max_tokens,
+    )
+    return _settings_response(settings_service.get_public_settings_payload(user_id=user.id))
+
+
+@router.put("/users/settings/preferences", response_model=UserSettingsResponse)
+def update_user_preferences(
+    payload: UpdateUserPreferencesRequest,
+    user: UserRecord = Depends(require_current_user),
+    settings_service: UserSettingsService = Depends(get_user_settings_service),
+) -> UserSettingsResponse:
+    settings_service.update_preferences(
+        user_id=user.id,
+        language_preference=payload.language_preference,
+        theme_preference=payload.theme_preference,
+        notifications_enabled=payload.notifications_enabled,
+        daily_reminder_enabled=payload.daily_reminder_enabled,
+    )
+    return _settings_response(settings_service.get_public_settings_payload(user_id=user.id))
+
+
+@router.get("/users/export")
+def export_user_data(
+    user: UserRecord = Depends(require_current_user),
+    settings_service: UserSettingsService = Depends(get_user_settings_service),
+    service: ReadingService = Depends(get_service),
+) -> Response:
+    threads = []
+    for session in service.list_chat_sessions(user_id=user.id):
+        threads.append(
+            {
+                "id": session.id,
+                "title": session.title,
+                "book_title": session.book_title,
+                "author": session.author,
+                "created_at": session.created_at.isoformat(),
+                "updated_at": session.updated_at.isoformat(),
+                "messages": [
+                    _message_response(message).model_dump(mode="json")
+                    for message in service.list_chat_messages(session.id, user_id=user.id)
+                ],
+            }
+        )
+    archives = [archive.model_dump(mode="json") for archive in service.list_archives(user_id=user.id)]
+    payload = settings_service.export_payload(user_id=user.id, threads=threads, archives=archives)
+    filename = f"reading-growth-export-{user.id}.json"
+    return Response(
+        content=json.dumps(payload, ensure_ascii=False, indent=2),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.delete("/users/account", response_model=LoginResponse)
+def deactivate_user_account(
+    request: Request,
+    user: UserRecord = Depends(require_current_user),
+    settings_service: UserSettingsService = Depends(get_user_settings_service),
+) -> LoginResponse:
+    deactivated = settings_service.deactivate_user(user_id=user.id)
+    request.session.clear()
+    if not deactivated:
+        raise HTTPException(status_code=400, detail="当前账号无法注销")
+    return LoginResponse(success=True, message="账号已注销")
 
 
 @router.get("/threads", response_model=ThreadListResponse)

@@ -62,6 +62,24 @@
 
 ## 处理记录
 
+### 2026-05-08 - 补充分支与 Windows 测试环境约定
+
+- 分支：`codex/user-settings-stitch`
+- 请求：用户要求在 `AGENTS.md` 中补充一条协作规则，明确如果需要本机 Windows 测试环境，应先把代码合并进 `main`，再同步到 `codex/windows-local-deployment` 上做实际验证，因为直接在 `main` 上跑本地环境成本太高。
+- 背景：仓库原有约定已经明确“功能开发从 `main` 切分支，完成后合并到 `main`，再同步到 Windows 部署分支”，但没有把“本机真实运行验证优先放在 Windows 部署分支上完成”这层经验写死，容易让后续会话在 `main` 上硬做本地联调。
+- 改动：更新 `AGENTS.md` 的“分支与合并约定”，新增 Windows 测试环境使用说明：需要本机运行、联调或界面验收时，仍先按标准流程开发并合并到 `main`，再把 `main` 合并到 `codex/windows-local-deployment` 后进行验证；同时明确不要反过来直接从部署分支开始开发。
+- 验证：本轮为协作规则文档更新，仅人工复核 `AGENTS.md` 与 `CONTRIBUTING.md` 内容一致性，未运行 pytest，也未改动业务代码。
+- 后续：后续如果再细化 Linux 部署分支或测试分支策略，也建议继续写回 `AGENTS.md`，避免流程只停留在口头约定。
+
+### 2026-05-08 - 按 Stitch 落地用户设置中心
+
+- 分支：`codex/user-settings-stitch`
+- 请求：用户要求在左下角 `帮助` 和 `退出登录` 之间新增 `设置` 按钮，并按 Stitch 项目 `13610934974828210107` 落地一套可用的用户设置中心，覆盖头像、显示名称、大模型配置、主题偏好、存储隐私、数据导出和注销账号。
+- 背景：项目刚完成邮箱注册/登录链路，主界面与归档页已经统一为同一套工作台骨架，但还没有独立的用户设置入口；用户明确要求 API Key 由用户自行填写，并且必须在数据库中加密保存，同时在前端给出明确提示；本轮继续遵守仓库约定，从 `main` 切分支开发，不直接在 Windows 部署分支上改功能。
+- 改动：新增 `src/app/web/settings.html` 与 `src/app/web/assets/settings.js`，并更新 `index.html`、`archive.html`、`app.js`、`archive.js`、`styles.css`，把左下角入口统一成 `帮助 / 设置 / 退出登录`，同时落地 Stitch 风格的设置页；后端新增 `src/app/services/user_settings_service.py`，在 `src/app/api/routes.py`、`src/app/api/schemas.py`、`src/app/main.py`、`src/app/services/reading_service.py`、`src/app/persistence/chat_repository.py` 中补齐设置读取、头像上传、模型配置、偏好保存、导出数据、注销账号和按用户选择模型执行对话的链路；为新功能补充 `tests/test_user_settings.py`，并更新 `tests/test_frontend.py` 覆盖设置入口与设置页静态契约；同步更新 `docs/user-manual.md` 并新增 `docs/images/user-manual/settings.png`，把设置页写进用户手册。
+- 验证：运行 `uv run --no-sync pytest -q tests/test_frontend.py tests/test_user_settings.py`，结果 `3 passed, 40 warnings`；随后运行 `uv run --no-sync pytest -q tests/test_auth_login.py tests/test_admin_analytics.py tests/test_user_sessions.py tests/test_websocket_chat.py tests/test_api.py tests/test_frontend.py tests/test_user_settings.py`，结果 `20 passed, 220 warnings`，warnings 均为仓库既有的 LangGraph typing warning；另外启动临时无登录预览实例 `http://127.0.0.1:8020`，实际打开 `/`、`/archive`、`/settings`，并生成 `output/playwright/home-settings-check.png`、`archive-settings-check.png`、`settings-settings-check.png` 复核主壳层一致性和设置页布局。
+- 后续：当前右上角用户图标仍是预留入口，尚未接入更多账户操作；如果后续需要在本地存储模式下稳定展示上传后的头像，可以再补一层本地文件访问路由，避免浏览器直接拿到不可访问的本地路径。
+
 ### 2026-05-07 - 刷新用户手册与最新界面截图
 
 - 分支：`codex/stitch-theme-toggle`

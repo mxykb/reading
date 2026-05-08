@@ -32,6 +32,7 @@ from app.services.email_sender import VerificationEmailSender, build_verificatio
 from app.services.reading_service import ReadingService
 from app.services.trace_storage import TraceStorage
 from app.services.user_auth_service import UserAuthService
+from app.services.user_settings_service import UserSettingsService
 from app.services.verification_codes import VerificationCodeService
 from app.utils.logging import configure_logging, get_logger
 from app.utils.tracing import SessionTraceWriter
@@ -48,6 +49,7 @@ def create_app(
     admin_password_hash: str | None = None,
     document_storage: DocumentStorage | None = None,
     email_sender: VerificationEmailSender | None = None,
+    user_settings_service: UserSettingsService | None = None,
     registration_code_ttl_seconds: int | None = None,
     registration_resend_cooldown_seconds: int | None = None,
     registration_ip_hourly_limit: int | None = None,
@@ -84,6 +86,12 @@ def create_app(
         archive_storage=ArchiveStorage(project_config),
         trace_writer=SessionTraceWriter(trace_storage=TraceStorage(project_config)),
     )
+    app.state.user_settings_service = user_settings_service or UserSettingsService(
+        chat_repository=app.state.reading_service.chat_repository,
+        project_config=project_config,
+        settings_secret=auth_settings.session_secret,
+    )
+    app.state.reading_service.user_settings_service = app.state.user_settings_service
     registration_config = project_config.get("auth", {}).get("registration", {})
     # 注册验证码策略跟着项目配置走，测试里可以通过 create_app 参数覆写，
     # 这样既能覆盖限流/过期边界，也不会把生产配置硬编码到测试里。

@@ -16,6 +16,7 @@ class UserRecord:
     id: str
     username: str
     display_name: str
+    avatar_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,23 @@ class UserAuthAccountRecord:
     user_id: str
     email: str
     password_hash: str
+    created_at: datetime
+    updated_at: datetime
+
+
+@dataclass(frozen=True)
+class UserSettingsRecord:
+    user_id: str
+    llm_provider: str | None
+    llm_model: str | None
+    llm_base_url: str | None
+    llm_api_key_encrypted: str | None
+    llm_temperature: float | None
+    llm_max_tokens: int | None
+    language_preference: str
+    theme_preference: str
+    notifications_enabled: bool
+    daily_reminder_enabled: bool
     created_at: datetime
     updated_at: datetime
 
@@ -108,6 +126,9 @@ class ChatRepository(Protocol):
     def get_auth_account_by_email(self, *, email: str) -> UserAuthAccountRecord | None:
         ...
 
+    def get_auth_account_by_user_id(self, *, user_id: str) -> UserAuthAccountRecord | None:
+        ...
+
     def create_user_account(
         self,
         *,
@@ -168,6 +189,38 @@ class ChatRepository(Protocol):
     def list_session_turns(self, *, session_id: str) -> list[ChatTurnRecord]:
         ...
 
+    def update_user_profile(
+        self,
+        *,
+        user_id: str,
+        display_name: str,
+        avatar_url: str | None = None,
+    ) -> UserRecord:
+        ...
+
+    def get_user_settings(self, *, user_id: str) -> UserSettingsRecord | None:
+        ...
+
+    def upsert_user_settings(
+        self,
+        *,
+        user_id: str,
+        llm_provider: str | None,
+        llm_model: str | None,
+        llm_base_url: str | None,
+        llm_api_key_encrypted: str | None,
+        llm_temperature: float | None,
+        llm_max_tokens: int | None,
+        language_preference: str,
+        theme_preference: str,
+        notifications_enabled: bool,
+        daily_reminder_enabled: bool,
+    ) -> UserSettingsRecord:
+        ...
+
+    def deactivate_user(self, *, user_id: str) -> bool:
+        ...
+
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
@@ -193,6 +246,7 @@ class InMemoryChatRepository(ChatRepository):
         )
         self._users: dict[str, UserRecord] = {self.default_user.id: self.default_user}
         self._auth_accounts: dict[str, UserAuthAccountRecord] = {}
+        self._user_settings: dict[str, UserSettingsRecord] = {}
         self._sessions: dict[str, ChatSessionRecord] = {}
         self._deleted_sessions: dict[str, datetime] = {}
         self._messages: dict[str, list[ChatMessageRecord]] = {}
@@ -211,6 +265,13 @@ class InMemoryChatRepository(ChatRepository):
         with self._lock:
             return self._auth_accounts.get(normalized)
 
+    def get_auth_account_by_user_id(self, *, user_id: str) -> UserAuthAccountRecord | None:
+        with self._lock:
+            for record in self._auth_accounts.values():
+                if record.user_id == user_id:
+                    return record
+        return None
+
     def create_user_account(
         self,
         *,
@@ -226,6 +287,7 @@ class InMemoryChatRepository(ChatRepository):
                 id=f"user-{uuid4().hex}",
                 username=normalized,
                 display_name=display_name,
+                avatar_url=None,
             )
             now = utcnow()
             self._users[user.id] = user
@@ -356,6 +418,89 @@ class InMemoryChatRepository(ChatRepository):
     def list_users(self) -> list[UserRecord]:
         with self._lock:
             return sorted(self._users.values(), key=lambda item: item.username)
+
+    def update_user_profile(
+        self,
+        *,
+        user_id: str,
+        display_name: str,
+        avatar_url: str | None = None,
+    ) -> UserRecord:
+        with self._lock:
+            existing = self._users.get(user_id)
+            if existing is None:
+                raise ValueError("user not found")
+            updated = UserRecord(
+                id=existing.id,
+                username=existing.username,
+                display_name=display_name,
+                avatar_url=avatar_url if avatar_url is not None else existing.avatar_url,
+            )
+            self._users[user_id] = updated
+            if user_id == self.default_user.id:
+                self.default_user = updated
+            return updated
+
+    def get_user_settings(self, *, user_id: str) -> UserSettingsRecord | None:
+        with self._lock:
+            return self._user_settings.get(user_id)
+
+    def upsert_user_settings(
+        self,
+        *,
+        user_id: str,
+        llm_provider: str | None,
+        llm_model: str | None,
+        llm_base_url: str | None,
+        llm_api_key_encrypted: str | None,
+        llm_temperature: float | None,
+        llm_max_tokens: int | None,
+        language_preference: str,
+        theme_preference: str,
+        notifications_enabled: bool,
+        daily_reminder_enabled: bool,
+    ) -> UserSettingsRecord:
+        with self._lock:
+            if user_id not in self._users:
+                raise ValueError("user not found")
+            now = utcnow()
+            existing = self._user_settings.get(user_id)
+            record = UserSettingsRecord(
+                user_id=user_id,
+                llm_provider=llm_provider,
+                llm_model=llm_model,
+                llm_base_url=llm_base_url,
+                llm_api_key_encrypted=llm_api_key_encrypted,
+                llm_temperature=llm_temperature,
+                llm_max_tokens=llm_max_tokens,
+                language_preference=language_preference,
+                theme_preference=theme_preference,
+                notifications_enabled=notifications_enabled,
+                daily_reminder_enabled=daily_reminder_enabled,
+                created_at=existing.created_at if existing else now,
+                updated_at=now,
+            )
+            self._user_settings[user_id] = record
+            return record
+
+    def deactivate_user(self, *, user_id: str) -> bool:
+        with self._lock:
+            existing = self._users.get(user_id)
+            if existing is None or user_id == self.default_user.id:
+                return False
+            self._users.pop(user_id, None)
+            expired_emails = [
+                email
+                for email, account in self._auth_accounts.items()
+                if account.user_id == user_id
+            ]
+            for email in expired_emails:
+                self._auth_accounts.pop(email, None)
+            self._user_settings.pop(user_id, None)
+            for session_id, session in list(self._sessions.items()):
+                if session.user_id == user_id:
+                    self._deleted_sessions[session_id] = utcnow()
+            return True
 
     def list_admin_user_summaries(self) -> list[AdminUserSummaryRecord]:
         with self._lock:
@@ -515,6 +660,7 @@ class MySQLChatRepository(ChatRepository):
                               id VARCHAR(64) PRIMARY KEY,
                               username VARCHAR(128) NOT NULL UNIQUE,
                               display_name VARCHAR(128) NOT NULL,
+                              avatar_url VARCHAR(1024) NULL,
                               timezone VARCHAR(64) NOT NULL DEFAULT 'Asia/Shanghai',
                               locale VARCHAR(32) NOT NULL DEFAULT 'zh-CN',
                               is_active TINYINT(1) NOT NULL DEFAULT 1,
@@ -533,6 +679,26 @@ class MySQLChatRepository(ChatRepository):
                               updated_at DATETIME(6) NOT NULL,
                               is_active TINYINT(1) NOT NULL DEFAULT 1,
                               CONSTRAINT fk_user_auth_accounts_user FOREIGN KEY (user_id) REFERENCES users(id)
+                            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                            """
+                        )
+                        cursor.execute(
+                            """
+                            CREATE TABLE IF NOT EXISTS user_settings (
+                              user_id VARCHAR(64) PRIMARY KEY,
+                              llm_provider VARCHAR(64) NULL,
+                              llm_model VARCHAR(255) NULL,
+                              llm_base_url VARCHAR(512) NULL,
+                              llm_api_key_encrypted TEXT NULL,
+                              llm_temperature DECIMAL(4,2) NULL,
+                              llm_max_tokens INT NULL,
+                              language_preference VARCHAR(32) NOT NULL DEFAULT 'zh-CN',
+                              theme_preference VARCHAR(32) NOT NULL DEFAULT 'system',
+                              notifications_enabled TINYINT(1) NOT NULL DEFAULT 1,
+                              daily_reminder_enabled TINYINT(1) NOT NULL DEFAULT 0,
+                              created_at DATETIME(6) NOT NULL,
+                              updated_at DATETIME(6) NOT NULL,
+                              CONSTRAINT fk_user_settings_user FOREIGN KEY (user_id) REFERENCES users(id)
                             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                             """
                         )
@@ -576,8 +742,28 @@ class MySQLChatRepository(ChatRepository):
                         )
                 self._ensure_chat_message_columns()
                 self._ensure_chat_session_columns()
+                self._ensure_user_columns()
             self._initialized = True
         self._ensure_default_user()
+
+    def _ensure_user_columns(self) -> None:
+        columns = {
+            "avatar_url": "VARCHAR(1024) NULL",
+        }
+        with self._connect(database=self.database) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT COLUMN_NAME
+                    FROM INFORMATION_SCHEMA.COLUMNS
+                    WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'users'
+                    """,
+                    (self.database,),
+                )
+                existing = {row["COLUMN_NAME"] for row in cursor.fetchall()}
+                for column, definition in columns.items():
+                    if column not in existing:
+                        cursor.execute(f"ALTER TABLE users ADD COLUMN {column} {definition}")
 
     def _ensure_chat_session_columns(self) -> None:
         columns = {
@@ -662,7 +848,7 @@ class MySQLChatRepository(ChatRepository):
             with conn.cursor() as cursor:
                 cursor.execute(
                     """
-                    SELECT id, username, display_name
+                    SELECT id, username, display_name, avatar_url
                     FROM users
                     WHERE id = %s AND is_active = 1
                     """,
@@ -675,6 +861,7 @@ class MySQLChatRepository(ChatRepository):
             id=row["id"],
             username=row["username"],
             display_name=row["display_name"],
+            avatar_url=row.get("avatar_url"),
         )
 
     def get_auth_account_by_email(self, *, email: str) -> UserAuthAccountRecord | None:
@@ -701,6 +888,29 @@ class MySQLChatRepository(ChatRepository):
             updated_at=self._as_aware(row["updated_at"]) or utcnow(),
         )
 
+    def get_auth_account_by_user_id(self, *, user_id: str) -> UserAuthAccountRecord | None:
+        self._initialize()
+        with self._connect(database=self.database) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT user_id, email, password_hash, created_at, updated_at
+                    FROM user_auth_accounts
+                    WHERE user_id = %s AND is_active = 1
+                    """,
+                    (user_id,),
+                )
+                row = cursor.fetchone()
+        if not row:
+            return None
+        return UserAuthAccountRecord(
+            user_id=row["user_id"],
+            email=row["email"],
+            password_hash=row["password_hash"],
+            created_at=self._as_aware(row["created_at"]) or utcnow(),
+            updated_at=self._as_aware(row["updated_at"]) or utcnow(),
+        )
+
     def create_user_account(
         self,
         *,
@@ -713,11 +923,12 @@ class MySQLChatRepository(ChatRepository):
         if self.get_auth_account_by_email(email=normalized):
             raise ValueError("email already registered")
 
-        user = UserRecord(
-            id=f"user-{uuid4().hex}",
-            username=normalized,
-            display_name=display_name,
-        )
+            user = UserRecord(
+                id=f"user-{uuid4().hex}",
+                username=normalized,
+                display_name=display_name,
+                avatar_url=None,
+            )
         now = utcnow().replace(tzinfo=None)
         with self._connect(database=self.database) as conn:
             with conn.cursor() as cursor:
@@ -972,7 +1183,7 @@ class MySQLChatRepository(ChatRepository):
             with conn.cursor() as cursor:
                 cursor.execute(
                     """
-                    SELECT id, username, display_name
+                    SELECT id, username, display_name, avatar_url
                     FROM users
                     WHERE is_active = 1
                     ORDER BY username ASC
@@ -984,9 +1195,191 @@ class MySQLChatRepository(ChatRepository):
                 id=row["id"],
                 username=row["username"],
                 display_name=row["display_name"],
+                avatar_url=row.get("avatar_url"),
             )
             for row in rows
         ]
+
+    def update_user_profile(
+        self,
+        *,
+        user_id: str,
+        display_name: str,
+        avatar_url: str | None = None,
+    ) -> UserRecord:
+        self._initialize()
+        now = utcnow().replace(tzinfo=None)
+        with self._connect(database=self.database) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    UPDATE users
+                    SET display_name = %s,
+                        avatar_url = COALESCE(%s, avatar_url),
+                        updated_at = %s
+                    WHERE id = %s AND is_active = 1
+                    """,
+                    (display_name, avatar_url, now, user_id),
+                )
+                if cursor.rowcount <= 0:
+                    raise ValueError("user not found")
+        user = self.get_user_by_id(user_id)
+        if user is None:
+            raise ValueError("user not found")
+        if user_id == self.default_user.id:
+            self.default_user = user
+        return user
+
+    def get_user_settings(self, *, user_id: str) -> UserSettingsRecord | None:
+        self._initialize()
+        with self._connect(database=self.database) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT
+                      user_id,
+                      llm_provider,
+                      llm_model,
+                      llm_base_url,
+                      llm_api_key_encrypted,
+                      llm_temperature,
+                      llm_max_tokens,
+                      language_preference,
+                      theme_preference,
+                      notifications_enabled,
+                      daily_reminder_enabled,
+                      created_at,
+                      updated_at
+                    FROM user_settings
+                    WHERE user_id = %s
+                    """,
+                    (user_id,),
+                )
+                row = cursor.fetchone()
+        if not row:
+            return None
+        return UserSettingsRecord(
+            user_id=row["user_id"],
+            llm_provider=row.get("llm_provider"),
+            llm_model=row.get("llm_model"),
+            llm_base_url=row.get("llm_base_url"),
+            llm_api_key_encrypted=row.get("llm_api_key_encrypted"),
+            llm_temperature=float(row["llm_temperature"]) if row.get("llm_temperature") is not None else None,
+            llm_max_tokens=int(row["llm_max_tokens"]) if row.get("llm_max_tokens") is not None else None,
+            language_preference=row.get("language_preference") or "zh-CN",
+            theme_preference=row.get("theme_preference") or "system",
+            notifications_enabled=bool(row.get("notifications_enabled", 1)),
+            daily_reminder_enabled=bool(row.get("daily_reminder_enabled", 0)),
+            created_at=self._as_aware(row["created_at"]) or utcnow(),
+            updated_at=self._as_aware(row["updated_at"]) or utcnow(),
+        )
+
+    def upsert_user_settings(
+        self,
+        *,
+        user_id: str,
+        llm_provider: str | None,
+        llm_model: str | None,
+        llm_base_url: str | None,
+        llm_api_key_encrypted: str | None,
+        llm_temperature: float | None,
+        llm_max_tokens: int | None,
+        language_preference: str,
+        theme_preference: str,
+        notifications_enabled: bool,
+        daily_reminder_enabled: bool,
+    ) -> UserSettingsRecord:
+        self._initialize()
+        now = utcnow().replace(tzinfo=None)
+        with self._connect(database=self.database) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO user_settings (
+                      user_id,
+                      llm_provider,
+                      llm_model,
+                      llm_base_url,
+                      llm_api_key_encrypted,
+                      llm_temperature,
+                      llm_max_tokens,
+                      language_preference,
+                      theme_preference,
+                      notifications_enabled,
+                      daily_reminder_enabled,
+                      created_at,
+                      updated_at
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    ON DUPLICATE KEY UPDATE
+                      llm_provider = VALUES(llm_provider),
+                      llm_model = VALUES(llm_model),
+                      llm_base_url = VALUES(llm_base_url),
+                      llm_api_key_encrypted = VALUES(llm_api_key_encrypted),
+                      llm_temperature = VALUES(llm_temperature),
+                      llm_max_tokens = VALUES(llm_max_tokens),
+                      language_preference = VALUES(language_preference),
+                      theme_preference = VALUES(theme_preference),
+                      notifications_enabled = VALUES(notifications_enabled),
+                      daily_reminder_enabled = VALUES(daily_reminder_enabled),
+                      updated_at = VALUES(updated_at)
+                    """,
+                    (
+                        user_id,
+                        llm_provider,
+                        llm_model,
+                        llm_base_url,
+                        llm_api_key_encrypted,
+                        llm_temperature,
+                        llm_max_tokens,
+                        language_preference,
+                        theme_preference,
+                        1 if notifications_enabled else 0,
+                        1 if daily_reminder_enabled else 0,
+                        now,
+                        now,
+                    ),
+                )
+        settings = self.get_user_settings(user_id=user_id)
+        if settings is None:
+            raise ValueError("user settings not found after save")
+        return settings
+
+    def deactivate_user(self, *, user_id: str) -> bool:
+        self._initialize()
+        if user_id == self.default_user.id:
+            return False
+        now = utcnow().replace(tzinfo=None)
+        with self._connect(database=self.database) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    UPDATE users
+                    SET is_active = 0, updated_at = %s
+                    WHERE id = %s AND is_active = 1
+                    """,
+                    (now, user_id),
+                )
+                deactivated = cursor.rowcount > 0
+                if not deactivated:
+                    return False
+                cursor.execute(
+                    """
+                    UPDATE user_auth_accounts
+                    SET is_active = 0, updated_at = %s
+                    WHERE user_id = %s AND is_active = 1
+                    """,
+                    (now, user_id),
+                )
+                cursor.execute(
+                    """
+                    UPDATE chat_sessions
+                    SET is_deleted = 1, deleted_at = %s, updated_at = %s
+                    WHERE user_id = %s AND is_deleted = 0
+                    """,
+                    (now, now, user_id),
+                )
+        return True
 
     def list_admin_user_summaries(self) -> list[AdminUserSummaryRecord]:
         self._initialize()

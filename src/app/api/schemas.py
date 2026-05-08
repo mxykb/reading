@@ -114,12 +114,80 @@ class UserProfileResponse(BaseModel):
     id: str
     username: str
     display_name: str
+    avatar_url: str | None = None
+
+
+class SettingsUserProfileResponse(BaseModel):
+    """设置页需要的用户资料。"""
+
+    id: str
+    email: str
+    display_name: str
+    avatar_url: str | None = None
 
 
 class CurrentUserResponse(BaseModel):
     """当前登录上下文绑定的业务用户。"""
 
     user: UserProfileResponse
+
+
+class LLMProviderOptionResponse(BaseModel):
+    value: str
+    label: str
+    default_model: str | None = None
+    default_base_url: str | None = None
+    default_temperature: float | None = None
+    default_max_tokens: int | None = None
+
+
+class UserSettingsModelResponse(BaseModel):
+    provider: str | None = None
+    model: str | None = None
+    base_url: str | None = None
+    temperature: float | None = None
+    max_tokens: int | None = None
+    has_api_key: bool = False
+
+
+class UserSettingsPreferencesResponse(BaseModel):
+    language_preference: str
+    theme_preference: str
+    notifications_enabled: bool
+    daily_reminder_enabled: bool
+
+
+class UserSettingsPrivacyResponse(BaseModel):
+    storage_backend: str
+    api_key_storage: str
+
+
+class UserSettingsResponse(BaseModel):
+    user: SettingsUserProfileResponse
+    model: UserSettingsModelResponse
+    preferences: UserSettingsPreferencesResponse
+    privacy: UserSettingsPrivacyResponse
+    provider_options: list[LLMProviderOptionResponse]
+
+
+class UpdateUserProfileRequest(BaseModel):
+    display_name: str = Field(..., min_length=1, max_length=64)
+
+
+class UpdateUserModelSettingsRequest(BaseModel):
+    provider: str = Field(..., min_length=1)
+    model: str = Field(..., min_length=1)
+    base_url: str | None = None
+    api_key: str | None = None
+    temperature: float | None = Field(default=None, ge=0, le=2)
+    max_tokens: int | None = Field(default=None, ge=1, le=65536)
+
+
+class UpdateUserPreferencesRequest(BaseModel):
+    language_preference: str = Field(..., min_length=2, max_length=32)
+    theme_preference: str = Field(..., min_length=3, max_length=16)
+    notifications_enabled: bool
+    daily_reminder_enabled: bool
 
 
 class ChatSessionResponse(BaseModel):
