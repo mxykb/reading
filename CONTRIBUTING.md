@@ -62,6 +62,24 @@
 
 ## 处理记录
 
+### 2026-05-09 - 按 Stitch 收口右上角账户菜单
+
+- 分支：`codex/user-avatar-popover`
+- 请求：用户新增了 Stitch 项目 `13610934974828210107` 里的“账户菜单”页面，要求按该布局实现右上角账户菜单，并把原来左下角的“设置 / 退出登录”收进菜单里，左下角只保留“帮助”。
+- 背景：上一轮已经补齐了右上角头像、当前用户信息和头像同步能力，但菜单结构还是“顶部信息 + 简单动作区”，同时主界面、归档页、设置页左下角仍保留了单独的账户操作按钮，没有完全贴合 Stitch 的最新账户菜单稿。
+- 改动：先按 TDD 更新 `tests/test_frontend.py`，明确主界面、归档页、设置页都不再保留左下角 `settings/logout` 按钮，并统一要求页面包含 `data-user-card-settings` 与 `data-user-card-logout`；随后更新 `src/app/web/index.html`、`src/app/web/archive.html`、`src/app/web/settings.html`，把左下角收成仅保留帮助入口，并把右上角菜单重组为“头像与身份信息 / 账户设置 / 退出登录”三段；同步更新 `src/app/web/assets/app.js`、`archive.js`、`settings.js`，删除原有页面级设置/退出监听，统一交给共享账户菜单处理；重写 `src/app/web/assets/user-menu.js`，清理兜底文案与状态同步逻辑；调整 `src/app/web/assets/styles.css`，把菜单弹层改为更接近 Stitch 的大圆角磨砂面板、居中身份区、单行设置入口与底部主按钮布局。
+- 验证：先运行 `uv run --no-sync pytest -q tests/test_frontend.py::test_frontend_login_page_and_assets`，确认新的前端契约在实现后通过；再运行 `uv run --no-sync pytest -q tests/test_frontend.py tests/test_user_settings.py tests/test_storage_config.py`，结果为 `7 passed, 40 warnings`；最后运行 `uv run --no-sync pytest -q tests/test_auth_login.py tests/test_admin_analytics.py tests/test_user_sessions.py tests/test_websocket_chat.py tests/test_api.py tests/test_frontend.py tests/test_user_settings.py tests/test_storage_config.py`，结果为 `24 passed, 220 warnings`。另外尝试用 Node 版 Playwright 做静态预览截图，但当前工具环境里缺少 `playwright` 包，因此没有保留浏览器截图。
+- 后续：当前账户菜单已经收口成统一入口；如果后续继续扩展“管理账户 / 切换账户 / 修改密码”等能力，建议继续沿用 `user-menu.js` 与这一套菜单骨架，不要再把账户动作拆回页面底部。
+
+### 2026-05-09 - 完善右上角用户面板与头像同步
+
+- 分支：`codex/user-avatar-popover`
+- 请求：用户要求完善右上角用户信息按钮，按 Stitch 项目 `13610934974828210107` 的风格补一个简洁的用户面板，并让设置页上传的头像写入 MinIO 后在设置页和右上角按钮两处同步显示。
+- 背景：仓库上一轮已经完成设置页、头像上传接口和用户模型配置，但右上角用户按钮仍是占位交互；同时头像上传虽然已经落库 `avatar_url`，但没有统一的前端用户面板脚本去驱动首页、归档页和设置页的显示。
+- 改动：新增 `src/app/web/assets/user-menu.js`，统一处理 `/users/current` 拉取、顶部头像/姓名/邮箱渲染、面板开合、退出登录和 `reading-user-profile-updated` 事件；更新 `src/app/web/assets/app.js`、`archive.js`、`settings.js` 接入同一套用户面板逻辑；更新 `src/app/web/assets/styles.css` 补齐顶部头像按钮和弹出卡片样式；扩展 `src/app/services/document_storage.py` 支持按 `object_kind/owner_id` 生成对象路径，并在 `src/app/api/routes.py` 的 `/users/settings/avatar` 中以 `reading-growth/avatars/<user_id>/...` 的规则保存头像；补充 `src/app/api/schemas.py` 与 `src/app/services/user_settings_service.py`，让 `/users/current` 返回邮箱并作为共享用户卡片数据源；同步更新 `tests/test_frontend.py`、`tests/test_user_settings.py`、`tests/test_storage_config.py` 覆盖新的前端契约、当前用户接口和头像对象路径。
+- 验证：运行 `uv run --no-sync pytest -q tests/test_frontend.py tests/test_user_settings.py tests/test_storage_config.py`，结果 `7 passed, 40 warnings`；随后运行 `uv run --no-sync pytest -q tests/test_auth_login.py tests/test_admin_analytics.py tests/test_user_sessions.py tests/test_websocket_chat.py tests/test_api.py tests/test_frontend.py tests/test_user_settings.py tests/test_storage_config.py`，结果 `24 passed, 220 warnings`；额外在本机启动 `http://127.0.0.1:8021` 做了真实健康检查，确认预览服务可启动。
+- 后续：本轮主要打通了用户面板和头像同步，尚未继续扩展右上角面板里的更多账户动作；如果后续希望在页面内直接进入“修改密码 / 安全中心 / 找回密码”等能力，建议继续沿用 `user-menu.js` 作为统一入口，而不是再为每个页面单独写一套按钮逻辑。
+
 ### 2026-05-08 - 补充分支与 Windows 测试环境约定
 
 - 分支：`codex/user-settings-stitch`

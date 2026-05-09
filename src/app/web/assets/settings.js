@@ -1,9 +1,9 @@
 const settingsStatus = document.getElementById("settings-request-status");
 const settingsThemeToggleBtn = document.getElementById("settings-theme-toggle-btn");
 const settingsUserMenuBtn = document.getElementById("settings-user-menu-btn");
+const settingsUserMenuPanel = document.getElementById("settings-user-menu-panel");
 
 const settingsHelpBtn = document.getElementById("settings-help-btn");
-const settingsLogoutBtn = document.getElementById("settings-logout-btn");
 const settingsHelpModal = document.getElementById("settings-help-modal");
 const settingsHelpModalBody = document.getElementById("settings-help-modal-body");
 const settingsHelpModalClose = document.getElementById("settings-help-modal-close");
@@ -214,6 +214,12 @@ function renderAvatar(user) {
   }
 }
 
+function notifyUserProfileUpdated(user) {
+  if (window.__readingUserMenu) {
+    window.__readingUserMenu.emitUserProfileUpdated(user);
+  }
+}
+
 function renderSettings(payload) {
   settingsState.providerOptions = payload.provider_options || [];
   renderProviderOptions(settingsState.providerOptions);
@@ -239,6 +245,7 @@ function renderSettings(payload) {
 
   settingsStorageBackend.textContent = safeText(payload.privacy.storage_backend);
   settingsSideStorage.textContent = safeText(payload.privacy.storage_backend);
+  notifyUserProfileUpdated(payload.user);
   settingsSideModel.textContent = payload.model.model || payload.model.provider || "未设置";
 }
 
@@ -329,7 +336,10 @@ async function handleAvatarUpload() {
       throw new Error(await response.text());
     }
     const payload = await response.json();
+    settingsDisplayNameInput.value = payload.user.display_name || settingsDisplayNameInput.value;
+    settingsEmailInput.value = payload.user.email || settingsEmailInput.value;
     renderAvatar(payload.user);
+    notifyUserProfileUpdated(payload.user);
     showTemporaryStatus("头像已更新");
   } catch (error) {
     showTemporaryStatus(error instanceof Error ? error.message : "头像上传失败");
@@ -450,14 +460,6 @@ async function handleDeleteAccount() {
   }
 }
 
-async function logout() {
-  try {
-    await fetchWithTimeout("/auth/logout", {method: "POST"}, 20000);
-  } finally {
-    window.location.href = "/login";
-  }
-}
-
 settingsProfileForm.addEventListener("submit", handleProfileSubmit);
 settingsModelForm.addEventListener("submit", handleModelSubmit);
 settingsPreferencesForm.addEventListener("submit", handlePreferencesSubmit);
@@ -495,8 +497,9 @@ document.addEventListener("keydown", (event) => {
 
 settingsExportBtn.addEventListener("click", handleExport);
 settingsDeleteBtn.addEventListener("click", handleDeleteAccount);
-settingsLogoutBtn.addEventListener("click", logout);
-settingsUserMenuBtn.addEventListener("click", showComingSoon);
+if (window.__readingUserMenu) {
+  window.__readingUserMenu.initUserMenu({button: settingsUserMenuBtn, panel: settingsUserMenuPanel});
+}
 
 if (window.__readingTheme) {
   window.__readingTheme.initThemeToggle(settingsThemeToggleBtn, {onThemeChange: announceThemeChange});

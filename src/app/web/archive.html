@@ -31,8 +31,6 @@
 
         <div class="rail-footer">
           <button id="archive-help-btn" type="button" class="quiet-button">帮助</button>
-          <button id="archive-settings-btn" type="button" class="quiet-button">设置</button>
-          <button id="archive-logout-btn" type="button" class="quiet-button">退出登录</button>
         </div>
       </aside>
 
@@ -86,19 +84,49 @@
               <svg class="header-icon-svg" data-header-icon="theme" viewBox="0 0 24 24" aria-hidden="true"></svg>
               <span class="visually-hidden">明暗切换</span>
             </button>
-            <button
-              id="archive-user-menu-btn"
-              class="header-avatar"
-              type="button"
-              data-coming-soon="user"
-              aria-label="用户功能"
-            >
-              <svg class="header-icon-svg" data-header-icon="user" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M19 20a7 7 0 0 0-14 0" />
-                <circle cx="12" cy="8.5" r="3.25" />
-              </svg>
-              <span class="visually-hidden">用户功能</span>
-            </button>
+            <div class="header-user-shell">
+              <button
+                id="archive-user-menu-btn"
+                class="header-avatar"
+                type="button"
+                aria-label="当前账号"
+                aria-haspopup="dialog"
+                aria-expanded="false"
+              >
+                <span class="header-avatar-initials" data-user-avatar-initials>读者</span>
+                <img class="header-avatar-image" data-user-avatar-image alt="当前用户头像" hidden />
+                <span class="visually-hidden">当前账号</span>
+              </button>
+              <section
+                id="archive-user-menu-panel"
+                class="user-menu-panel"
+                role="dialog"
+                aria-modal="false"
+                aria-label="用户信息"
+                hidden
+              >
+                <div class="user-menu-profile">
+                  <div class="user-menu-profile-avatar">
+                    <span class="user-menu-profile-initials" data-user-card-avatar-initials>读者</span>
+                    <img class="user-menu-profile-image" data-user-card-avatar-image alt="当前用户头像" hidden />
+                  </div>
+                  <div class="user-menu-profile-copy">
+                    <p class="eyebrow">当前账号</p>
+                    <h3 data-user-card-name>正在读取...</h3>
+                    <p class="user-menu-email" data-user-card-email>正在读取账号信息...</p>
+                  </div>
+                </div>
+                <div class="user-menu-links" role="menu" aria-label="账户菜单">
+                  <a class="user-menu-row" href="/settings" data-user-card-settings role="menuitem">
+                    <span>账户设置</span>
+                    <span class="user-menu-row-arrow" aria-hidden="true">&gt;</span>
+                  </a>
+                </div>
+                <div class="user-menu-footer">
+                  <button type="button" class="primary-action user-menu-signout" data-user-card-logout>退出登录</button>
+                </div>
+              </section>
+            </div>
           </div>
         </header>
 
@@ -174,6 +202,7 @@
       </section>
     </div>
 
+    <script src="/assets/user-menu.js" defer></script>
     <script src="/assets/archive.js" defer></script>
   </body>
 </html>

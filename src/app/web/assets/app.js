@@ -3,14 +3,14 @@ const submitBtn = document.getElementById("submit-btn");
 const newThreadBtn = document.getElementById("new-thread-btn");
 const archiveThreadBtn = document.getElementById("archive-thread-btn");
 const helpBtn = document.getElementById("help-btn");
-const settingsBtn = document.getElementById("settings-btn");
-const logoutBtn = document.getElementById("logout-btn");
 const uploadInput = document.getElementById("document-file");
 
 const bookTitleInput = document.getElementById("book-title");
 const authorInput = document.getElementById("author");
 const messageInput = document.getElementById("message");
 const themeToggleBtn = document.getElementById("theme-toggle-btn");
+const userMenuBtn = document.getElementById("user-menu-btn");
+const userMenuPanel = document.getElementById("user-menu-panel");
 
 const chatStream = document.getElementById("chat-stream");
 const chatColumn = chatStream.querySelector(".reading-column") || chatStream;
@@ -593,13 +593,6 @@ async function uploadDocument() {
   }
 }
 
-async function handleLogout() {
-  try {
-    await fetchWithTimeout("/auth/logout", {method: "POST"}, 10000);
-  } finally {
-    window.location.href = "/login";
-  }
-}
 
 // 输入框高度跟随内容增长，但限制最大高度，避免长文本把发送按钮挤出视口。
 messageInput.addEventListener("input", () => {
@@ -612,15 +605,12 @@ newThreadBtn.addEventListener("click", () => startNewThread());
 archiveThreadBtn.addEventListener("click", archiveCurrentThread);
 uploadInput.addEventListener("change", uploadDocument);
 helpBtn.addEventListener("click", openHelpModal);
-if (settingsBtn) {
-  settingsBtn.addEventListener("click", () => {
-    window.location.href = "/settings";
-  });
-}
-logoutBtn.addEventListener("click", handleLogout);
 if (window.__readingTheme) {
   // 主界面和归档页共用同一套主题状态，切换后立即持久化并同步到整站。
   window.__readingTheme.initThemeToggle(themeToggleBtn, {onThemeChange: announceThemeChange});
+}
+if (window.__readingUserMenu) {
+  window.__readingUserMenu.initUserMenu({button: userMenuBtn, panel: userMenuPanel});
 }
 comingSoonTriggers.forEach((trigger) => {
   trigger.addEventListener("click", showComingSoon);

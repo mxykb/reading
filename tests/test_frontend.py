@@ -51,6 +51,7 @@ def test_frontend_login_page_and_assets() -> None:
     assert home_page.status_code == 200
     assert "/assets/favicon.png" in home_page.text
     assert "/assets/theme.js" in home_page.text
+    assert "/assets/user-menu.js" in home_page.text
     assert "/assets/theme-tokens.css" in home_page.text
     assert '<meta name="color-scheme" content="light dark"' in home_page.text
     assert "brand-mark" not in home_page.text
@@ -67,15 +68,20 @@ def test_frontend_login_page_and_assets() -> None:
     assert "主界面" in home_page.text
     assert "归档" in home_page.text
     assert "帮助" in home_page.text
-    assert "设置" in home_page.text
+    assert "账户设置" in home_page.text
     assert "退出登录" in home_page.text
-    assert 'id="settings-btn"' in home_page.text
+    assert 'id="settings-btn"' not in home_page.text
+    assert 'id="logout-btn"' not in home_page.text
     assert 'id="theme-toggle-btn"' in home_page.text
     assert 'data-theme-toggle="true"' in home_page.text
     assert 'id="user-menu-btn"' in home_page.text
+    assert 'id="user-menu-panel"' in home_page.text
+    assert 'data-user-card-settings' in home_page.text
+    assert 'data-user-card-logout' in home_page.text
     assert 'data-header-icon="theme"' in home_page.text
-    assert 'data-header-icon="user"' in home_page.text
+    assert 'data-user-avatar-initials' in home_page.text
     assert 'data-coming-soon="theme"' not in home_page.text
+    assert 'data-coming-soon="user"' not in home_page.text
     assert 'id="help-btn"' in home_page.text
     assert 'id="help-modal"' in home_page.text
     assert 'id="help-modal-close"' in home_page.text
@@ -91,6 +97,7 @@ def test_frontend_login_page_and_assets() -> None:
     archive_page = client.get("/archive", follow_redirects=False)
     assert archive_page.status_code == 200
     assert "/assets/theme.js" in archive_page.text
+    assert "/assets/user-menu.js" in archive_page.text
     assert "/assets/theme-tokens.css" in archive_page.text
     assert '<meta name="color-scheme" content="light dark"' in archive_page.text
     assert "workspace-shell" in archive_page.text
@@ -111,15 +118,20 @@ def test_frontend_login_page_and_assets() -> None:
     assert "主界面" in archive_page.text
     assert "归档" in archive_page.text
     assert "帮助" in archive_page.text
-    assert "设置" in archive_page.text
+    assert "账户设置" in archive_page.text
     assert "退出登录" in archive_page.text
-    assert 'id="archive-settings-btn"' in archive_page.text
+    assert 'id="archive-settings-btn"' not in archive_page.text
+    assert 'id="archive-logout-btn"' not in archive_page.text
     assert 'id="archive-theme-toggle-btn"' in archive_page.text
     assert 'data-theme-toggle="true"' in archive_page.text
     assert 'id="archive-user-menu-btn"' in archive_page.text
+    assert 'id="archive-user-menu-panel"' in archive_page.text
+    assert 'data-user-card-settings' in archive_page.text
+    assert 'data-user-card-logout' in archive_page.text
     assert 'data-header-icon="theme"' in archive_page.text
-    assert 'data-header-icon="user"' in archive_page.text
+    assert 'data-user-avatar-initials' in archive_page.text
     assert 'data-coming-soon="theme"' not in archive_page.text
+    assert 'data-coming-soon="user"' not in archive_page.text
     assert '<p id="archive-request-status" class="status-pill">就绪</p>' in archive_page.text
     assert 'id="archive-list"' in archive_page.text
     assert 'id="archive-search"' in archive_page.text
@@ -135,13 +147,16 @@ def test_frontend_login_page_and_assets() -> None:
     settings_page = client.get("/settings", follow_redirects=False)
     assert settings_page.status_code == 200
     assert "/assets/theme.js" in settings_page.text
+    assert "/assets/user-menu.js" in settings_page.text
     assert "/assets/theme-tokens.css" in settings_page.text
     assert "workspace-shell" in settings_page.text
     assert "主界面" in settings_page.text
     assert "归档" in settings_page.text
     assert "帮助" in settings_page.text
-    assert "设置" in settings_page.text
+    assert "账户设置" in settings_page.text
     assert "退出登录" in settings_page.text
+    assert 'id="settings-btn"' not in settings_page.text
+    assert 'id="settings-logout-btn"' not in settings_page.text
     assert "个人资料" in settings_page.text
     assert "AI 模型配置" in settings_page.text
     assert "系统偏好" in settings_page.text
@@ -154,6 +169,10 @@ def test_frontend_login_page_and_assets() -> None:
     assert 'id="settings-avatar-upload"' in settings_page.text
     assert 'id="settings-export-btn"' in settings_page.text
     assert 'id="settings-delete-btn"' in settings_page.text
+    assert 'id="settings-user-menu-panel"' in settings_page.text
+    assert 'data-user-card-settings' in settings_page.text
+    assert 'data-user-card-logout' in settings_page.text
+    assert 'data-user-avatar-initials' in settings_page.text
 
     script = client.get("/assets/login.js")
     assert script.status_code == 200
@@ -218,6 +237,13 @@ def test_frontend_login_page_and_assets() -> None:
     assert "/users/export" in settings_script.text
     assert "/users/account" in settings_script.text
     assert "API Key 会加密保存" in settings_script.text
+
+    user_menu_script = client.get("/assets/user-menu.js")
+    assert user_menu_script.status_code == 200
+    assert "/users/current" in user_menu_script.text
+    assert "/auth/logout" in user_menu_script.text
+    assert "toggleUserMenu" in user_menu_script.text
+    assert "reading-user-profile-updated" in user_menu_script.text
 
     theme_script = client.get("/assets/theme.js")
     assert theme_script.status_code == 200

@@ -117,6 +117,12 @@ class UserProfileResponse(BaseModel):
     avatar_url: str | None = None
 
 
+class CurrentUserProfileResponse(UserProfileResponse):
+    """右上角用户面板和会话上下文所需的精简账号信息。"""
+
+    email: str | None = None
+
+
 class SettingsUserProfileResponse(BaseModel):
     """设置页需要的用户资料。"""
 
@@ -129,7 +135,7 @@ class SettingsUserProfileResponse(BaseModel):
 class CurrentUserResponse(BaseModel):
     """当前登录上下文绑定的业务用户。"""
 
-    user: UserProfileResponse
+    user: CurrentUserProfileResponse
 
 
 class LLMProviderOptionResponse(BaseModel):

@@ -47,6 +47,30 @@ def test_document_storage_uses_migratable_object_prefix_for_local_backend(tmp_pa
     assert Path(stored.url or "").exists()
 
 
+def test_document_storage_can_partition_user_avatars_under_avatar_prefix(tmp_path: Path) -> None:
+    storage = DocumentStorage(
+        {
+            "storage": {
+                "backend": "local",
+                "local_dir": str(tmp_path),
+                "minio": {"object_prefix": "reading-growth"},
+            }
+        }
+    )
+
+    stored = storage.save(
+        filename="avatar.png",
+        content=b"avatar-bytes",
+        content_type="image/png",
+        object_kind="avatars",
+        owner_id="user_123",
+    )
+
+    assert stored.object_name.startswith("reading-growth/avatars/user_123/")
+    assert stored.object_name.endswith(".png")
+    assert Path(stored.url or "").exists()
+
+
 def test_trace_storage_uses_thread_and_date_partitioned_object_prefix(tmp_path: Path) -> None:
     storage = TraceStorage(
         {

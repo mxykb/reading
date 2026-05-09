@@ -41,6 +41,7 @@ def test_user_settings_can_be_saved_exported_and_account_can_be_deactivated(tmp_
     current_user = client.get("/users/current")
     assert current_user.status_code == 200
     assert current_user.json()["user"]["display_name"] == "设置中的读者"
+    assert current_user.json()["user"]["email"] == "settings@example.com"
 
     avatar_upload = client.post(
         "/users/settings/avatar",
@@ -48,6 +49,12 @@ def test_user_settings_can_be_saved_exported_and_account_can_be_deactivated(tmp_
     )
     assert avatar_upload.status_code == 200, avatar_upload.text
     assert avatar_upload.json()["user"]["avatar_url"]
+    assert "reading-growth" in avatar_upload.json()["user"]["avatar_url"]
+    assert "avatars" in avatar_upload.json()["user"]["avatar_url"]
+
+    refreshed_user = client.get("/users/current")
+    assert refreshed_user.status_code == 200
+    assert refreshed_user.json()["user"]["avatar_url"] == avatar_upload.json()["user"]["avatar_url"]
 
     model_update = client.put(
         "/users/settings/model",

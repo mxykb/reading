@@ -31,6 +31,7 @@ from app.api.schemas import (
     ChatMessageResponse,
     ChatSessionResponse,
     CurrentUserResponse,
+    CurrentUserProfileResponse,
     DeleteThreadResponse,
     DocumentUploadResponse,
     GenerateCardRequest,
@@ -100,6 +101,10 @@ def _user_response(user) -> UserProfileResponse:
         display_name=user.display_name,
         avatar_url=getattr(user, "avatar_url", None),
     )
+
+
+def _current_user_response(payload: dict) -> CurrentUserResponse:
+    return CurrentUserResponse(user=CurrentUserProfileResponse.model_validate(payload))
 
 
 def _settings_response(payload: dict) -> UserSettingsResponse:
@@ -904,8 +909,9 @@ def admin_list_session_memory_records(
 )
 def get_current_user(
     user: UserRecord = Depends(require_current_user),
+    settings_service: UserSettingsService = Depends(get_user_settings_service),
 ) -> CurrentUserResponse:
-    return CurrentUserResponse(user=_user_response(user))
+    return _current_user_response(settings_service.get_user_card_payload(user_id=user.id))
 
 
 @router.get("/users/settings", response_model=UserSettingsResponse)
@@ -943,13 +949,15 @@ async def upload_user_avatar(
         filename=file.filename or "avatar.png",
         content=content,
         content_type=file.content_type,
+        object_kind="avatars",
+        owner_id=user.id,
     )
     updated = settings_service.update_profile(
         user_id=user.id,
         display_name=user.display_name,
         avatar_url=stored.url or stored.object_name,
     )
-    return CurrentUserResponse(user=_user_response(updated))
+    return _current_user_response(settings_service.get_user_card_payload(user_id=updated.id))
 
 
 @router.put("/users/settings/model", response_model=UserSettingsResponse)

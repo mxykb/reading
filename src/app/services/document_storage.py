@@ -36,8 +36,20 @@ class DocumentStorage:
         self.local_dir.mkdir(parents=True, exist_ok=True)
         logger.info("初始化文档存储：后端：%s 本地目录：%s", self.backend, self.local_dir)
 
-    def save(self, *, filename: str, content: bytes, content_type: str | None = None) -> StoredDocument:
-        object_name = self._build_object_name(filename)
+    def save(
+        self,
+        *,
+        filename: str,
+        content: bytes,
+        content_type: str | None = None,
+        object_kind: str = "documents",
+        owner_id: str | None = None,
+    ) -> StoredDocument:
+        object_name = self._build_object_name(
+            filename,
+            object_kind=object_kind,
+            owner_id=owner_id,
+        )
         if self.backend == "minio":
             return self._save_to_minio(
                 filename=filename,
@@ -47,12 +59,26 @@ class DocumentStorage:
             )
         return self._save_to_local(filename=filename, object_name=object_name, content=content)
 
-    def _build_object_name(self, filename: str) -> str:
+    def _build_object_name(
+        self,
+        filename: str,
+        *,
+        object_kind: str = "documents",
+        owner_id: str | None = None,
+    ) -> str:
         now = datetime.now(timezone.utc)
+        safe_kind = Path(object_kind or "documents").name.strip().replace("\\", "-").replace("/", "-") or "documents"
+        safe_owner = (
+            Path(owner_id).name.strip().replace("\\", "_").replace("/", "_").replace(" ", "_")
+            if owner_id
+            else ""
+        )
         safe_name = Path(filename).name.strip().replace("\\", "-").replace("/", "-")
         safe_name = "-".join(safe_name.split()) or "uploaded-document"
+        owner_prefix = f"{safe_owner}/" if safe_owner else ""
         return (
-            f"{self.object_prefix}/documents/"
+            f"{self.object_prefix}/{safe_kind}/"
+            f"{owner_prefix}"
             f"{now:%Y/%m/%d}/"
             f"{uuid4().hex}-{safe_name}"
         )

@@ -9,6 +9,7 @@ const archiveSortImportanceBtn = document.getElementById("archive-sort-importanc
 const archiveRequestStatus = document.getElementById("archive-request-status");
 const archiveThemeToggleBtn = document.getElementById("archive-theme-toggle-btn");
 const archiveUserMenuBtn = document.getElementById("archive-user-menu-btn");
+const archiveUserMenuPanel = document.getElementById("archive-user-menu-panel");
 
 const archiveDetailEmpty = document.getElementById("archive-detail-empty");
 const archiveDetailView = document.getElementById("archive-detail-view");
@@ -26,8 +27,6 @@ const archiveDetailThreadMessages = document.getElementById("archive-detail-thre
 const returnSessionLink = document.getElementById("return-session-link");
 
 const helpBtn = document.getElementById("archive-help-btn");
-const settingsBtn = document.getElementById("archive-settings-btn");
-const logoutBtn = document.getElementById("archive-logout-btn");
 const helpModal = document.getElementById("archive-help-modal");
 const helpModalBody = document.getElementById("archive-help-modal-body");
 const helpModalClose = document.getElementById("archive-help-modal-close");
@@ -271,12 +270,6 @@ function closeHelpModal() {
   helpModal.hidden = true;
   document.body.classList.remove("modal-open");
   helpBtn.focus({preventScroll: true});
-}
-
-function handleLogout() {
-  return fetchWithTimeout("/auth/logout", {method: "POST"}, 10000).finally(() => {
-    window.location.href = "/login";
-  });
 }
 
 function renderStatusFilters() {
@@ -577,17 +570,11 @@ if (window.__readingTheme) {
   // 归档页和主界面共享同一份主题持久化状态，避免两页切换后出现色彩断层。
   window.__readingTheme.initThemeToggle(archiveThemeToggleBtn, {onThemeChange: announceThemeChange});
 }
-archiveUserMenuBtn.addEventListener("click", showComingSoon);
+if (window.__readingUserMenu) {
+  window.__readingUserMenu.initUserMenu({button: archiveUserMenuBtn, panel: archiveUserMenuPanel});
+}
 
 helpBtn.addEventListener("click", openHelpModal);
-if (settingsBtn) {
-  settingsBtn.addEventListener("click", () => {
-    window.location.href = "/settings";
-  });
-}
-logoutBtn.addEventListener("click", () => {
-  void handleLogout();
-});
 helpModalClose.addEventListener("click", closeHelpModal);
 helpModal.addEventListener("click", (event) => {
   const target = event.target;

@@ -152,6 +152,17 @@ class UserSettingsService:
             ],
         }
 
+    def get_user_card_payload(self, *, user_id: str) -> dict[str, Any]:
+        """Return the lightweight user summary used by the header avatar menu."""
+        user, account = self.get_user_identity(user_id=user_id)
+        return {
+            "id": user.id,
+            "username": user.username,
+            "display_name": user.display_name,
+            "email": account.email if account else None,
+            "avatar_url": user.avatar_url,
+        }
+
     def update_profile(
         self,
         *,
