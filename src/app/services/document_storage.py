@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import mimetypes
 from pathlib import Path
+from urllib.parse import quote
 from urllib.parse import urlparse
 from uuid import uuid4
 
@@ -20,6 +22,15 @@ class StoredDocument:
     object_name: str
     storage_backend: str
     url: str | None = None
+
+
+@dataclass(frozen=True)
+class StoredObjectContent:
+    """Binary payload loaded back from object storage."""
+
+    object_name: str
+    content: bytes
+    content_type: str
 
 
 class DocumentStorage:
@@ -59,6 +70,16 @@ class DocumentStorage:
             )
         return self._save_to_local(filename=filename, object_name=object_name, content=content)
 
+    def build_access_url(self, object_name: str) -> str:
+        normalized = self._normalize_object_name(object_name)
+        return f"/storage/object/{quote(normalized, safe='/')}"
+
+    def load(self, object_name: str) -> StoredObjectContent:
+        normalized = self._normalize_object_name(object_name)
+        if self.backend == "minio":
+            return self._load_from_minio(normalized)
+        return self._load_from_local(normalized)
+
     def _build_object_name(
         self,
         filename: str,
@@ -83,6 +104,16 @@ class DocumentStorage:
             f"{uuid4().hex}-{safe_name}"
         )
 
+    def _normalize_object_name(self, object_name: str) -> str:
+        normalized = str(object_name or "").strip().replace("\\", "/")
+        parts = [part for part in normalized.split("/") if part and part != "."]
+        if not parts or any(part == ".." for part in parts):
+            raise FileNotFoundError("invalid object name")
+        safe_object_name = "/".join(parts)
+        if self.object_prefix and not safe_object_name.startswith(f"{self.object_prefix}/"):
+            raise FileNotFoundError("object is outside configured prefix")
+        return safe_object_name
+
     def _save_to_local(self, *, filename: str, object_name: str, content: bytes) -> StoredDocument:
         target = self.local_dir / object_name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -93,6 +124,19 @@ class DocumentStorage:
             object_name=object_name,
             storage_backend="local",
             url=str(target),
+        )
+
+    def _load_from_local(self, object_name: str) -> StoredObjectContent:
+        target = (self.local_dir / Path(object_name)).resolve()
+        if self.local_dir not in target.parents and target != self.local_dir:
+            raise FileNotFoundError("object is outside local storage root")
+        if not target.exists() or not target.is_file():
+            raise FileNotFoundError(object_name)
+        content_type = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+        return StoredObjectContent(
+            object_name=object_name,
+            content=target.read_bytes(),
+            content_type=content_type,
         )
 
     def _save_to_minio(
@@ -139,4 +183,34 @@ class DocumentStorage:
             object_name=object_name,
             storage_backend="minio",
             url=url,
+        )
+
+    def _load_from_minio(self, object_name: str) -> StoredObjectContent:
+        try:
+            from minio import Minio
+        except ImportError as exc:  # pragma: no cover - depends on optional runtime install
+            raise RuntimeError("MinIO backend requires `minio` package. Please install dependencies first.") from exc
+
+        raw_endpoint = str(self.minio_config.get("endpoint") or "")
+        access_key = self.minio_config.get("access_key")
+        secret_key = self.minio_config.get("secret_key")
+        bucket = self.minio_config.get("bucket")
+        parsed_endpoint = urlparse(raw_endpoint)
+        endpoint = parsed_endpoint.netloc if parsed_endpoint.scheme else raw_endpoint
+        secure = parsed_endpoint.scheme == "https" if parsed_endpoint.scheme else bool(self.minio_config.get("secure", False))
+        if not all([endpoint, access_key, secret_key, bucket]):
+            raise RuntimeError("MinIO config requires endpoint/access_key/secret_key/bucket.")
+
+        client = Minio(endpoint, access_key=access_key, secret_key=secret_key, secure=secure)
+        response = client.get_object(bucket, object_name)
+        try:
+            content = response.read()
+            content_type = response.headers.get("Content-Type") or mimetypes.guess_type(object_name)[0] or "application/octet-stream"
+        finally:
+            response.close()
+            response.release_conn()
+        return StoredObjectContent(
+            object_name=object_name,
+            content=content,
+            content_type=content_type,
         )

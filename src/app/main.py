@@ -80,6 +80,7 @@ def create_app(
     app.state.admin_auth_settings = admin_auth_settings
     app.state.admin_access_tickets = {}
     structured_memory_repository = build_structured_memory_repository(project_config)
+    resolved_document_storage = document_storage or DocumentStorage(project_config)
     app.state.reading_service = service or ReadingService(
         chat_repository=build_chat_repository(project_config),
         structured_memory_repo=structured_memory_repository,
@@ -90,6 +91,7 @@ def create_app(
         chat_repository=app.state.reading_service.chat_repository,
         project_config=project_config,
         settings_secret=auth_settings.session_secret,
+        document_storage=resolved_document_storage,
     )
     app.state.reading_service.user_settings_service = app.state.user_settings_service
     registration_config = project_config.get("auth", {}).get("registration", {})
@@ -118,7 +120,7 @@ def create_app(
     )
     app.state.verification_email_sender = email_sender or build_verification_email_sender(project_config)
     app.state.structured_memory_repository = structured_memory_repository
-    app.state.document_storage = document_storage or DocumentStorage(project_config)
+    app.state.document_storage = resolved_document_storage
 
     @app.middleware("http")
     async def request_logging_middleware(request: Request, call_next):

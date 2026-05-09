@@ -49,12 +49,17 @@ def test_user_settings_can_be_saved_exported_and_account_can_be_deactivated(tmp_
     )
     assert avatar_upload.status_code == 200, avatar_upload.text
     assert avatar_upload.json()["user"]["avatar_url"]
-    assert "reading-growth" in avatar_upload.json()["user"]["avatar_url"]
-    assert "avatars" in avatar_upload.json()["user"]["avatar_url"]
+    assert avatar_upload.json()["user"]["avatar_url"].startswith("/storage/object/")
+    assert "reading-growth/avatars/" in avatar_upload.json()["user"]["avatar_url"]
 
     refreshed_user = client.get("/users/current")
     assert refreshed_user.status_code == 200
     assert refreshed_user.json()["user"]["avatar_url"] == avatar_upload.json()["user"]["avatar_url"]
+
+    avatar_fetch = client.get(avatar_upload.json()["user"]["avatar_url"])
+    assert avatar_fetch.status_code == 200, avatar_fetch.text
+    assert avatar_fetch.content == b"fake-image-bytes"
+    assert avatar_fetch.headers.get("content-type", "").startswith("image/png")
 
     model_update = client.put(
         "/users/settings/model",
@@ -167,3 +172,63 @@ def test_user_model_settings_are_used_for_subsequent_chat(tmp_path: Path) -> Non
     assistant_rows = [item for item in messages.json()["messages"] if item["role"] == "assistant"]
     assert assistant_rows
     assert assistant_rows[-1]["user_id"] == "qwen-settings-test"
+
+
+def test_legacy_avatar_urls_are_rewritten_to_authenticated_storage_proxy(tmp_path: Path) -> None:
+    sender = CaptureEmailSender()
+    storage_root = tmp_path / "storage"
+    document_storage = DocumentStorage(
+        {
+            "storage": {
+                "backend": "local",
+                "local_dir": str(storage_root),
+                "minio": {
+                    "bucket": "reading-documents",
+                    "public_base_url": "http://101.43.92.199:9100",
+                    "object_prefix": "reading-growth",
+                },
+            }
+        }
+    )
+    archive_storage = ArchiveStorage({"storage": {"backend": "local", "local_dir": str(storage_root)}})
+    app = create_app(
+        service=ReadingService(llm=MockReadingCoachLLM(), archive_storage=archive_storage),
+        auth_enabled=True,
+        auth_session_secret="test-session-secret",
+        email_sender=sender,
+        document_storage=document_storage,
+    )
+    client = TestClient(app)
+
+    register_user_via_api(client, sender, email="legacy-avatar@example.com", password="LegacyAvatar_2026!")
+    current_user = client.get("/users/current")
+    assert current_user.status_code == 200, current_user.text
+    user_id = current_user.json()["user"]["id"]
+
+    stored_avatar = document_storage.save(
+        filename="legacy-avatar.png",
+        content=b"legacy-avatar-bytes",
+        content_type="image/png",
+        object_kind="avatars",
+        owner_id=user_id,
+    )
+    legacy_public_url = f"http://101.43.92.199:9100/reading-documents/{stored_avatar.object_name}"
+    repo = client.app.state.reading_service.chat_repository
+    repo.update_user_profile(
+        user_id=user_id,
+        display_name=current_user.json()["user"]["display_name"],
+        avatar_url=legacy_public_url,
+    )
+
+    refreshed_current = client.get("/users/current")
+    assert refreshed_current.status_code == 200, refreshed_current.text
+    assert refreshed_current.json()["user"]["avatar_url"].startswith("/storage/object/")
+    assert stored_avatar.object_name in refreshed_current.json()["user"]["avatar_url"]
+
+    refreshed_settings = client.get("/users/settings")
+    assert refreshed_settings.status_code == 200, refreshed_settings.text
+    assert refreshed_settings.json()["user"]["avatar_url"] == refreshed_current.json()["user"]["avatar_url"]
+
+    avatar_fetch = client.get(refreshed_current.json()["user"]["avatar_url"])
+    assert avatar_fetch.status_code == 200, avatar_fetch.text
+    assert avatar_fetch.content == b"legacy-avatar-bytes"

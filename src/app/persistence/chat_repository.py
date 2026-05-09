@@ -923,12 +923,13 @@ class MySQLChatRepository(ChatRepository):
         if self.get_auth_account_by_email(email=normalized):
             raise ValueError("email already registered")
 
-            user = UserRecord(
-                id=f"user-{uuid4().hex}",
-                username=normalized,
-                display_name=display_name,
-                avatar_url=None,
-            )
+        # 用户主记录和认证记录需要共用同一个 user_id，先在 Python 侧一次性生成。
+        user = UserRecord(
+            id=f"user-{uuid4().hex}",
+            username=normalized,
+            display_name=display_name,
+            avatar_url=None,
+        )
         now = utcnow().replace(tzinfo=None)
         with self._connect(database=self.database) as conn:
             with conn.cursor() as cursor:

@@ -568,6 +568,21 @@ def settings_page(request: Request, auth: AuthSettings = Depends(get_auth_settin
     return FileResponse(SETTINGS_FILE)
 
 
+@router.get("/storage/object/{object_name:path}", include_in_schema=False)
+def storage_object_content(
+    object_name: str,
+    _: UserRecord = Depends(require_current_user),
+    storage: DocumentStorage = Depends(get_document_storage),
+) -> Response:
+    """Serve private stored objects back through the app so browser media can reuse auth cookies."""
+    try:
+        stored = storage.load(object_name)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="stored object not found") from exc
+
+    return Response(content=stored.content, media_type=stored.content_type)
+
+
 @router.get("/favicon.ico", include_in_schema=False)
 def favicon():
     """兼容优先请求根路径 favicon 的浏览器。"""
@@ -955,7 +970,7 @@ async def upload_user_avatar(
     updated = settings_service.update_profile(
         user_id=user.id,
         display_name=user.display_name,
-        avatar_url=stored.url or stored.object_name,
+        avatar_url=storage.build_access_url(stored.object_name),
     )
     return _current_user_response(settings_service.get_user_card_payload(user_id=updated.id))
 

@@ -4,6 +4,7 @@ import base64
 import hashlib
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import unquote
 
 from cryptography.fernet import Fernet, InvalidToken
 
@@ -16,6 +17,7 @@ from app.persistence.chat_repository import (
     UserRecord,
     UserSettingsRecord,
 )
+from app.services.document_storage import DocumentStorage
 from app.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -75,9 +77,11 @@ class UserSettingsService:
         chat_repository: ChatRepository,
         project_config: dict[str, Any],
         settings_secret: str,
+        document_storage: DocumentStorage | None = None,
     ) -> None:
         self.chat_repository = chat_repository
         self.project_config = project_config
+        self.document_storage = document_storage
         self.cipher = UserSettingsCipher(settings_secret)
         raw_providers = list_llm_provider_configs(project_config)
         self.provider_defaults: dict[str, dict[str, Any]] = {}
@@ -119,7 +123,7 @@ class UserSettingsService:
                 "id": user.id,
                 "email": account.email if account else user.username,
                 "display_name": user.display_name,
-                "avatar_url": user.avatar_url,
+                "avatar_url": self._normalize_avatar_url(user.avatar_url),
             },
             "model": {
                 "provider": effective["llm_provider"],
@@ -160,7 +164,7 @@ class UserSettingsService:
             "username": user.username,
             "display_name": user.display_name,
             "email": account.email if account else None,
-            "avatar_url": user.avatar_url,
+            "avatar_url": self._normalize_avatar_url(user.avatar_url),
         }
 
     def update_profile(
@@ -338,6 +342,33 @@ class UserSettingsService:
             "notifications_enabled": settings.notifications_enabled if settings else True,
             "daily_reminder_enabled": settings.daily_reminder_enabled if settings else False,
         }
+
+    def _normalize_avatar_url(self, avatar_url: str | None) -> str | None:
+        if not avatar_url:
+            return None
+        if avatar_url.startswith("/storage/object/") or self.document_storage is None:
+            return avatar_url
+
+        minio_config = getattr(self.document_storage, "minio_config", {}) or {}
+        public_base_url = str(minio_config.get("public_base_url") or "").rstrip("/")
+        bucket = str(minio_config.get("bucket") or "").strip().strip("/")
+        if not public_base_url or not bucket:
+            return avatar_url
+
+        legacy_prefix = f"{public_base_url}/{bucket}/"
+        if not avatar_url.startswith(legacy_prefix):
+            return avatar_url
+
+        object_name = unquote(avatar_url[len(legacy_prefix) :]).strip().lstrip("/")
+        if not object_name:
+            return avatar_url
+
+        try:
+            # 旧版本把私有 MinIO 直链直接存到了库里，这里读时改写成
+            # 需要登录态的应用内代理地址，避免老头像在浏览器里继续 403。
+            return self.document_storage.build_access_url(object_name)
+        except FileNotFoundError:
+            return avatar_url
 
     @staticmethod
     def _optional_str(value: Any) -> str | None:

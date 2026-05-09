@@ -62,6 +62,15 @@
 
 ## 处理记录
 
+### 2026-05-09 - 修复头像私有存储访问与 MySQL 注册异常
+
+- 分支：`codex/fix-avatar-access-and-auth-regression`
+- 请求：先定位 Windows 部署分支里“上传头像后 MinIO 无显示、页面头像不展示、右上角账户菜单信息异常”的原因；确认后按规范回到 `main` 切新分支修复。
+- 背景：排查发现头像上传链路本身能把对象写入 MinIO，也会把 `avatar_url` 写回数据库，但旧实现直接把私有 MinIO 的公开直链存入用户表，浏览器匿名访问该地址会返回 `403 AccessDenied`；另外，MySQL 仓储的用户注册路径里 `create_user_account()` 有一处缩进错误，会在非重复邮箱分支触发 `UnboundLocalError`。
+- 改动：在 `src/app/services/document_storage.py` 中补充对象读取与受控访问 URL 生成能力，在 `src/app/api/routes.py` 新增 `/storage/object/{object_name}` 代理路由，并让头像上传后写入用户表的是应用内受控地址而非 MinIO 直链；在 `src/app/services/user_settings_service.py` 中加入旧头像 URL 兼容改写逻辑，读用户资料时把历史的 MinIO 直链转换为新的受控访问地址；在 `src/app/main.py` 中把 `DocumentStorage` 实例注入 `UserSettingsService`，确保设置服务和真实存储后端共用同一份对象路径规则；在 `src/app/persistence/chat_repository.py` 修正 `MySQLChatRepository.create_user_account()` 的缩进错误；补充 `tests/test_user_settings.py` 与新增 `tests/test_mysql_chat_repository.py`，覆盖新头像访问、旧头像 URL 兼容和 MySQL 注册回归。
+- 验证：先执行 `uv run --no-sync pytest -q tests/test_user_settings.py::test_legacy_avatar_urls_are_rewritten_to_authenticated_storage_proxy tests/test_user_settings.py::test_user_settings_can_be_saved_exported_and_account_can_be_deactivated tests/test_mysql_chat_repository.py::test_mysql_repository_can_create_user_account_without_unbound_local_error`，结果 `3 passed`；再执行 `uv run --no-sync pytest -q tests/test_auth_login.py tests/test_admin_analytics.py tests/test_user_sessions.py tests/test_websocket_chat.py tests/test_api.py tests/test_frontend.py tests/test_user_settings.py tests/test_storage_config.py tests/test_mysql_chat_repository.py`，结果 `26 passed, 230 warnings`，warnings 仍为仓库既有的 LangGraph typing warning。
+- 后续：这轮修的是主分支上的通用实现，若要在本机 Windows 真实环境验证，需要按仓库约定把该分支合并回 `main` 后，再同步到 `codex/windows-local-deployment` 分支重启服务检查；右上角账户菜单如果仍只显示“设置 / 退出登录”，更可能是旧进程或旧静态资源缓存，需要在部署分支重新启动服务后再验。
+
 ### 2026-05-09 - 按 Stitch 收口右上角账户菜单
 
 - 分支：`codex/user-avatar-popover`
