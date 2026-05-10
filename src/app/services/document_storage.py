@@ -55,11 +55,16 @@ class DocumentStorage:
         content_type: str | None = None,
         object_kind: str = "documents",
         owner_id: str | None = None,
+        object_name_override: str | None = None,
     ) -> StoredDocument:
-        object_name = self._build_object_name(
-            filename,
-            object_kind=object_kind,
-            owner_id=owner_id,
+        object_name = (
+            self._normalize_object_name(object_name_override)
+            if object_name_override
+            else self._build_object_name(
+                filename,
+                object_kind=object_kind,
+                owner_id=owner_id,
+            )
         )
         if self.backend == "minio":
             return self._save_to_minio(
@@ -79,6 +84,19 @@ class DocumentStorage:
         if self.backend == "minio":
             return self._load_from_minio(normalized)
         return self._load_from_local(normalized)
+
+    def list_objects(self, prefix: str) -> list[str]:
+        normalized_prefix = self._normalize_prefix(prefix)
+        if self.backend == "minio":
+            return self._list_minio_objects(normalized_prefix)
+        return self._list_local_objects(normalized_prefix)
+
+    def delete(self, object_name: str) -> None:
+        normalized = self._normalize_object_name(object_name)
+        if self.backend == "minio":
+            self._delete_from_minio(normalized)
+            return
+        self._delete_from_local(normalized)
 
     def _build_object_name(
         self,
@@ -114,6 +132,16 @@ class DocumentStorage:
             raise FileNotFoundError("object is outside configured prefix")
         return safe_object_name
 
+    def _normalize_prefix(self, prefix: str) -> str:
+        normalized = str(prefix or "").strip().replace("\\", "/").strip("/")
+        parts = [part for part in normalized.split("/") if part and part != "."]
+        if any(part == ".." for part in parts):
+            raise FileNotFoundError("invalid object prefix")
+        safe_prefix = "/".join(parts)
+        if self.object_prefix and not safe_prefix.startswith(self.object_prefix):
+            raise FileNotFoundError("prefix is outside configured prefix")
+        return safe_prefix
+
     def _save_to_local(self, *, filename: str, object_name: str, content: bytes) -> StoredDocument:
         target = self.local_dir / object_name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -138,6 +166,34 @@ class DocumentStorage:
             content=target.read_bytes(),
             content_type=content_type,
         )
+
+    def _list_local_objects(self, prefix: str) -> list[str]:
+        target_dir = (self.local_dir / Path(prefix)).resolve()
+        if self.local_dir not in target_dir.parents and target_dir != self.local_dir:
+            raise FileNotFoundError("prefix is outside local storage root")
+        if not target_dir.exists():
+            return []
+        return sorted(
+            str(path.relative_to(self.local_dir)).replace("\\", "/")
+            for path in target_dir.rglob("*")
+            if path.is_file()
+        )
+
+    def _delete_from_local(self, object_name: str) -> None:
+        target = (self.local_dir / Path(object_name)).resolve()
+        if self.local_dir not in target.parents and target != self.local_dir:
+            raise FileNotFoundError("object is outside local storage root")
+        if not target.exists():
+            return
+        if target.is_file():
+            target.unlink()
+        current = target.parent
+        while current != self.local_dir and current.exists():
+            try:
+                current.rmdir()
+            except OSError:
+                break
+            current = current.parent
 
     def _save_to_minio(
         self,
@@ -214,3 +270,41 @@ class DocumentStorage:
             content=content,
             content_type=content_type,
         )
+
+    def _list_minio_objects(self, prefix: str) -> list[str]:
+        try:
+            from minio import Minio
+        except ImportError as exc:  # pragma: no cover - depends on optional runtime install
+            raise RuntimeError("MinIO backend requires `minio` package. Please install dependencies first.") from exc
+
+        raw_endpoint = str(self.minio_config.get("endpoint") or "")
+        access_key = self.minio_config.get("access_key")
+        secret_key = self.minio_config.get("secret_key")
+        bucket = self.minio_config.get("bucket")
+        parsed_endpoint = urlparse(raw_endpoint)
+        endpoint = parsed_endpoint.netloc if parsed_endpoint.scheme else raw_endpoint
+        secure = parsed_endpoint.scheme == "https" if parsed_endpoint.scheme else bool(self.minio_config.get("secure", False))
+        if not all([endpoint, access_key, secret_key, bucket]):
+            raise RuntimeError("MinIO config requires endpoint/access_key/secret_key/bucket.")
+
+        client = Minio(endpoint, access_key=access_key, secret_key=secret_key, secure=secure)
+        return sorted(item.object_name for item in client.list_objects(bucket, prefix=prefix, recursive=True) if item.object_name)
+
+    def _delete_from_minio(self, object_name: str) -> None:
+        try:
+            from minio import Minio
+        except ImportError as exc:  # pragma: no cover - depends on optional runtime install
+            raise RuntimeError("MinIO backend requires `minio` package. Please install dependencies first.") from exc
+
+        raw_endpoint = str(self.minio_config.get("endpoint") or "")
+        access_key = self.minio_config.get("access_key")
+        secret_key = self.minio_config.get("secret_key")
+        bucket = self.minio_config.get("bucket")
+        parsed_endpoint = urlparse(raw_endpoint)
+        endpoint = parsed_endpoint.netloc if parsed_endpoint.scheme else raw_endpoint
+        secure = parsed_endpoint.scheme == "https" if parsed_endpoint.scheme else bool(self.minio_config.get("secure", False))
+        if not all([endpoint, access_key, secret_key, bucket]):
+            raise RuntimeError("MinIO config requires endpoint/access_key/secret_key/bucket.")
+
+        client = Minio(endpoint, access_key=access_key, secret_key=secret_key, secure=secure)
+        client.remove_object(bucket, object_name)

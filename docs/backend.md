@@ -14,6 +14,7 @@
 - 生成结构化分析结果与成长卡片
 - 在 `thread_id` 维度保留会话记忆
 - 上传文档到本地存储或 MinIO
+- 提供图书馆书架与阅读器后端能力，支持 EPUB/PDF 上传、元数据维护和按页窗口化读取
 - 提供登录保护与会话管理
 
 代码主入口：`src/app/main.py`
@@ -37,7 +38,13 @@
 - `src/app/services/reading_service.py`
   - 普通聊天、归档卡片、图调用入口与结果聚合
 - `src/app/services/document_storage.py`
-  - 文档上传存储，本地/MinIO 后端适配
+  - 文档上传、图书原始文件与阅读器元数据存储，本地/MinIO 后端适配
+- `src/app/services/library_service.py`
+  - 图书馆元数据、书架列表、分页窗口读取与删除
+- `src/app/services/reader_parser.py`
+  - EPUB/PDF 格式识别、文本提取与 EPUB 重分页
+- `src/app/services/book_reader.py`
+  - 当前页前后窗口页组装
 - `src/app/services/archive_storage.py`
   - 用户级读书归档存储，本地/MinIO 后端适配
 - `src/app/services/trace_storage.py`
@@ -107,6 +114,8 @@
   - 查询后台登录状态
 - `GET /users/current`
   - 返回当前默认业务用户
+- `GET /library`
+  - 图书馆页面入口，登录后可访问
 
 ### 业务接口
 
@@ -119,6 +128,11 @@
 - `GET /archives`
 - `POST /threads/{thread_id}/cards/generate`
 - `POST /documents/upload`
+- `POST /library/books/upload`
+- `GET /library/books`
+- `GET /library/books/{book_id}`
+- `GET /library/books/{book_id}/pages`
+- `DELETE /library/books/{book_id}`
 - `GET /threads/{thread_id}/memory`
 - `GET /threads/{thread_id}/cards`
 - `GET /health`
@@ -257,6 +271,58 @@ HTTP 兼容接口，适合脚本、测试和不需要流式接收的客户端。
 | `response` | `string` | 面向前端展示的回复文本 |
 
 ### 6.8 `POST /threads/{thread_id}/archive`
+
+### 6.9 图书馆接口
+
+#### `POST /library/books/upload`
+
+- `multipart/form-data`
+- 字段：
+  - `file`：必填，仅支持 `epub/pdf`
+  - `title`：可选，优先覆盖解析出的书名
+  - `author`：可选，优先覆盖解析出的作者
+- 响应返回单本 `LibraryBook` 元数据，至少包含：
+  - `id`
+  - `user_id`
+  - `filename`
+  - `title`
+  - `author`
+  - `format`
+  - `object_name`
+  - `url`
+  - `total_pages`
+  - `supports_font_resize`
+  - `created_at`
+  - `updated_at`
+
+#### `GET /library/books`
+
+- 返回当前用户书架列表：
+  - `{"books": [LibraryBook, ...]}`
+
+#### `GET /library/books/{book_id}`
+
+- 返回单本书基础元数据，字段与上传响应一致。
+
+#### `GET /library/books/{book_id}/pages`
+
+- Query 参数：
+  - `current_page`
+  - `window_size`
+  - `font_scale`
+- 响应：
+  - `book`
+  - `current_page`
+  - `total_pages`
+  - `start_page`
+  - `end_page`
+  - `pages`
+- `pages` 只返回当前页前后窗口。
+- EPUB 会随 `font_scale` 重新分页；PDF 忽略字号缩放并维持原始页码。
+
+#### `DELETE /library/books/{book_id}`
+
+- 从当前用户书架移除图书与对应元数据。
 
 把当前会话到此刻的消息总结为一条用户级归档。当前最小版不跨会话检索历史记忆。
 

@@ -8,6 +8,8 @@ from app.domain.enums import ReadingMode
 from app.domain.models import (
     AnalysisObject,
     GrowthCard,
+    LibraryBook,
+    LibraryBookPage,
     LongTermFact,
     MemorySegment,
     PhaseMemory,
@@ -92,6 +94,30 @@ class DocumentUploadResponse(BaseModel):
     object_name: str
     storage_backend: str
     url: str | None = None
+
+
+class LibraryBookListResponse(BaseModel):
+    """当前用户书架列表。"""
+
+    books: list[LibraryBook]
+
+
+class LibraryBookPagesResponse(BaseModel):
+    """窗口化按页读取结果。"""
+
+    book: LibraryBook
+    current_page: int
+    total_pages: int
+    start_page: int
+    end_page: int
+    pages: list[LibraryBookPage]
+
+
+class DeleteLibraryBookResponse(BaseModel):
+    """从书架移除图书。"""
+
+    success: bool
+    book_id: str
 
 
 class ThreadMemoryResponse(BaseModel):
@@ -382,4 +408,3 @@ class AdminTicketRequest(BaseModel):
     """WebSocket 暗门返回的后台短期票据。"""
 
     token: str = Field(..., min_length=1)
-

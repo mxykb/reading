@@ -31,6 +31,7 @@
 - 普通聊天走 `/ws/chat` 实时接收，HTTP `/chat` 保留兼容；主界面支持把当前会话沉淀成用户级读书归档
 - 会话删除采用假删除：用户侧列表隐藏该会话，后端消息仍保留，便于审计、恢复和后续归档策略升级
 - 读书归档保存为 JSON 对象，当前最小版只总结当前会话，到 MinIO/本地存储后可按用户和日期迁移
+- 图书馆页面支持上传 EPUB/PDF、书架列表、按页窗口化加载、EPUB 字号缩放与 PDF 固定分页
 - 三层记忆系统：阶段性记忆、工作记忆、长期事实记忆
 - 每 20 个完整 turn 自动生成一次阶段性记忆，且不会跨手动归档边界
 - 普通聊天先同步装配工作记忆，再异步评估单轮质量、沉淀长期事实和阶段性记忆
@@ -74,11 +75,16 @@ src/
       generate_hash.py
     web/
       index.html
+      archive.html
+      library.html
+      settings.html
       login.html
       admin.html
       assets/
         styles.css
         app.js
+        archive.js
+        library.js
         login.js
         admin.js
     registry/
@@ -115,9 +121,12 @@ src/
     persistence/
       chat_repository.py
     services/
+      book_reader.py
       archive_storage.py
       document_storage.py
+      library_service.py
       reading_service.py
+      reader_parser.py
       render_service.py
       trace_storage.py
     utils/
@@ -131,6 +140,7 @@ tests/
   test_history_qa_flow.py
   test_api.py
   test_frontend.py
+  test_library_api.py
   test_auth_login.py
   test_trace_logging.py
 docs/

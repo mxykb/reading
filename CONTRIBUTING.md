@@ -62,6 +62,15 @@
 
 ## 处理记录
 
+### 2026-05-10 - 图书馆阅读器后端与页面契约打通
+
+- 分支：`codex/library-reader`
+- 请求：实现图书馆阅读器的后端上传/分页能力，并把 `/library` 页面入口、前端契约测试和必要文档一起补齐。
+- 背景：仓库里已有并行中的 `library.html`、`library.js` 和相关前端样式改动，但后端最初还没有图书馆接口；中途出现过 `reader_parser` 与 `library_service` 接口不一致、`LibraryBook.filename` 必填字段未写入、`/library` 页面路由未接入，以及 `pypdf` 顶层导入会在依赖不全时导致应用导入失败的问题。本轮按现状兼容处理，没有回退并行前端改动。
+- 改动：补齐并收口 `src/app/services/reader_parser.py`、`src/app/services/library_service.py`、`src/app/services/book_reader.py`、`src/app/domain/models.py`、`src/app/api/schemas.py`、`src/app/api/routes.py` 的图书馆契约；新增/完善 `tests/test_library_api.py`，覆盖上传、书架列表、详情、分页窗口、字号缩放和错误场景；补上 `/library` 页面路由，并更新 `tests/test_frontend.py` 对 `/library` 页面和 `/assets/library.js` 的断言；审查现有 `src/app/web/library.html` 与 `src/app/web/assets/library.js` 后确认它们已和后端 API 契约对齐，因此本轮没有无意义重写前端文件；同步更新 `README.md`、`docs/backend.md`、`docs/frontend.md`，把图书馆阅读器能力写入项目说明。
+- 验证：优先用 Docker 方式规避 `uv run` 触发 `egg-info` 刷新和本机 `tiktoken`/Rust 编译问题。执行 `docker run --rm -v /root/reading:/app -w /app reading:latest /bin/sh -lc "python -m pip install -q pytest pypdf -i https://pypi.tuna.tsinghua.edu.cn/simple --trusted-host pypi.tuna.tsinghua.edu.cn && python -m pytest -q tests/test_library_api.py"`，结果 `4 passed`；再执行 `docker run --rm -v /root/reading:/app -w /app reading:latest /bin/sh -lc "python -m pip install -q pytest pypdf -i https://pypi.tuna.tsinghua.edu.cn/simple --trusted-host pypi.tuna.tsinghua.edu.cn && python -m pytest -q tests/test_frontend.py::test_frontend_login_page_and_assets tests/test_library_api.py"`，结果 `5 passed`；最后执行 `docker run --rm -v /root/reading:/app -w /app reading:latest /bin/sh -lc "python -m pip install -q pytest pypdf -i https://pypi.tuna.tsinghua.edu.cn/simple --trusted-host pypi.tuna.tsinghua.edu.cn && python -m pytest -q tests/test_library_api.py tests/test_frontend.py tests/test_api.py tests/test_storage_config.py"`，结果 `12 passed, 91 warnings`。warnings 仍为仓库既有的 LangGraph typing warning。当前工作区中现存的 `uv.lock` 与 `src/reading_growth_assistant.egg-info/requires.txt` 是这轮新增 `pypdf` 依赖后的必要元数据变更；`src/reading_growth_assistant.egg-info/PKG-INFO` 与 `src/reading_growth_assistant.egg-info/SOURCES.txt` 是更早一次构建/打包触发的元数据刷新副作用，以上 Docker 测试没有新增这些 `egg-info` 变化。
+- 后续：当前图书馆前端能对接后端 API，但还没有做真实浏览器联调，也没有补用户手册里的图书馆截图与操作说明；如果下一轮要做验收，建议直接在 `/library` 页面走一遍真实上传、翻页和 EPUB 字号缩放交互。
+
 ### 2026-05-09 - 修复头像私有存储访问与 MySQL 注册异常
 
 - 分支：`codex/fix-avatar-access-and-auth-regression`

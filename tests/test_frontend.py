@@ -24,6 +24,10 @@ def test_frontend_login_page_and_assets() -> None:
     assert archive_redirect.status_code in (302, 303, 307)
     assert archive_redirect.headers.get("location") == "/login"
 
+    library_redirect = client.get("/library", follow_redirects=False)
+    assert library_redirect.status_code in (302, 303, 307)
+    assert library_redirect.headers.get("location") == "/login"
+
     login_page = client.get("/login")
     assert login_page.status_code == 200
     assert "读书成长助手" in login_page.text
@@ -59,6 +63,7 @@ def test_frontend_login_page_and_assets() -> None:
     assert "context-panel" in home_page.text
     assert "stage-panel" in home_page.text
     assert 'href="/archive"' in home_page.text
+    assert 'href="/library"' in home_page.text
     assert "Main Workspace" not in home_page.text
     assert "Archive" not in home_page.text
     assert "Insights" not in home_page.text
@@ -67,6 +72,7 @@ def test_frontend_login_page_and_assets() -> None:
     assert "Help" not in home_page.text
     assert "主界面" in home_page.text
     assert "归档" in home_page.text
+    assert "图书馆" in home_page.text
     assert "帮助" in home_page.text
     assert "账户设置" in home_page.text
     assert "退出登录" in home_page.text
@@ -117,6 +123,7 @@ def test_frontend_login_page_and_assets() -> None:
     assert "Help" not in archive_page.text
     assert "主界面" in archive_page.text
     assert "归档" in archive_page.text
+    assert "图书馆" in archive_page.text
     assert "帮助" in archive_page.text
     assert "账户设置" in archive_page.text
     assert "退出登录" in archive_page.text
@@ -152,6 +159,7 @@ def test_frontend_login_page_and_assets() -> None:
     assert "workspace-shell" in settings_page.text
     assert "主界面" in settings_page.text
     assert "归档" in settings_page.text
+    assert "图书馆" in settings_page.text
     assert "帮助" in settings_page.text
     assert "账户设置" in settings_page.text
     assert "退出登录" in settings_page.text
@@ -173,6 +181,27 @@ def test_frontend_login_page_and_assets() -> None:
     assert 'data-user-card-settings' in settings_page.text
     assert 'data-user-card-logout' in settings_page.text
     assert 'data-user-avatar-initials' in settings_page.text
+
+    library_page = client.get("/library", follow_redirects=False)
+    assert library_page.status_code == 200
+    assert "/assets/theme.js" in library_page.text
+    assert "/assets/user-menu.js" in library_page.text
+    assert "/assets/library.js" in library_page.text
+    assert "/assets/theme-tokens.css" in library_page.text
+    assert "workspace-shell" in library_page.text
+    assert "主界面" in library_page.text
+    assert "归档" in library_page.text
+    assert "图书馆" in library_page.text
+    assert "用户手册" in library_page.text
+    assert 'id="library-upload-form"' in library_page.text
+    assert 'id="library-book-list"' in library_page.text
+    assert 'id="library-shelf"' in library_page.text
+    assert 'id="library-reader-shell"' in library_page.text
+    assert 'id="library-user-menu-panel"' in library_page.text
+    assert 'data-user-card-settings' in library_page.text
+    assert 'data-user-card-logout' in library_page.text
+    assert 'id="library-help-modal"' in library_page.text
+    assert '<p id="library-request-status" class="status-pill">就绪</p>' in library_page.text
 
     script = client.get("/assets/login.js")
     assert script.status_code == 200
@@ -234,6 +263,15 @@ def test_frontend_login_page_and_assets() -> None:
     assert "/users/settings/model" in settings_script.text
     assert "/users/settings/preferences" in settings_script.text
     assert "/users/settings/avatar" in settings_script.text
+
+    library_script = client.get("/assets/library.js")
+    assert library_script.status_code == 200
+    assert 'const LIBRARY_BOOKS_ENDPOINT = "/library/books"' in library_script.text
+    assert "loadPageWindow" in library_script.text
+    assert "uploadBook" in library_script.text
+    assert "deleteBook" in library_script.text
+    assert "changeFontScale" in library_script.text
+    assert "/help/user-manual" in library_script.text
     assert "/users/export" in settings_script.text
     assert "/users/account" in settings_script.text
     assert "API Key 会加密保存" in settings_script.text

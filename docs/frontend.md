@@ -6,6 +6,9 @@
 
 - 登录页：`/login`
 - 主页面：`/`
+- 归档页：`/archive`
+- 图书馆页：`/library`
+- 设置页：`/settings`
 - 隐藏后台：`/__admin`
 - 静态资源：`/assets/*`
 
@@ -19,6 +22,11 @@
   - 全屏聊天工作台
   - 左侧品牌区、历史会话切换、会话假删除、读书归档列表、文档上传和书籍上下文输入
   - 右侧 AI 聊天流与输入框
+- `src/app/web/library.html`
+  - 图书馆页面
+  - 左侧上传、筛选和书架目录，中间书架，右侧阅读器
+- `src/app/web/settings.html`
+  - 用户资料、模型配置、偏好与导出/注销
 - `src/app/web/admin.html`
   - 隐藏后台页面，主界面不提供入口
   - 左侧用户/会话导航，右侧逐轮 token、耗时、模式统计
@@ -28,6 +36,10 @@
   - 登录逻辑
 - `src/app/web/assets/app.js`
   - 主页面交互逻辑
+- `src/app/web/assets/library.js`
+  - 图书馆上传、筛选、窗口化阅读与删除逻辑
+- `src/app/web/assets/settings.js`
+  - 用户设置页面逻辑
 - `src/app/web/assets/admin.js`
   - 隐藏后台登录、用户/会话切换和统计渲染
 
@@ -56,6 +68,14 @@
 - `loading`：读取用户、会话或轮次统计
 - `ready`：显示用户统计和当前会话逐轮明细
 - `error`：后台密码错误或统计接口失败
+
+### 图书馆页状态
+
+- `loading-library`：读取书架列表
+- `ready`：书架、筛选和阅读器可交互
+- `loading-window`：按当前页前后窗口请求页面内容
+- `uploading`：上传 EPUB/PDF 中
+- `error`：上传、分页或删除失败
 
 ## 4. 登录流程
 
@@ -105,7 +125,17 @@
 
 上传按钮调用 `POST /documents/upload`。存储后端由 `src/app/config.yaml` 的 `storage` 段控制。
 
-### 5.6 隐藏后台
+### 5.6 图书馆
+
+1. 页面初始化时调用 `GET /library/books` 读取当前用户书架。
+2. 上传表单调用 `POST /library/books/upload`，成功后刷新书架并自动打开新书。
+3. 点击书籍时先调用 `GET /library/books/{book_id}` 获取当前书元数据。
+4. 阅读器随后调用 `GET /library/books/{book_id}/pages?current_page=...&window_size=10&font_scale=...`。
+5. 前端只缓存当前页前后 10 页窗口；翻页接近边界时再请求下一窗口。
+6. EPUB 允许 `A- / A+` 调整字号并触发重新分页；PDF 按钮禁用，始终沿用原始分页。
+7. 删除调用 `DELETE /library/books/{book_id}`，从书架移除并清空当前阅读上下文。
+
+### 5.7 隐藏后台
 
 1. 用户直接访问 `/__admin`，或在聊天中输入 `我要进入后台` 并通过后台密码验证后获得隐藏链接。
 2. 后台页不在主界面展示入口。
@@ -257,6 +287,58 @@
 主界面当前不展示该入口，但接口仍保留，便于后续重新接入或由其他客户端调用。
 
 请求：
+
+### 6.13 图书馆接口
+
+#### `POST /library/books/upload`
+
+- `multipart/form-data`
+- 字段：
+  - `file`
+  - `title`（可选）
+  - `author`（可选）
+- 成功后返回单本书元数据。
+
+#### `GET /library/books`
+
+- 返回：
+  - `books`：当前用户书架列表
+
+#### `GET /library/books/{book_id}`
+
+- 返回单本书元数据，至少包含：
+  - `id`
+  - `user_id`
+  - `filename`
+  - `title`
+  - `author`
+  - `format`
+  - `total_pages`
+  - `supports_font_resize`
+
+#### `GET /library/books/{book_id}/pages`
+
+- Query：
+  - `current_page`
+  - `window_size`
+  - `font_scale`
+- 返回：
+  - `book`
+  - `current_page`
+  - `total_pages`
+  - `start_page`
+  - `end_page`
+  - `pages`
+- 说明：
+  - 前端默认请求 `window_size=10`
+  - EPUB 变更 `font_scale` 会导致重新分页
+  - PDF 固定分页，不支持字号缩放
+
+#### `DELETE /library/books/{book_id}`
+
+- 成功返回：
+  - `success`
+  - `book_id`
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---:|---|

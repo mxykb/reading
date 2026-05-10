@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>图书馆 - 读书成长助手</title>
+    <link rel="icon" type="image/png" href="/assets/favicon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;600&display=swap"
+      rel="stylesheet"
+    />
+    <script src="/assets/theme.js"></script>
+    <link rel="stylesheet" href="/assets/theme-tokens.css" />
+    <link rel="stylesheet" href="/assets/styles.css" />
+  </head>
+  <body>
+    <main class="workspace-shell library-workspace-shell">
+      <aside class="app-rail">
+        <header>
+          <h1>读书成长助手</h1>
+          <p>AI 阅读伙伴</p>
+        </header>
+
+        <nav class="rail-nav" aria-label="主导航">
+          <a class="rail-item" href="/">主界面</a>
+          <a class="rail-item" href="/archive">归档</a>
+          <a class="rail-item active" href="/library" aria-current="page">图书馆</a>
+        </nav>
+
+        <div class="rail-footer">
+          <button id="library-help-btn" type="button" class="quiet-button">帮助</button>
+        </div>
+      </aside>
+
+      <aside class="context-panel library-context-panel">
+        <div class="context-panel-inner">
+          <section class="book-card library-overview-card">
+            <p class="eyebrow">私人书架</p>
+            <div>
+              <h2>把书打开，而不是把目录堆满</h2>
+              <p>上传 EPUB 或 PDF，书会安静地回到书架。选中一本，就从当前页附近开始按窗口加载。</p>
+            </div>
+          </section>
+
+          <form id="library-upload-form" class="library-card library-upload-card">
+            <div class="library-card-header">
+              <div>
+                <p class="eyebrow">添加书籍</p>
+                <h3>上传到图书馆</h3>
+              </div>
+            </div>
+            <div class="library-upload-grid">
+              <label class="library-upload-field library-upload-file-field">
+                <span>图书文件</span>
+                <input id="library-upload-file" type="file" accept=".epub,.pdf,application/epub+zip,application/pdf" required />
+              </label>
+              <label>
+                <span>书名（可选）</span>
+                <input id="library-upload-title" type="text" maxlength="128" placeholder="不填则尽量从文件名或内容推断" />
+              </label>
+              <label>
+                <span>作者（可选）</span>
+                <input id="library-upload-author" type="text" maxlength="128" placeholder="例如：梭罗" />
+              </label>
+            </div>
+            <div class="library-card-actions">
+              <button id="library-upload-submit" type="submit" class="primary-action">上传到书架</button>
+            </div>
+          </form>
+
+          <section class="library-card library-filter-card">
+            <div class="library-card-header">
+              <div>
+                <p class="eyebrow">筛选与索引</p>
+                <h3>快速找到正在读的那本书</h3>
+              </div>
+            </div>
+            <label class="library-search-field">
+              <span>搜索图书馆</span>
+              <input id="library-search" type="search" placeholder="按书名、作者或格式搜索..." />
+            </label>
+            <div id="library-format-filters" class="library-filter-pills" role="tablist" aria-label="图书格式筛选"></div>
+            <div class="library-overview-metrics">
+              <div class="library-metric-card">
+                <p class="eyebrow">藏书总数</p>
+                <strong id="library-total-count">0</strong>
+              </div>
+              <div class="library-metric-card">
+                <p class="eyebrow">EPUB</p>
+                <strong id="library-epub-count">0</strong>
+              </div>
+              <div class="library-metric-card">
+                <p class="eyebrow">PDF</p>
+                <strong id="library-pdf-count">0</strong>
+              </div>
+            </div>
+          </section>
+
+          <section class="sessions-section library-list-section">
+            <div class="section-title">
+              <h2>书架目录</h2>
+              <span id="library-book-count">0</span>
+            </div>
+            <p id="library-active-filter" class="library-active-filter">正在整理书架...</p>
+            <div id="library-book-list" class="library-book-list"></div>
+          </section>
+        </div>
+      </aside>
+
+      <section class="stage-panel library-stage-panel">
+        <header class="stage-header">
+          <div>
+            <p class="eyebrow">图书馆</p>
+            <h2>把你正在阅读、准备阅读和已经读完的书，安静地放回书架。</h2>
+          </div>
+          <div class="stage-header-actions">
+            <p id="library-request-status" class="status-pill">就绪</p>
+            <button
+              id="library-theme-toggle-btn"
+              class="header-icon-button"
+              type="button"
+              data-theme-toggle="true"
+              aria-label="明暗切换"
+            >
+              <svg class="header-icon-svg" data-header-icon="theme" viewBox="0 0 24 24" aria-hidden="true"></svg>
+              <span class="visually-hidden">明暗切换</span>
+            </button>
+            <div class="header-user-shell">
+              <button
+                id="library-user-menu-btn"
+                class="header-avatar"
+                type="button"
+                aria-label="当前账号"
+                aria-haspopup="dialog"
+                aria-expanded="false"
+              >
+                <span class="header-avatar-initials" data-user-avatar-initials>读者</span>
+                <img class="header-avatar-image" data-user-avatar-image alt="当前用户头像" hidden />
+                <span class="visually-hidden">当前账号</span>
+              </button>
+              <section
+                id="library-user-menu-panel"
+                class="user-menu-panel"
+                role="dialog"
+                aria-modal="false"
+                aria-label="用户信息"
+                hidden
+              >
+                <div class="user-menu-profile">
+                  <div class="user-menu-profile-avatar">
+                    <span class="user-menu-profile-initials" data-user-card-avatar-initials>读者</span>
+                    <img class="user-menu-profile-image" data-user-card-avatar-image alt="当前用户头像" hidden />
+                  </div>
+                  <div class="user-menu-profile-copy">
+                    <p class="eyebrow">当前账号</p>
+                    <h3 data-user-card-name>正在读取...</h3>
+                    <p class="user-menu-email" data-user-card-email>正在读取账号信息...</p>
+                  </div>
+                </div>
+                <div class="user-menu-links" role="menu" aria-label="账户菜单">
+                  <a class="user-menu-row" href="/settings" data-user-card-settings role="menuitem">
+                    <span>账户设置</span>
+                    <span class="user-menu-row-arrow" aria-hidden="true">&gt;</span>
+                  </a>
+                </div>
+                <div class="user-menu-footer">
+                  <button type="button" class="primary-action user-menu-signout" data-user-card-logout>退出登录</button>
+                </div>
+              </section>
+            </div>
+          </div>
+        </header>
+
+        <section class="chat-stream library-stage-scroll">
+          <div class="reading-column library-reading-column">
+            <section class="library-shelf-scene">
+              <div class="library-shelf-scene-header">
+                <div>
+                  <p class="eyebrow">书架</p>
+                  <h3>当前书架</h3>
+                </div>
+                <p id="library-window-summary" class="library-window-summary">翻到哪一页，只取哪一页前后的内容。</p>
+              </div>
+              <div id="library-shelf" class="library-shelf"></div>
+            </section>
+
+            <section id="library-reader-empty" class="library-reader-empty">
+              <p class="eyebrow">阅读器</p>
+              <h3>先选一本书，把它打开。</h3>
+              <p>EPUB 会按当前字号重新分页；PDF 保持原始分页。前端只会加载当前页附近的窗口，不会一次性把整本书塞进来。</p>
+            </section>
+
+            <section id="library-reader-shell" class="library-reader-shell" hidden>
+              <div class="library-reader-toolbar">
+                <div class="library-reader-book-copy">
+                  <p id="library-reader-format" class="eyebrow">格式</p>
+                  <h3 id="library-reader-title">图书标题</h3>
+                  <p id="library-reader-meta" class="library-reader-meta"></p>
+                </div>
+                <div class="library-reader-toolbar-actions">
+                  <div class="library-font-controls" aria-label="阅读字号控制">
+                    <button id="library-font-decrease-btn" type="button" class="secondary-action">A-</button>
+                    <span id="library-font-scale-label" class="library-font-scale-label">100%</span>
+                    <button id="library-font-increase-btn" type="button" class="secondary-action">A+</button>
+                  </div>
+                  <button id="library-delete-book-btn" type="button" class="danger-action">移出书架</button>
+                </div>
+              </div>
+
+              <div class="library-reader-frame-shell">
+                <button id="library-prev-page-btn" type="button" class="library-page-nav" aria-label="上一页">&lt;</button>
+                <article class="library-reader-frame">
+                  <header class="library-reader-frame-header">
+                    <span id="library-page-counter" class="library-page-counter">第 1 页 / 共 1 页</span>
+                    <span id="library-reader-hint" class="library-reader-hint">窗口加载中</span>
+                  </header>
+                  <div id="library-current-page" class="library-current-page"></div>
+                </article>
+                <button id="library-next-page-btn" type="button" class="library-page-nav" aria-label="下一页">&gt;</button>
+              </div>
+
+              <footer class="library-reader-footer">
+                <p id="library-reader-window-range" class="library-reader-window-range">已缓存第 1-1 页</p>
+                <div class="library-page-jump-shell">
+                  <label for="library-page-jump-input">跳转页码</label>
+                  <input id="library-page-jump-input" type="number" min="1" step="1" />
+                  <button id="library-page-jump-btn" type="button" class="secondary-action">跳转</button>
+                </div>
+              </footer>
+            </section>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <div id="library-help-modal" class="help-modal" hidden>
+      <div class="help-modal-backdrop" data-help-close="backdrop"></div>
+      <section class="help-modal-panel" role="dialog" aria-modal="true" aria-labelledby="library-help-modal-title">
+        <header class="help-modal-header">
+          <div>
+            <p class="eyebrow">帮助</p>
+            <h2 id="library-help-modal-title">用户手册</h2>
+            <p class="help-modal-subtitle">直接查看当前版本的使用说明。</p>
+          </div>
+          <button id="library-help-modal-close" type="button" class="help-modal-close">关闭</button>
+        </header>
+        <div id="library-help-modal-body" class="help-modal-body">
+          <p class="help-modal-loading">正在加载说明书...</p>
+        </div>
+      </section>
+    </div>
+
+    <script src="/assets/user-menu.js" defer></script>
+    <script src="/assets/library.js" defer></script>
+  </body>
+</html>

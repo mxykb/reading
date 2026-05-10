@@ -7,7 +7,7 @@ from secrets import token_urlsafe
 from time import time
 from uuid import uuid4
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Request, UploadFile, WebSocket
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile, WebSocket
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from pydantic import ValidationError
 from starlette.concurrency import iterate_in_threadpool
@@ -32,11 +32,14 @@ from app.api.schemas import (
     ChatSessionResponse,
     CurrentUserResponse,
     CurrentUserProfileResponse,
+    DeleteLibraryBookResponse,
     DeleteThreadResponse,
     DocumentUploadResponse,
     GenerateCardRequest,
     GenerateCardResponse,
     HealthResponse,
+    LibraryBookListResponse,
+    LibraryBookPagesResponse,
     LoginRequest,
     LoginResponse,
     PasswordOnlyLoginRequest,
@@ -53,10 +56,12 @@ from app.api.schemas import (
     UserSettingsResponse,
 )
 from app.auth import AdminAuthSettings, AuthSettings, verify_password
+from app.domain.models import LibraryBook
 from app.persistence.chat_repository import UserRecord
 from app.services.document_storage import DocumentStorage, StoredDocument
 from app.services.email_sender import VerificationEmailSender
 from app.services.help_manual import render_user_manual_html, resolve_help_asset_path
+from app.services.library_service import LibraryBookNotFoundError, LibraryService
 from app.services.reading_service import ReadingService
 from app.services.user_auth_service import UserAuthService
 from app.services.user_settings_service import UserSettingsService
@@ -71,6 +76,7 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 INDEX_FILE = WEB_DIR / "index.html"
 ARCHIVE_FILE = WEB_DIR / "archive.html"
 SETTINGS_FILE = WEB_DIR / "settings.html"
+LIBRARY_FILE = WEB_DIR / "library.html"
 LOGIN_FILE = WEB_DIR / "login.html"
 ADMIN_FILE = WEB_DIR / "admin.html"
 FAVICON_PNG_FILE = WEB_DIR / "assets" / "favicon.png"
@@ -271,6 +277,17 @@ def get_user_settings_service(request: Request) -> UserSettingsService:
             request.url.path,
         )
         raise HTTPException(status_code=500, detail="User settings service not initialized")
+    return service
+
+
+def get_library_service(
+    request: Request,
+    storage: DocumentStorage = Depends(get_document_storage),
+) -> LibraryService:
+    service: LibraryService | None = getattr(request.app.state, "library_service", None)
+    if service is None:
+        service = LibraryService(document_storage=storage)
+        request.app.state.library_service = service
     return service
 
 
@@ -566,6 +583,29 @@ def settings_page(request: Request, auth: AuthSettings = Depends(get_auth_settin
         _client_host(request),
     )
     return FileResponse(SETTINGS_FILE)
+
+
+@router.get("/library", include_in_schema=False)
+def library_page(request: Request, auth: AuthSettings = Depends(get_auth_settings)):
+    """图书馆页面：登录后可访问，承载书架与阅读器。"""
+    if auth.enabled and not _session_is_authenticated(request.session):
+        logger.info(
+            "未登录，图书馆页跳转到登录页：请求ID：%s 客户端：%s",
+            _request_id(request),
+            _client_host(request),
+        )
+        return RedirectResponse(url="/login", status_code=303)
+
+    if not LIBRARY_FILE.exists():
+        logger.error("图书馆页文件不存在：%s", LIBRARY_FILE)
+        raise HTTPException(status_code=500, detail="library.html not found")
+
+    logger.info(
+        "返回图书馆页：请求ID：%s 客户端：%s",
+        _request_id(request),
+        _client_host(request),
+    )
+    return FileResponse(LIBRARY_FILE)
 
 
 @router.get("/storage/object/{object_name:path}", include_in_schema=False)
@@ -1405,6 +1445,126 @@ def generate_card(
         raise HTTPException(status_code=500, detail=f"generate card failed: {exc}") from exc
 
 
+@router.post("/library/books/upload", response_model=LibraryBook)
+async def upload_library_book(
+    request: Request,
+    file: UploadFile = File(...),
+    title: str | None = Form(default=None),
+    author: str | None = Form(default=None),
+    library_service: LibraryService = Depends(get_library_service),
+    user: UserRecord = Depends(require_current_user),
+) -> LibraryBook:
+    """上传 EPUB/PDF 图书并返回书架元数据。"""
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="empty file")
+    try:
+        book = library_service.upload_book(
+            user_id=user.id,
+            filename=file.filename or "uploaded-book",
+            content=content,
+            content_type=file.content_type,
+            title=title,
+            author=author,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    logger.info(
+        "图书上传完成：请求ID：%s 用户：%s 图书：%s 格式：%s",
+        _request_id(request),
+        user.id,
+        book.id,
+        book.format,
+    )
+    return book
+
+
+@router.get("/library/books", response_model=LibraryBookListResponse)
+def list_library_books(
+    request: Request,
+    library_service: LibraryService = Depends(get_library_service),
+    user: UserRecord = Depends(require_current_user),
+) -> LibraryBookListResponse:
+    """返回当前用户书架列表。"""
+    books = library_service.list_books(user_id=user.id)
+    logger.info("读取书架列表成功：请求ID：%s 用户：%s 数量：%d", _request_id(request), user.id, len(books))
+    return LibraryBookListResponse(books=books)
+
+
+@router.get("/library/books/{book_id}", response_model=LibraryBook)
+def get_library_book(
+    book_id: str,
+    request: Request,
+    library_service: LibraryService = Depends(get_library_service),
+    user: UserRecord = Depends(require_current_user),
+) -> LibraryBook:
+    """返回单本书的基础元数据。"""
+    try:
+        book = library_service.get_book(user_id=user.id, book_id=book_id)
+    except LibraryBookNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="book not found") from exc
+    logger.info("读取图书详情成功：请求ID：%s 用户：%s 图书：%s", _request_id(request), user.id, book_id)
+    return book
+
+
+@router.get("/library/books/{book_id}/pages", response_model=LibraryBookPagesResponse)
+def get_library_book_pages(
+    book_id: str,
+    request: Request,
+    current_page: int = 1,
+    window_size: int = 10,
+    font_scale: float = 1.0,
+    library_service: LibraryService = Depends(get_library_service),
+    user: UserRecord = Depends(require_current_user),
+) -> LibraryBookPagesResponse:
+    """按页返回当前页前后的窗口内容。"""
+    try:
+        book, window = library_service.get_page_window(
+            user_id=user.id,
+            book_id=book_id,
+            current_page=current_page,
+            window_size=window_size,
+            font_scale=font_scale,
+        )
+    except LibraryBookNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="book not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    logger.info(
+        "读取图书分页成功：请求ID：%s 用户：%s 图书：%s 当前页：%d 窗口：%d",
+        _request_id(request),
+        user.id,
+        book_id,
+        current_page,
+        window_size,
+    )
+    return LibraryBookPagesResponse(
+        book=book,
+        current_page=window.current_page,
+        total_pages=window.total_pages,
+        start_page=window.start_page,
+        end_page=window.end_page,
+        pages=window.pages,
+    )
+
+
+@router.delete("/library/books/{book_id}", response_model=DeleteLibraryBookResponse)
+def delete_library_book(
+    book_id: str,
+    request: Request,
+    library_service: LibraryService = Depends(get_library_service),
+    user: UserRecord = Depends(require_current_user),
+) -> DeleteLibraryBookResponse:
+    """从当前用户书架中移除一本书。"""
+    try:
+        library_service.delete_book(user_id=user.id, book_id=book_id)
+    except LibraryBookNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="book not found") from exc
+    logger.info("删除图书成功：请求ID：%s 用户：%s 图书：%s", _request_id(request), user.id, book_id)
+    return DeleteLibraryBookResponse(success=True, book_id=book_id)
+
+
 @router.post("/documents/upload", response_model=DocumentUploadResponse)
 async def upload_document(
     request: Request,
@@ -1477,5 +1637,3 @@ def health(request: Request) -> HealthResponse:
     """健康检查接口。"""
     logger.debug("健康检查：请求ID：%s", _request_id(request))
     return HealthResponse(status="ok")
-
-

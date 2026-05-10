@@ -55,6 +55,31 @@ class GrowthCard(BaseModel):
     created_at: datetime
 
 
+class LibraryBook(BaseModel):
+    """图书馆书架中的一本书。"""
+
+    id: str
+    user_id: str
+    filename: str
+    title: str
+    author: str | None = None
+    format: Literal["pdf", "epub"]
+    object_name: str
+    url: str | None = None
+    total_pages: int = Field(ge=1)
+    supports_font_resize: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class LibraryBookPage(BaseModel):
+    """阅读器返回的一页文本内容。"""
+
+    page_number: int = Field(ge=1)
+    content: str
+    kind: Literal["text"] = "text"
+
+
 class UserArchive(BaseModel):
     """用户级归档对象：把某次会话阶段性沉淀成可迁移 JSON。"""
 
