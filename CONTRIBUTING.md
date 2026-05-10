@@ -71,6 +71,15 @@
 - 验证：优先用 Docker 方式规避 `uv run` 触发 `egg-info` 刷新和本机 `tiktoken`/Rust 编译问题。执行 `docker run --rm -v /root/reading:/app -w /app reading:latest /bin/sh -lc "python -m pip install -q pytest pypdf -i https://pypi.tuna.tsinghua.edu.cn/simple --trusted-host pypi.tuna.tsinghua.edu.cn && python -m pytest -q tests/test_library_api.py"`，结果 `4 passed`；再执行 `docker run --rm -v /root/reading:/app -w /app reading:latest /bin/sh -lc "python -m pip install -q pytest pypdf -i https://pypi.tuna.tsinghua.edu.cn/simple --trusted-host pypi.tuna.tsinghua.edu.cn && python -m pytest -q tests/test_frontend.py::test_frontend_login_page_and_assets tests/test_library_api.py"`，结果 `5 passed`；最后执行 `docker run --rm -v /root/reading:/app -w /app reading:latest /bin/sh -lc "python -m pip install -q pytest pypdf -i https://pypi.tuna.tsinghua.edu.cn/simple --trusted-host pypi.tuna.tsinghua.edu.cn && python -m pytest -q tests/test_library_api.py tests/test_frontend.py tests/test_api.py tests/test_storage_config.py"`，结果 `12 passed, 91 warnings`。warnings 仍为仓库既有的 LangGraph typing warning。当前工作区中现存的 `uv.lock` 与 `src/reading_growth_assistant.egg-info/requires.txt` 是这轮新增 `pypdf` 依赖后的必要元数据变更；`src/reading_growth_assistant.egg-info/PKG-INFO` 与 `src/reading_growth_assistant.egg-info/SOURCES.txt` 是更早一次构建/打包触发的元数据刷新副作用，以上 Docker 测试没有新增这些 `egg-info` 变化。
 - 后续：当前图书馆前端能对接后端 API，但还没有做真实浏览器联调，也没有补用户手册里的图书馆截图与操作说明；如果下一轮要做验收，建议直接在 `/library` 页面走一遍真实上传、翻页和 EPUB 字号缩放交互。
 
+### 2026-05-10 - 将 library-reader 合并到 main
+
+- 分支：`codex/library-reader` → `main`
+- 请求：把 reading 代码中的 library-reader 分支合并到主分支。
+- 背景：`codex/library-reader` 分支已完成开发，包含图书馆阅读器的后端上传/分页能力、前端 `/library` 页面入口、前端契约测试和文档更新。工作区有 19 个修改文件和 6 个新文件待提交。
+- 改动：先提交该分支所有改动（Commit: `06a2069`，25 files changed, 3318 insertions(+), 42 deletions(-)）；切回 `main` 后 `git pull --ff-only` 确认已更新；执行 `git merge codex/library-reader`，结果为 Fast-forward 合并成功。
+- 验证：合并前已在 codex/library-reader 分支上通过 docker 运行测试：`tests/test_library_api.py` 4 passed、`tests/test_frontend.py::test_frontend_login_page_and_assets + tests/test_library_api.py` 5 passed、完整 `tests/test_library_api.py + test_frontend.py + test_api.py + test_storage_config.py` 12 passed。合并后 `git log --oneline -1` 显示 `06a2069` 为 main 的最新提交。
+- 后续：Windows 部署分支 (`codex/windows-local-deployment`) 按用户要求本轮不同步。当前 main 已包含图书馆阅读器完整能力。
+
 ### 2026-05-09 - 修复头像私有存储访问与 MySQL 注册异常
 
 - 分支：`codex/fix-avatar-access-and-auth-regression`
