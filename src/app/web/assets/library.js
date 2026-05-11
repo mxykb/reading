@@ -71,6 +71,7 @@ const libraryState = {
 
 let persistedStatusText = libraryStatus.textContent || "就绪";
 let statusTimer = null;
+let shelfResizeRafId = 0;
 
 function clearTemporaryStatusNotice() {
   if (statusTimer) {
@@ -296,52 +297,62 @@ function updateModeVisibility() {
       : "尚未打开图书";
 }
 
-function renderShelf() {
-  libraryShelf.innerHTML = "";
-  if (libraryState.books.length === 0) {
-    libraryShelf.innerHTML = '<p class="empty-text">书架还是空的。点击“+”书脊添加图书。</p>';
-    return;
+function getShelfRowCapacity() {
+  // 统一固定书脊宽度，按容器宽度动态计算“每层可放几本”，保持书架层次稳定。
+  const shelfWidth = Math.max(
+    Number(libraryShelf.clientWidth) || 0,
+    Number(libraryShelf.parentElement?.clientWidth) || 0,
+    Number(window.innerWidth) || 0,
+  );
+  const minPerRow = shelfWidth >= 700 ? 4 : 3;
+  const maxPerRow = 9;
+  const estimated = Math.floor((Math.max(shelfWidth - 28, 0) + 12) / 104);
+  if (!Number.isFinite(estimated) || estimated <= 0) {
+    return minPerRow;
+  }
+  return Math.max(minPerRow, Math.min(maxPerRow, estimated));
+}
+
+function createBookSpineButton(book) {
+  const spineButton = document.createElement("button");
+  spineButton.type = "button";
+  spineButton.className = "library-book-spine";
+  if (libraryState.isSelectionMode) {
+    spineButton.classList.add("is-selecting");
+  }
+  if (libraryState.selectedBookIds.has(book.id)) {
+    spineButton.classList.add("is-selected");
+  }
+  if (libraryState.selectedBookId === book.id && !libraryState.isSelectionMode) {
+    spineButton.classList.add("is-reading-now");
   }
 
-  libraryState.books.forEach((book) => {
-    const spineButton = document.createElement("button");
-    spineButton.type = "button";
-    spineButton.className = "library-book-spine";
+  const title = document.createElement("span");
+  title.className = "library-book-spine-title";
+  title.textContent = getBookTitle(book);
+
+  const meta = document.createElement("span");
+  meta.className = "library-book-progress";
+  meta.textContent = formatLabel(book.format);
+
+  spineButton.append(title, meta);
+  spineButton.addEventListener("click", () => {
     if (libraryState.isSelectionMode) {
-      spineButton.classList.add("is-selecting");
-    }
-    if (libraryState.selectedBookIds.has(book.id)) {
-      spineButton.classList.add("is-selected");
-    }
-    if (libraryState.selectedBookId === book.id && !libraryState.isSelectionMode) {
-      spineButton.classList.add("is-reading-now");
-    }
-
-    const title = document.createElement("span");
-    title.className = "library-book-spine-title";
-    title.textContent = getBookTitle(book);
-
-    const meta = document.createElement("span");
-    meta.className = "library-book-progress";
-    meta.textContent = formatLabel(book.format);
-
-    spineButton.append(title, meta);
-    spineButton.addEventListener("click", () => {
-      if (libraryState.isSelectionMode) {
-        if (libraryState.selectedBookIds.has(book.id)) {
-          libraryState.selectedBookIds.delete(book.id);
-        } else {
-          libraryState.selectedBookIds.add(book.id);
-        }
-        updateSelectionControls();
-        renderShelf();
-        return;
+      if (libraryState.selectedBookIds.has(book.id)) {
+        libraryState.selectedBookIds.delete(book.id);
+      } else {
+        libraryState.selectedBookIds.add(book.id);
       }
-      void openBook(book.id);
-    });
-    libraryShelf.appendChild(spineButton);
+      updateSelectionControls();
+      renderShelf();
+      return;
+    }
+    void openBook(book.id);
   });
+  return spineButton;
+}
 
+function createAddBookSpineButton() {
   const addBookSpine = document.createElement("button");
   addBookSpine.type = "button";
   addBookSpine.className = "library-book-spine library-book-spine-add";
@@ -359,7 +370,36 @@ function renderShelf() {
   addBookSpine.addEventListener("click", () => {
     libraryUploadFileInput.click();
   });
-  libraryShelf.appendChild(addBookSpine);
+  return addBookSpine;
+}
+
+function renderShelfRows(spineButtons) {
+  const rowCapacity = Math.max(getShelfRowCapacity(), 1);
+  for (let index = 0; index < spineButtons.length; index += rowCapacity) {
+    const row = document.createElement("div");
+    row.className = "library-shelf-row";
+    const deck = document.createElement("div");
+    deck.className = "library-shelf-deck";
+    spineButtons.slice(index, index + rowCapacity).forEach((button) => {
+      deck.appendChild(button);
+    });
+    row.appendChild(deck);
+    libraryShelf.appendChild(row);
+  }
+}
+
+function renderShelf() {
+  libraryShelf.innerHTML = "";
+  if (libraryState.books.length === 0) {
+    const emptyText = document.createElement("p");
+    emptyText.className = "empty-text library-shelf-empty-text";
+    emptyText.textContent = "书架还是空的。先添加一本图书开始阅读。";
+    libraryShelf.appendChild(emptyText);
+  }
+
+  const spineButtons = libraryState.books.map((book) => createBookSpineButton(book));
+  spineButtons.push(createAddBookSpineButton());
+  renderShelfRows(spineButtons);
 }
 
 function applyReaderFontScale() {
@@ -785,6 +825,20 @@ document.addEventListener("keydown", (event) => {
   } else if (event.key === "ArrowRight") {
     void jumpToPage(libraryState.currentPage + 1);
   }
+});
+
+window.addEventListener("resize", () => {
+  if (libraryShelfView.hidden) {
+    return;
+  }
+  // 使用 rAF 合并高频 resize，避免拖拽窗口时反复重排。
+  if (shelfResizeRafId) {
+    window.cancelAnimationFrame(shelfResizeRafId);
+  }
+  shelfResizeRafId = window.requestAnimationFrame(() => {
+    shelfResizeRafId = 0;
+    renderShelf();
+  });
 });
 
 loadBooks().catch((error) => {

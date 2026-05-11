@@ -62,6 +62,33 @@
 
 ## 处理记录
 
+### 2026-05-11 - 更新用户手册截图并补充页面配图
+
+- 分支：`codex/library-layout-and-reader-fixes`
+- 请求：更新用户手册截图，尽量补充更多用户可见页面。
+- 背景：手册文案已改为用户视角，但配图仍是旧版本，且缺少图书馆、账户菜单、帮助弹窗等截图。
+- 改动：重拍并覆盖 `docs/images/user-manual/login.png`、`chat.png`、`archive.png`、`settings.png`、`admin.png`，新增 `library.png`、`account-menu.png`、`help-modal.png`；同步更新 `docs/user-manual.md`，在图书馆、账户菜单、主题与帮助章节补充新截图引用。
+- 验证：运行 `uv run --no-sync pytest -q tests/test_frontend.py::test_frontend_login_page_and_assets`，结果 `1 passed`（warnings 为仓库既有 LangGraph typing warning）。
+- 后续：如后续 UI 再有视觉调整，优先保持同名截图覆盖，避免文档引用路径频繁变化。
+
+### 2026-05-11 - 用户手册改写为用户视角
+
+- 分支：`codex/library-layout-and-reader-fixes`
+- 请求：更新用户手册，尽量站在用户角度，减少技术描述。
+- 背景：原手册信息完整，但存在较多实现细节和技术词，普通用户阅读负担偏高。
+- 改动：重写 `docs/user-manual.md`，保留页面结构与截图入口，改为“上手流程 + 日常操作 + 常见问题”的表达方式；弱化接口、存储、内部结构等实现性叙述，突出用户可以直接执行的操作步骤。
+- 验证：运行 `uv run --no-sync pytest -q tests/test_frontend.py::test_frontend_login_page_and_assets`，结果 `1 passed`（warnings 为仓库既有 LangGraph typing warning）。
+- 后续：如果后续界面再调整，可继续按“先操作再说明”的风格增补手册截图与步骤。
+
+### 2026-05-11 - 图书馆书架视觉改为分层书架
+
+- 分支：`codex/library-layout-and-reader-fixes`
+- 请求：把图书馆书架区域改得更像“真实书架”，参考 Stitch 项目 `13610934974828210107` 的整体风格。
+- 背景：当前书架是平铺网格书脊，虽然功能可用，但缺少层板与空间层次，视觉上不够“书架化”。
+- 改动：在 `src/app/web/assets/library.js` 将书架渲染改为“按行分层”的结构（`library-shelf-row` + `library-shelf-deck`），并增加窗口尺寸变化时的书架重排；在 `src/app/web/assets/styles.css` 重做书架区域样式，加入层板底座、层内光影、固定书脊宽高、选中抬升和加号书脊样式，保留原有交互逻辑不变。
+- 验证：运行 `uv run --no-sync pytest -q tests/test_frontend.py tests/test_library_api.py`，结果 `6 passed`（其余为仓库已有 LangGraph warnings）。
+- 后续：如需继续对齐 Stitch 的细节，可基于同一结构继续微调层板颜色、书脊纹理强度和每层容纳数量。
+
 ### 2026-05-11 - 图书馆布局与阅读器交互微调
 
 - 分支：`codex/library-layout-and-reader-fixes`

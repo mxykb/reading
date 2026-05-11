@@ -3648,35 +3648,109 @@ body.library-page-body {
 }
 
 .library-window-summary {
-  margin-bottom: 16px;
+  margin-bottom: 18px;
 }
 
 .library-shelf {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 18px;
+  align-content: start;
+}
+
+.library-shelf-empty-text {
+  margin: 0;
+}
+
+.library-shelf-row {
+  position: relative;
+  padding: 14px 14px 24px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--panel) 98%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 8%, var(--panel)) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+
+.library-shelf-row::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 8px;
+  height: 38%;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+
+.library-shelf-row::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 8px;
+  height: 12px;
+  border-radius: 999px;
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--accent) 34%, #d4ab7b) 0%,
+      color-mix(in srgb, var(--accent) 56%, #6e4a2a) 100%
+    ),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0) 24%, rgba(0, 0, 0, 0.18) 86%);
+  box-shadow:
+    0 8px 16px rgba(30, 20, 10, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.library-shelf-deck {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
   gap: 12px;
-  align-items: end;
+  min-height: 218px;
+  padding: 0 6px;
+  overflow: hidden;
 }
 
 .library-book-spine {
-  width: 100%;
+  flex: 0 0 92px;
+  width: 92px;
   height: 204px;
-  border-radius: 14px;
+  border-radius: 14px 14px 10px 10px;
   border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
   background:
-    linear-gradient(180deg, color-mix(in srgb, var(--accent) 12%, white), color-mix(in srgb, var(--accent) 24%, var(--panel)) 100%),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.28), transparent 24%, rgba(0, 0, 0, 0.08) 78%, rgba(255, 255, 255, 0.12));
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--accent) 12%, white),
+      color-mix(in srgb, var(--accent) 26%, var(--panel)) 78%,
+      color-mix(in srgb, var(--accent) 34%, black) 100%
+    ),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0) 20%, rgba(0, 0, 0, 0.12) 80%, rgba(255, 255, 255, 0.16)),
+    linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(18, 18, 18, 0.08));
   color: var(--ink);
-  box-shadow: 0 14px 24px rgba(22, 22, 22, 0.08);
+  box-shadow:
+    0 12px 20px rgba(22, 22, 22, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 12px;
   padding: 14px 10px;
+  transform-origin: bottom center;
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    border-color 180ms ease,
+    background 180ms ease;
 }
 
 .library-book-spine:hover {
-  transform: translateY(-3px);
+  transform: translateY(-5px);
 }
 
 .library-book-spine.is-selecting {
@@ -3686,12 +3760,22 @@ body.library-page-body {
 .library-book-spine.is-selected {
   border-color: color-mix(in srgb, var(--accent) 66%, var(--line));
   background:
-    linear-gradient(180deg, color-mix(in srgb, var(--accent) 25%, white), color-mix(in srgb, var(--accent) 42%, var(--panel)) 100%),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.22), transparent 24%, rgba(0, 0, 0, 0.1) 78%, rgba(255, 255, 255, 0.1));
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--accent) 22%, white),
+      color-mix(in srgb, var(--accent) 42%, var(--panel)) 78%,
+      color-mix(in srgb, var(--accent) 56%, black) 100%
+    ),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 18%, rgba(0, 0, 0, 0.16) 80%, rgba(255, 255, 255, 0.14));
+  transform: translateY(-10px);
+  box-shadow:
+    0 20px 30px rgba(20, 20, 20, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26);
 }
 
 .library-book-spine.is-reading-now {
   border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
+  transform: translateY(-8px);
 }
 
 .library-book-spine-title {
@@ -3710,8 +3794,13 @@ body.library-page-body {
 
 .library-book-spine-add {
   background:
-    linear-gradient(180deg, color-mix(in srgb, var(--panel) 86%, white), color-mix(in srgb, var(--panel) 70%, var(--accent)) 100%),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.22), transparent 25%, rgba(0, 0, 0, 0.06) 75%, rgba(255, 255, 255, 0.1));
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--panel) 86%, white),
+      color-mix(in srgb, var(--panel) 72%, var(--accent)) 76%,
+      color-mix(in srgb, var(--panel) 66%, black) 100%
+    ),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0) 22%, rgba(0, 0, 0, 0.1) 78%, rgba(255, 255, 255, 0.12));
 }
 
 .library-book-spine-plus {
@@ -3719,11 +3808,11 @@ body.library-page-body {
   align-items: center;
   justify-content: center;
   margin: auto;
-  width: 62px;
-  height: 62px;
+  width: 58px;
+  height: 58px;
   border-radius: 999px;
   border: 1px dashed color-mix(in srgb, var(--line) 76%, transparent);
-  font-size: 34px;
+  font-size: 32px;
   line-height: 1;
 }
 
