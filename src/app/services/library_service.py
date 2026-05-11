@@ -104,6 +104,18 @@ class LibraryService:
                 if cache_key[0] == book_id:
                     self._epub_page_cache.pop(cache_key, None)
 
+    def delete_books(self, *, user_id: str, book_ids: list[str]) -> tuple[list[str], list[str]]:
+        deleted_book_ids: list[str] = []
+        missing_book_ids: list[str] = []
+        for book_id in book_ids:
+            try:
+                self.delete_book(user_id=user_id, book_id=book_id)
+            except LibraryBookNotFoundError:
+                missing_book_ids.append(book_id)
+                continue
+            deleted_book_ids.append(book_id)
+        return deleted_book_ids, missing_book_ids
+
     def get_page_window(
         self,
         *,

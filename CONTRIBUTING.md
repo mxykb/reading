@@ -62,6 +62,15 @@
 
 ## 处理记录
 
+### 2026-05-11 - 图书馆布局与阅读器交互微调
+
+- 分支：`codex/library-layout-and-reader-fixes`
+- 请求：按用户反馈微调图书馆页面，要求默认只显示书架、点书后右侧全宽显示内容、修正宽度与滚动、补翻页与字号、移除中栏书架目录/上传、支持多选批量删除，并确保图书上传存储在 MinIO 路径。
+- 背景：现有 `/library` 页面同时在中栏和右栏放了书架相关功能，交互重复且阅读区宽度受 `.reading-column` 固定宽度限制；阅读内容溢出时会被整页滚动影响；现有删除接口只有单本删除；图书上传链路已使用 `LibraryService -> DocumentStorage.save(object_kind="library-books")`。
+- 改动：重构 `src/app/web/library.html` 与 `src/app/web/assets/library.js`，将中栏改为说明/状态，右栏改为“书架视图 + 阅读视图”切换；默认仅展示书架，点击书脊后切到全宽阅读区并提供“返回书架”；书架末尾新增统一尺寸“+”书脊上传入口；新增多选模式与批量删除交互；新增页脚翻页按钮并保留跳页；字号按钮改为 EPUB 触发重分页、PDF 前端即时缩放；追加 `styles.css` 的 Library V2 覆盖样式，修正分栏宽度、右侧对齐和内容区内部滚动；后端新增 `BatchDeleteLibraryBooksRequest/DeleteLibraryBooksResponse`，在 `LibraryService` 新增 `delete_books`，并增加 `/library/books/batch-delete` 接口。
+- 验证：先运行 `uv run --no-sync pytest -q tests/test_library_api.py tests/test_frontend.py`，修复后通过为 `6 passed`；再运行 `uv run --no-sync pytest -q tests/test_api.py tests/test_auth_login.py tests/test_user_sessions.py tests/test_frontend.py tests/test_library_api.py`，结果 `14 passed, 160 warnings`（warnings 为仓库既有的 LangGraph typing warning）。
+- 后续：本轮在本地补装了运行测试所需的 `pypdf` 包（环境依赖，不改仓库文件）；若要在 Windows 部署分支做真实页面验收，按约定需要先将该功能分支合并回 `main`，再同步到 `codex/windows-local-deployment` 验证。
+
 ### 2026-05-11 - 刷新真实用户手册
 
 - 分支：`main`

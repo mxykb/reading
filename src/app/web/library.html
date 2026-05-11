@@ -16,7 +16,7 @@
     <link rel="stylesheet" href="/assets/theme-tokens.css" />
     <link rel="stylesheet" href="/assets/styles.css" />
   </head>
-  <body>
+  <body class="library-page-body">
     <main class="workspace-shell library-workspace-shell">
       <aside class="app-rail">
         <header>
@@ -38,54 +38,20 @@
       <aside class="context-panel library-context-panel">
         <div class="context-panel-inner">
           <section class="book-card library-overview-card">
-            <p class="eyebrow">私人书架</p>
+            <p class="eyebrow">图书馆</p>
             <div>
-              <h2>把书打开，而不是把目录堆满</h2>
-              <p>上传 EPUB 或 PDF，书会安静地回到书架。选中一本，就从当前页附近开始按窗口加载。</p>
+              <h2>先看书架，再打开内容</h2>
+              <p>点击书架上的书脊进入阅读区。未选中图书时，右侧只显示书架。</p>
             </div>
           </section>
 
-          <form id="library-upload-form" class="library-card library-upload-card">
-            <div class="library-card-header">
-              <div>
-                <p class="eyebrow">添加书籍</p>
-                <h3>上传到图书馆</h3>
-              </div>
+          <section class="library-card library-sidebar-status">
+            <div class="section-title">
+              <h2>书架统计</h2>
             </div>
-            <div class="library-upload-grid">
-              <label class="library-upload-field library-upload-file-field">
-                <span>图书文件</span>
-                <input id="library-upload-file" type="file" accept=".epub,.pdf,application/epub+zip,application/pdf" required />
-              </label>
-              <label>
-                <span>书名（可选）</span>
-                <input id="library-upload-title" type="text" maxlength="128" placeholder="不填则尽量从文件名或内容推断" />
-              </label>
-              <label>
-                <span>作者（可选）</span>
-                <input id="library-upload-author" type="text" maxlength="128" placeholder="例如：梭罗" />
-              </label>
-            </div>
-            <div class="library-card-actions">
-              <button id="library-upload-submit" type="submit" class="primary-action">上传到书架</button>
-            </div>
-          </form>
-
-          <section class="library-card library-filter-card">
-            <div class="library-card-header">
-              <div>
-                <p class="eyebrow">筛选与索引</p>
-                <h3>快速找到正在读的那本书</h3>
-              </div>
-            </div>
-            <label class="library-search-field">
-              <span>搜索图书馆</span>
-              <input id="library-search" type="search" placeholder="按书名、作者或格式搜索..." />
-            </label>
-            <div id="library-format-filters" class="library-filter-pills" role="tablist" aria-label="图书格式筛选"></div>
             <div class="library-overview-metrics">
               <div class="library-metric-card">
-                <p class="eyebrow">藏书总数</p>
+                <p class="eyebrow">总数</p>
                 <strong id="library-total-count">0</strong>
               </div>
               <div class="library-metric-card">
@@ -97,24 +63,23 @@
                 <strong id="library-pdf-count">0</strong>
               </div>
             </div>
+            <p id="library-active-filter" class="library-active-filter">就绪</p>
           </section>
 
-          <section class="sessions-section library-list-section">
+          <section class="library-card library-selected-card">
             <div class="section-title">
-              <h2>书架目录</h2>
-              <span id="library-book-count">0</span>
+              <h2>当前状态</h2>
             </div>
-            <p id="library-active-filter" class="library-active-filter">正在整理书架...</p>
-            <div id="library-book-list" class="library-book-list"></div>
+            <p id="library-selected-summary" class="library-selected-summary">尚未打开图书</p>
           </section>
         </div>
       </aside>
 
-      <section class="stage-panel library-stage-panel">
+      <section id="library-stage-panel" class="stage-panel library-stage-panel">
         <header class="stage-header">
           <div>
             <p class="eyebrow">图书馆</p>
-            <h2>把你正在阅读、准备阅读和已经读完的书，安静地放回书架。</h2>
+            <h2>把书放回书架，需要时再展开内容。</h2>
           </div>
           <div class="stage-header-actions">
             <p id="library-request-status" class="status-pill">就绪</p>
@@ -176,26 +141,31 @@
 
         <section class="chat-stream library-stage-scroll">
           <div class="reading-column library-reading-column">
-            <section class="library-shelf-scene">
+            <section id="library-shelf-view" class="library-shelf-view">
               <div class="library-shelf-scene-header">
                 <div>
                   <p class="eyebrow">书架</p>
                   <h3>当前书架</h3>
                 </div>
-                <p id="library-window-summary" class="library-window-summary">翻到哪一页，只取哪一页前后的内容。</p>
+                <div class="library-shelf-actions">
+                  <button id="library-selection-toggle-btn" type="button" class="secondary-action">多选删除</button>
+                  <button id="library-batch-delete-btn" type="button" class="danger-action" hidden disabled>删除已选</button>
+                </div>
               </div>
+              <p id="library-window-summary" class="library-window-summary">点击书脊打开内容，右侧会切换到阅读区。</p>
               <div id="library-shelf" class="library-shelf"></div>
-            </section>
-
-            <section id="library-reader-empty" class="library-reader-empty">
-              <p class="eyebrow">阅读器</p>
-              <h3>先选一本书，把它打开。</h3>
-              <p>EPUB 会按当前字号重新分页；PDF 保持原始分页。前端只会加载当前页附近的窗口，不会一次性把整本书塞进来。</p>
+              <input
+                id="library-upload-file"
+                type="file"
+                accept=".epub,.pdf,application/epub+zip,application/pdf"
+                hidden
+              />
             </section>
 
             <section id="library-reader-shell" class="library-reader-shell" hidden>
               <div class="library-reader-toolbar">
                 <div class="library-reader-book-copy">
+                  <button id="library-back-to-shelf-btn" type="button" class="secondary-action library-back-btn">返回书架</button>
                   <p id="library-reader-format" class="eyebrow">格式</p>
                   <h3 id="library-reader-title">图书标题</h3>
                   <p id="library-reader-meta" class="library-reader-meta"></p>
@@ -206,7 +176,7 @@
                     <span id="library-font-scale-label" class="library-font-scale-label">100%</span>
                     <button id="library-font-increase-btn" type="button" class="secondary-action">A+</button>
                   </div>
-                  <button id="library-delete-book-btn" type="button" class="danger-action">移出书架</button>
+                  <button id="library-delete-book-btn" type="button" class="danger-action">从书架删除</button>
                 </div>
               </div>
 
@@ -223,6 +193,10 @@
               </div>
 
               <footer class="library-reader-footer">
+                <div class="library-page-flip-actions">
+                  <button id="library-prev-page-footer-btn" type="button" class="secondary-action">上一页</button>
+                  <button id="library-next-page-footer-btn" type="button" class="secondary-action">下一页</button>
+                </div>
                 <p id="library-reader-window-range" class="library-reader-window-range">已缓存第 1-1 页</p>
                 <div class="library-page-jump-shell">
                   <label for="library-page-jump-input">跳转页码</label>

@@ -120,6 +120,35 @@ class DeleteLibraryBookResponse(BaseModel):
     book_id: str
 
 
+class BatchDeleteLibraryBooksRequest(BaseModel):
+    """批量移除书架图书请求。"""
+
+    book_ids: list[str] = Field(default_factory=list, min_length=1)
+
+    @field_validator("book_ids")
+    @classmethod
+    def validate_book_ids(cls, value: list[str]) -> list[str]:
+        seen: set[str] = set()
+        normalized: list[str] = []
+        for item in value:
+            book_id = str(item or "").strip()
+            if not book_id or book_id in seen:
+                continue
+            seen.add(book_id)
+            normalized.append(book_id)
+        if not normalized:
+            raise ValueError("book_ids must not be empty")
+        return normalized
+
+
+class DeleteLibraryBooksResponse(BaseModel):
+    """批量移除书架图书响应。"""
+
+    success: bool
+    deleted_book_ids: list[str] = Field(default_factory=list)
+    missing_book_ids: list[str] = Field(default_factory=list)
+
+
 class ThreadMemoryResponse(BaseModel):
     """`GET /threads/{thread_id}/memory` 响应体。"""
 

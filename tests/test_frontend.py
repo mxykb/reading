@@ -192,11 +192,17 @@ def test_frontend_login_page_and_assets() -> None:
     assert "主界面" in library_page.text
     assert "归档" in library_page.text
     assert "图书馆" in library_page.text
-    assert "用户手册" in library_page.text
-    assert 'id="library-upload-form"' in library_page.text
-    assert 'id="library-book-list"' in library_page.text
+    assert "帮助" in library_page.text
+    assert 'class="library-page-body"' in library_page.text
+    assert 'id="library-shelf-view"' in library_page.text
+    assert 'id="library-selection-toggle-btn"' in library_page.text
+    assert 'id="library-batch-delete-btn"' in library_page.text
+    assert 'id="library-upload-file"' in library_page.text
     assert 'id="library-shelf"' in library_page.text
     assert 'id="library-reader-shell"' in library_page.text
+    assert 'id="library-back-to-shelf-btn"' in library_page.text
+    assert 'id="library-prev-page-footer-btn"' in library_page.text
+    assert 'id="library-next-page-footer-btn"' in library_page.text
     assert 'id="library-user-menu-panel"' in library_page.text
     assert 'data-user-card-settings' in library_page.text
     assert 'data-user-card-logout' in library_page.text
@@ -267,9 +273,13 @@ def test_frontend_login_page_and_assets() -> None:
     library_script = client.get("/assets/library.js")
     assert library_script.status_code == 200
     assert 'const LIBRARY_BOOKS_ENDPOINT = "/library/books"' in library_script.text
+    assert 'const LIBRARY_BATCH_DELETE_ENDPOINT = "/library/books/batch-delete"' in library_script.text
     assert "loadPageWindow" in library_script.text
     assert "uploadBook" in library_script.text
-    assert "deleteBook" in library_script.text
+    assert "deleteBooksByIds" in library_script.text
+    assert "deleteSelectedBooks" in library_script.text
+    assert "toggleSelectionMode" in library_script.text
+    assert "closeReader" in library_script.text
     assert "changeFontScale" in library_script.text
     assert "/help/user-manual" in library_script.text
     assert "/users/export" in settings_script.text
@@ -308,7 +318,7 @@ def test_frontend_login_page_and_assets() -> None:
     assert "text/html" in help_html.headers["content-type"]
     assert "<h1>读书成长助手用户手册</h1>" in help_html.text
     assert "/help/assets/images/user-manual/login.png" in help_html.text
-    assert "当前已经可以使用的功能" in help_html.text
+    assert "图书馆" in help_html.text
 
     help_image = client.get("/help/assets/images/user-manual/login.png")
     assert help_image.status_code == 200

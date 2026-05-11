@@ -31,8 +31,10 @@ from app.api.schemas import (
     ChatMessageResponse,
     ChatSessionResponse,
     CurrentUserResponse,
+    BatchDeleteLibraryBooksRequest,
     CurrentUserProfileResponse,
     DeleteLibraryBookResponse,
+    DeleteLibraryBooksResponse,
     DeleteThreadResponse,
     DocumentUploadResponse,
     GenerateCardRequest,
@@ -1563,6 +1565,32 @@ def delete_library_book(
         raise HTTPException(status_code=404, detail="book not found") from exc
     logger.info("删除图书成功：请求ID：%s 用户：%s 图书：%s", _request_id(request), user.id, book_id)
     return DeleteLibraryBookResponse(success=True, book_id=book_id)
+
+
+@router.post("/library/books/batch-delete", response_model=DeleteLibraryBooksResponse)
+def batch_delete_library_books(
+    payload: BatchDeleteLibraryBooksRequest,
+    request: Request,
+    library_service: LibraryService = Depends(get_library_service),
+    user: UserRecord = Depends(require_current_user),
+) -> DeleteLibraryBooksResponse:
+    """从当前用户书架中批量移除图书。"""
+    deleted_book_ids, missing_book_ids = library_service.delete_books(
+        user_id=user.id,
+        book_ids=payload.book_ids,
+    )
+    logger.info(
+        "批量删除图书完成：请求ID：%s 用户：%s 删除：%d 缺失：%d",
+        _request_id(request),
+        user.id,
+        len(deleted_book_ids),
+        len(missing_book_ids),
+    )
+    return DeleteLibraryBooksResponse(
+        success=True,
+        deleted_book_ids=deleted_book_ids,
+        missing_book_ids=missing_book_ids,
+    )
 
 
 @router.post("/documents/upload", response_model=DocumentUploadResponse)

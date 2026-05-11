@@ -164,6 +164,8 @@ def test_library_upload_list_detail_and_delete_flow(tmp_path: Path) -> None:
     assert pdf_book["supports_font_resize"] is False
     assert pdf_book["total_pages"] == 3
     assert "reading-growth" in pdf_book["object_name"]
+    assert "library-books" in pdf_book["object_name"]
+    assert pdf_book["url"].startswith("/storage/object/")
 
     epub_upload = client.post(
         "/library/books/upload",
@@ -177,6 +179,8 @@ def test_library_upload_list_detail_and_delete_flow(tmp_path: Path) -> None:
     assert epub_book["format"] == "epub"
     assert epub_book["supports_font_resize"] is True
     assert epub_book["total_pages"] >= 2
+    assert "library-books" in epub_book["object_name"]
+    assert epub_book["url"].startswith("/storage/object/")
 
     listing = client.get("/library/books")
     assert listing.status_code == 200, listing.text
@@ -195,6 +199,38 @@ def test_library_upload_list_detail_and_delete_flow(tmp_path: Path) -> None:
     after_delete = client.get("/library/books")
     assert after_delete.status_code == 200, after_delete.text
     assert [book["id"] for book in after_delete.json()["books"]] == [epub_book["id"]]
+
+
+def test_library_batch_delete_books(tmp_path: Path) -> None:
+    client = _build_client(tmp_path)
+    epub_bytes = _build_epub_bytes(
+        title="Batch Delete EPUB",
+        author="Tester",
+        chapters=["Batch delete sample chapter. " * 120],
+    )
+
+    uploaded_ids: list[str] = []
+    for name in ("batch-a.epub", "batch-b.epub", "batch-c.epub"):
+        upload = client.post(
+            "/library/books/upload",
+            files={"file": (name, epub_bytes, "application/epub+zip")},
+        )
+        assert upload.status_code == 200, upload.text
+        uploaded_ids.append(upload.json()["id"])
+
+    batch_delete = client.post(
+        "/library/books/batch-delete",
+        json={"book_ids": [uploaded_ids[0], uploaded_ids[1], "not-exists"]},
+    )
+    assert batch_delete.status_code == 200, batch_delete.text
+    payload = batch_delete.json()
+    assert payload["success"] is True
+    assert payload["deleted_book_ids"] == [uploaded_ids[0], uploaded_ids[1]]
+    assert payload["missing_book_ids"] == ["not-exists"]
+
+    listing = client.get("/library/books")
+    assert listing.status_code == 200, listing.text
+    assert [book["id"] for book in listing.json()["books"]] == [uploaded_ids[2]]
 
 
 def test_library_pdf_pages_endpoint_returns_windowed_pages(tmp_path: Path) -> None:
