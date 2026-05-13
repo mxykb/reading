@@ -187,7 +187,15 @@
               <div class="tasks-panel">
                 <div class="tasks-panel-head">
                   <h4>今日任务列表</h4>
-                  <button id="tasks-today-refresh-btn" type="button" class="secondary-action">刷新</button>
+                  <div class="tasks-today-toolbar">
+                    <select id="tasks-today-sort" class="tasks-inline-select" aria-label="今日任务排序">
+                      <option value="time-asc">按时间（早到晚）</option>
+                      <option value="time-desc">按时间（晚到早）</option>
+                      <option value="priority-desc">按优先级（高到低）</option>
+                      <option value="priority-asc">按优先级（低到高）</option>
+                    </select>
+                    <button id="tasks-today-refresh-btn" type="button" class="secondary-action">刷新</button>
+                  </div>
                 </div>
                 <div id="tasks-today-list" class="tasks-list"></div>
               </div>
@@ -290,6 +298,35 @@
                 <div id="tasks-priority-bars" class="tasks-priority-bars"></div>
               </div>
 
+              <div class="tasks-panel">
+                <div class="tasks-panel-head">
+                  <h4>统计导出</h4>
+                  <button id="tasks-stats-export-pdf-btn" type="button" class="primary-action">导出 PDF</button>
+                </div>
+                <div class="tasks-stats-export-grid">
+                  <label>
+                    <span>导出范围</span>
+                    <select id="tasks-stats-export-range">
+                      <option value="year">按年</option>
+                      <option value="month">按月</option>
+                      <option value="week">按周</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>年份</span>
+                    <input id="tasks-stats-export-year" type="number" min="2000" max="2100" />
+                  </label>
+                  <label>
+                    <span>月份（按月时生效）</span>
+                    <input id="tasks-stats-export-month" type="number" min="1" max="12" />
+                  </label>
+                  <label>
+                    <span>周序号（按周时生效）</span>
+                    <input id="tasks-stats-export-week" type="number" min="1" max="53" />
+                  </label>
+                </div>
+              </div>
+
               <div class="tasks-stats-visual-grid">
                 <section class="tasks-panel">
                   <div class="tasks-panel-head">
@@ -377,6 +414,7 @@
         </label>
         <label>
           <span>标签</span>
+          <select id="tasks-template-tag-select"></select>
           <input id="tasks-template-tag" type="text" maxlength="32" />
         </label>
         <label>
@@ -456,6 +494,10 @@
           <select id="tasks-plan-icon"></select>
         </label>
         <label>
+          <span>标签</span>
+          <select id="tasks-plan-tag-select"></select>
+        </label>
+        <label>
           <span>备注</span>
           <textarea id="tasks-plan-note" rows="4"></textarea>
         </label>
@@ -483,6 +525,9 @@
       </section>
     </div>
 
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
     <script src="/assets/user-menu.js" defer></script>
     <script src="/assets/tasks.js" defer></script>
   </body>

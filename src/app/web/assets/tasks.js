@@ -1,7 +1,9 @@
 const HELP_MANUAL_ENDPOINT = "/help/user-manual";
-const TASKS_STORAGE_KEY = "reading-task-center-v2";
+const TASKS_STATE_ENDPOINT = "/tasks/state";
+const TASK_TAG_OPTIONS_ENDPOINT = "/tasks/tag-options";
 const STATUS_RESET_MS = 2200;
 const MAX_CALENDAR_DOTS = 4;
+const RECENT_STATS_DAYS = 14;
 
 const requestStatus = document.getElementById("tasks-request-status");
 const themeToggleBtn = document.getElementById("tasks-theme-toggle-btn");
@@ -36,6 +38,7 @@ const inProgressCount = document.getElementById("tasks-in-progress-count");
 const pendingCount = document.getElementById("tasks-pending-count");
 const todayList = document.getElementById("tasks-today-list");
 const todayRefreshBtn = document.getElementById("tasks-today-refresh-btn");
+const todaySortInput = document.getElementById("tasks-today-sort");
 
 const calendarTitle = document.getElementById("tasks-calendar-title");
 const calendarGrid = document.getElementById("tasks-calendar-grid");
@@ -56,6 +59,11 @@ const statsTotalMinutes = document.getElementById("tasks-stats-total-minutes");
 const priorityBars = document.getElementById("tasks-priority-bars");
 const statsLineChart = document.getElementById("tasks-stats-line-chart");
 const statsPieChart = document.getElementById("tasks-stats-pie-chart");
+const statsExportRangeInput = document.getElementById("tasks-stats-export-range");
+const statsExportYearInput = document.getElementById("tasks-stats-export-year");
+const statsExportMonthInput = document.getElementById("tasks-stats-export-month");
+const statsExportWeekInput = document.getElementById("tasks-stats-export-week");
+const statsExportPdfBtn = document.getElementById("tasks-stats-export-pdf-btn");
 
 const drawerBackdrop = document.getElementById("tasks-drawer-backdrop");
 const calendarDrawer = document.getElementById("tasks-calendar-drawer");
@@ -83,6 +91,7 @@ const templateTitleInput = document.getElementById("tasks-template-title");
 const templatePriorityInput = document.getElementById("tasks-template-priority");
 const templateDurationInput = document.getElementById("tasks-template-duration");
 const templateTagInput = document.getElementById("tasks-template-tag");
+const templateTagSelectInput = document.getElementById("tasks-template-tag-select");
 const templateColorInput = document.getElementById("tasks-template-color");
 const templateIconInput = document.getElementById("tasks-template-icon");
 const templateIconPicker = document.getElementById("tasks-template-icon-picker");
@@ -102,6 +111,7 @@ const planPriorityInput = document.getElementById("tasks-plan-priority");
 const planDurationInput = document.getElementById("tasks-plan-duration");
 const planColorInput = document.getElementById("tasks-plan-color");
 const planIconInput = document.getElementById("tasks-plan-icon");
+const planTagSelectInput = document.getElementById("tasks-plan-tag-select");
 const planNoteInput = document.getElementById("tasks-plan-note");
 const planDeleteBtn = document.getElementById("tasks-plan-delete-btn");
 
@@ -134,13 +144,78 @@ const PRIORITY_META = {
   low: {label: "LOW", display: "低优先级"},
 };
 
+const TAG_FALLBACK_OPTIONS = [
+  "读书",
+  "精读",
+  "泛读",
+  "写作",
+  "复盘",
+  "总结",
+  "思考",
+  "笔记",
+  "摘录",
+  "背诵",
+  "练字",
+  "学习",
+  "课程",
+  "考试",
+  "项目",
+  "工作",
+  "会议",
+  "沟通",
+  "计划",
+  "整理",
+  "收纳",
+  "家务",
+  "做饭",
+  "采购",
+  "财务",
+  "记账",
+  "理财",
+  "运动",
+  "跑步",
+  "散步",
+  "骑行",
+  "力量训练",
+  "拉伸",
+  "瑜伽",
+  "冥想",
+  "呼吸训练",
+  "休息",
+  "午休",
+  "睡眠",
+  "早起",
+  "早睡",
+  "健康",
+  "体检",
+  "饮食",
+  "喝水",
+  "社交",
+  "亲子",
+  "家庭",
+  "旅行",
+  "兴趣",
+  "音乐",
+  "绘画",
+  "摄影",
+  "园艺",
+  "清洁",
+  "断舍离",
+  "灵感",
+  "创作",
+  "自我成长",
+  "情绪管理",
+];
+
 const state = {
   view: "today",
+  todaySort: "time-asc",
   selectedDate: dateKey(new Date()),
   calendarYear: new Date().getFullYear(),
   calendarMonth: new Date().getMonth(),
   templates: [],
   plans: [],
+  tagOptions: [],
   editingTemplateId: "",
   editingPlanId: "",
   planSelectionMode: false,
@@ -151,6 +226,10 @@ const state = {
   statusText: requestStatus.textContent || "就绪",
   statusTimer: null,
   activeDrawer: "",
+  savePromise: null,
+  isLoaded: false,
+  lineChart: null,
+  pieChart: null,
 };
 
 function uid(prefix) {
@@ -211,6 +290,55 @@ function safeColor(value, fallback = "#7c7b80") {
     return text;
   }
   return fallback;
+}
+
+function toNumberOr(value, fallback) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) {
+    return fallback;
+  }
+  return numeric;
+}
+
+function normalizeTemplateRecord(rawTemplate) {
+  const template = rawTemplate && typeof rawTemplate === "object" ? rawTemplate : {};
+  const now = new Date().toISOString();
+  return {
+    id: safeText(template.id, uid("tpl")),
+    title: safeText(template.title, "未命名模板"),
+    priority: ["high", "medium", "low"].includes(template.priority) ? template.priority : "medium",
+    duration: Math.max(5, toNumberOr(template.duration, 30)),
+    tag: safeText(template.tag, "未分类"),
+    color: safeColor(template.color, "#5f79d6"),
+    icon: safeText(template.icon, "menu_book"),
+    note: safeText(template.note, ""),
+    createdAt: safeText(template.createdAt, now),
+    updatedAt: safeText(template.updatedAt, now),
+  };
+}
+
+function normalizePlanRecord(rawPlan) {
+  const plan = rawPlan && typeof rawPlan === "object" ? rawPlan : {};
+  const now = new Date().toISOString();
+  const startAt = safeText(plan.startAt, now);
+  return {
+    id: safeText(plan.id, uid("plan")),
+    templateId: safeText(plan.templateId, ""),
+    title: safeText(plan.title, "未命名任务"),
+    startAt,
+    cycle: ["once", "daily", "weekly", "monthly"].includes(plan.cycle) ? plan.cycle : "once",
+    priority: ["high", "medium", "low"].includes(plan.priority) ? plan.priority : "medium",
+    duration: Math.max(5, toNumberOr(plan.duration, 30)),
+    color: safeColor(plan.color, "#5f79d6"),
+    icon: safeText(plan.icon, "menu_book"),
+    note: safeText(plan.note, ""),
+    tag: safeText(plan.tag, "未分类"),
+    progressByDate: plan.progressByDate && typeof plan.progressByDate === "object" ? plan.progressByDate : {},
+    createdAt: safeText(plan.createdAt, now),
+    updatedAt: safeText(plan.updatedAt, now),
+    isDeleted: Boolean(plan.isDeleted),
+    deletedAt: plan.deletedAt ? safeText(plan.deletedAt, now) : null,
+  };
 }
 
 function priorityLabel(priority) {
@@ -288,6 +416,14 @@ function getPlanById(planId) {
   return state.plans.find((item) => item.id === planId) || null;
 }
 
+function isPlanActive(plan) {
+  return !plan?.isDeleted;
+}
+
+function listVisiblePlans() {
+  return state.plans.filter((plan) => isPlanActive(plan));
+}
+
 function getTaskStatus(plan, dayKey) {
   if (!plan.progressByDate) {
     return "todo";
@@ -307,6 +443,28 @@ function setTaskStatus(planId, dayKey, status) {
   plan.updatedAt = new Date().toISOString();
   saveState();
   refreshBoard();
+}
+
+function markPlansDeleted(planIds) {
+  const idSet = new Set((Array.isArray(planIds) ? planIds : []).map((item) => String(item)));
+  if (idSet.size === 0) {
+    return 0;
+  }
+  const now = new Date().toISOString();
+  let changed = 0;
+  state.plans = state.plans.map((plan) => {
+    if (!idSet.has(plan.id) || plan.isDeleted) {
+      return plan;
+    }
+    changed += 1;
+    return {
+      ...plan,
+      isDeleted: true,
+      deletedAt: now,
+      updatedAt: now,
+    };
+  });
+  return changed;
 }
 
 function planOccursOnDate(plan, dayKey) {
@@ -334,7 +492,7 @@ function planOccursOnDate(plan, dayKey) {
 }
 
 function getTasksByDate(dayKey) {
-  return state.plans
+  return listVisiblePlans()
     .filter((plan) => planOccursOnDate(plan, dayKey))
     .map((plan) => {
       const template = getTemplateById(plan.templateId);
@@ -362,52 +520,167 @@ function summarizeDay(dayKey) {
   return {tasks, done, inProgress, planned, completed};
 }
 
-function loadState() {
+function priorityWeight(priority) {
+  if (priority === "high") return 3;
+  if (priority === "low") return 1;
+  return 2;
+}
+
+function sortTasksForToday(tasks) {
+  const rows = [...tasks];
+  if (state.todaySort === "priority-desc") {
+    rows.sort((left, right) => {
+      const diff = priorityWeight(right.priority) - priorityWeight(left.priority);
+      if (diff !== 0) return diff;
+      return new Date(left.startAt).getTime() - new Date(right.startAt).getTime();
+    });
+    return rows;
+  }
+  if (state.todaySort === "priority-asc") {
+    rows.sort((left, right) => {
+      const diff = priorityWeight(left.priority) - priorityWeight(right.priority);
+      if (diff !== 0) return diff;
+      return new Date(left.startAt).getTime() - new Date(right.startAt).getTime();
+    });
+    return rows;
+  }
+  if (state.todaySort === "time-desc") {
+    rows.sort((left, right) => new Date(right.startAt).getTime() - new Date(left.startAt).getTime());
+    return rows;
+  }
+  rows.sort((left, right) => new Date(left.startAt).getTime() - new Date(right.startAt).getTime());
+  return rows;
+}
+
+function toPersistedState() {
+  return {
+    view: state.view,
+    todaySort: state.todaySort,
+    selectedDate: state.selectedDate,
+    calendarYear: state.calendarYear,
+    calendarMonth: state.calendarMonth,
+    templates: state.templates,
+    plans: state.plans,
+    planSelectionMode: state.planSelectionMode,
+    selectedPlanIds: Array.from(state.selectedPlanIds),
+  };
+}
+
+function applyPersistedState(parsed) {
+  const payload = parsed && typeof parsed === "object" ? parsed : {};
+  state.templates = Array.isArray(payload.templates) ? payload.templates.map((item) => normalizeTemplateRecord(item)) : [];
+  state.plans = Array.isArray(payload.plans) ? payload.plans.map((item) => normalizePlanRecord(item)) : [];
+  state.selectedDate = safeText(payload.selectedDate, dateKey(new Date()));
+  state.calendarYear = Number(payload.calendarYear) || parseDateKey(state.selectedDate).getFullYear();
+  state.calendarMonth = Number(payload.calendarMonth);
+  state.view = safeText(payload.view, "today");
+  state.todaySort = safeText(payload.todaySort, "time-asc");
+  state.planSelectionMode = Boolean(payload.planSelectionMode);
+  if (!Number.isInteger(state.calendarMonth) || state.calendarMonth < 0 || state.calendarMonth > 11) {
+    state.calendarMonth = parseDateKey(state.selectedDate).getMonth();
+  }
+  if (!["today", "calendar", "templates", "plans", "stats"].includes(state.view)) {
+    state.view = "today";
+  }
+  if (!["time-asc", "time-desc", "priority-desc", "priority-asc"].includes(state.todaySort)) {
+    state.todaySort = "time-asc";
+  }
+  const selected = new Set(
+    (Array.isArray(payload.selectedPlanIds) ? payload.selectedPlanIds : []).map((item) => String(item)),
+  );
+  const visibleIds = new Set(listVisiblePlans().map((plan) => plan.id));
+  state.selectedPlanIds = new Set(Array.from(selected).filter((planId) => visibleIds.has(planId)));
+}
+
+async function loadState() {
   try {
-    const raw = window.localStorage.getItem(TASKS_STORAGE_KEY);
-    if (!raw) {
+    const response = await fetch(TASKS_STATE_ENDPOINT, {credentials: "same-origin"});
+    if (response.status === 401) {
+      window.location.href = "/login";
       return;
     }
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") {
+    if (!response.ok) {
+      throw new Error(`load state failed: ${response.status}`);
+    }
+    const payload = await response.json();
+    applyPersistedState(payload.state);
+  } catch (error) {
+    console.warn("Failed to load tasks state from backend:", error);
+    applyPersistedState({});
+  }
+}
+
+function renderTagSelectOptions() {
+  const nodes = [templateTagSelectInput, planTagSelectInput];
+  nodes.forEach((node) => {
+    if (!node) {
       return;
     }
-    state.templates = Array.isArray(parsed.templates) ? parsed.templates : [];
-    state.plans = Array.isArray(parsed.plans) ? parsed.plans : [];
-    state.selectedDate = safeText(parsed.selectedDate, dateKey(new Date()));
-    state.calendarYear = Number(parsed.calendarYear) || parseDateKey(state.selectedDate).getFullYear();
-    state.calendarMonth = Number(parsed.calendarMonth);
-    state.view = safeText(parsed.view, "today");
-    if (!Number.isInteger(state.calendarMonth) || state.calendarMonth < 0 || state.calendarMonth > 11) {
-      state.calendarMonth = parseDateKey(state.selectedDate).getMonth();
+    const previous = node.value;
+    node.innerHTML = "";
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "请选择常用标签";
+    node.appendChild(placeholder);
+    state.tagOptions.forEach((tag) => {
+      const option = document.createElement("option");
+      option.value = tag;
+      option.textContent = tag;
+      node.appendChild(option);
+    });
+    node.value = state.tagOptions.includes(previous) ? previous : "";
+  });
+}
+
+async function loadTagOptions() {
+  try {
+    const response = await fetch(TASK_TAG_OPTIONS_ENDPOINT, {credentials: "same-origin"});
+    if (response.status === 401) {
+      window.location.href = "/login";
+      return;
     }
-    if (!["today", "calendar", "templates", "plans", "stats"].includes(state.view)) {
-      state.view = "today";
+    if (!response.ok) {
+      throw new Error(`load tags failed: ${response.status}`);
     }
-    const selectedPlanIds = Array.isArray(parsed.selectedPlanIds) ? parsed.selectedPlanIds : [];
-    state.selectedPlanIds = new Set(selectedPlanIds.map((item) => String(item)));
-  } catch (_) {
-    // ignore bad local data
+    const payload = await response.json();
+    const tags = Array.isArray(payload.tags) ? payload.tags.map((item) => safeText(item, "")).filter(Boolean) : [];
+    state.tagOptions = tags.length > 0 ? tags : [...TAG_FALLBACK_OPTIONS];
+  } catch (error) {
+    console.warn("Failed to load task tag options:", error);
+    state.tagOptions = [...TAG_FALLBACK_OPTIONS];
+  }
+  renderTagSelectOptions();
+}
+
+async function persistState() {
+  const response = await fetch(TASKS_STATE_ENDPOINT, {
+    method: "PUT",
+    credentials: "same-origin",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({state: toPersistedState()}),
+  });
+  if (response.status === 401) {
+    window.location.href = "/login";
+    return;
+  }
+  if (!response.ok) {
+    throw new Error(`save state failed: ${response.status}`);
   }
 }
 
 function saveState() {
-  try {
-    window.localStorage.setItem(
-      TASKS_STORAGE_KEY,
-      JSON.stringify({
-        templates: state.templates,
-        plans: state.plans,
-        selectedDate: state.selectedDate,
-        calendarYear: state.calendarYear,
-        calendarMonth: state.calendarMonth,
-        view: state.view,
-        selectedPlanIds: Array.from(state.selectedPlanIds),
-      }),
-    );
-  } catch (_) {
-    // localStorage unavailable
+  if (!state.isLoaded) {
+    return;
   }
+  const run = async () => {
+    try {
+      await persistState();
+    } catch (error) {
+      console.warn("Failed to persist tasks state:", error);
+      flashStatus("保存失败，请稍后重试");
+    }
+  };
+  state.savePromise = (state.savePromise || Promise.resolve()).then(run, run);
 }
 
 function switchView(view) {
@@ -425,6 +698,7 @@ function switchView(view) {
   } else {
     closeAllDrawers();
   }
+  refreshBoard();
   saveState();
 }
 
@@ -455,7 +729,7 @@ function openDrawer(name) {
 function renderQuickStats() {
   const todaySummary = summarizeDay(dateKey(new Date()));
   quickTemplateCount.textContent = String(state.templates.length);
-  quickPlanCount.textContent = String(state.plans.length);
+  quickPlanCount.textContent = String(listVisiblePlans().length);
   quickDoneCount.textContent = String(todaySummary.done);
 }
 
@@ -476,6 +750,9 @@ function renderTodayView() {
   inProgressCount.textContent = String(inProgress);
   pendingCount.textContent = `未完成 ${Math.max(pending, 0)} 项`;
   todayCount.textContent = String(total);
+  if (todaySortInput) {
+    todaySortInput.value = state.todaySort;
+  }
 
   todayList.innerHTML = "";
   if (summary.tasks.length === 0) {
@@ -484,7 +761,7 @@ function renderTodayView() {
   }
 
   const fragment = document.createDocumentFragment();
-  summary.tasks.forEach((task) => {
+  sortTasksForToday(summary.tasks).forEach((task) => {
     const item = document.createElement("article");
     item.className = `tasks-task-card ${statusClass(task.status)}`;
     item.dataset.taskOpen = task.id;
@@ -588,7 +865,7 @@ function renderTemplateList() {
   }
   const fragment = document.createDocumentFragment();
   state.templates.forEach((template) => {
-    const usedCount = state.plans.filter((plan) => plan.templateId === template.id).length;
+    const usedCount = listVisiblePlans().filter((plan) => plan.templateId === template.id).length;
     const item = document.createElement("article");
     item.className = "tasks-template-card";
     item.innerHTML = `
@@ -671,13 +948,15 @@ function renderPlanSelectionControls() {
 }
 
 function renderPlanList() {
+  const visibleIdSet = new Set(listVisiblePlans().map((plan) => plan.id));
+  state.selectedPlanIds = new Set(Array.from(state.selectedPlanIds).filter((planId) => visibleIdSet.has(planId)));
   planList.innerHTML = "";
-  if (state.plans.length === 0) {
+  if (listVisiblePlans().length === 0) {
     planList.innerHTML = '<p class="empty-text">还没有任务计划，先为自己安排一次深度投入。</p>';
     renderPlanSelectionControls();
     return;
   }
-  const sorted = [...state.plans].sort((left, right) => new Date(left.startAt).getTime() - new Date(right.startAt).getTime());
+  const sorted = [...listVisiblePlans()].sort((left, right) => new Date(left.startAt).getTime() - new Date(right.startAt).getTime());
   const fragment = document.createDocumentFragment();
   const todayKey = dateKey(new Date());
   sorted.forEach((plan) => {
@@ -714,7 +993,7 @@ function renderPlanList() {
 
 function renderPriorityBars() {
   const counts = {high: 0, medium: 0, low: 0};
-  state.plans.forEach((plan) => {
+  listVisiblePlans().forEach((plan) => {
     if (plan.priority in counts) {
       counts[plan.priority] += 1;
     }
@@ -743,97 +1022,443 @@ function renderPriorityBars() {
   });
 }
 
-function renderStatsLineChart() {
-  const dayKeys = [];
-  const values = [];
-  for (let index = 6; index >= 0; index -= 1) {
-    const date = new Date();
-    date.setDate(date.getDate() - index);
-    const key = dateKey(date);
-    dayKeys.push(key);
+function collectRecentStats(days = RECENT_STATS_DAYS) {
+  const rows = [];
+  for (let index = days - 1; index >= 0; index -= 1) {
+    const day = new Date();
+    day.setDate(day.getDate() - index);
+    const key = dateKey(day);
     const summary = summarizeDay(key);
     const total = summary.tasks.length;
     const ratio = total === 0 ? 0 : Math.round((summary.done / total) * 100);
-    values.push(ratio);
+    rows.push({
+      key,
+      label: `${day.getMonth() + 1}/${day.getDate()}`,
+      plannedMinutes: summary.planned,
+      completedMinutes: summary.completed,
+      totalTasks: total,
+      doneTasks: summary.done,
+      completionRatio: ratio,
+    });
   }
-  const width = 520;
-  const height = 180;
-  const padding = 24;
-  const stepX = (width - padding * 2) / 6;
-  const points = values.map((value, index) => {
-    const x = padding + index * stepX;
-    const y = height - padding - (value / 100) * (height - padding * 2);
-    return {x, y, value};
-  });
-  const polyline = points.map((point) => `${point.x},${point.y}`).join(" ");
-  const markers = points
-    .map(
-      (point) => `
-      <circle cx="${point.x}" cy="${point.y}" r="4" class="tasks-line-dot"></circle>
-      <text x="${point.x}" y="${point.y - 10}" text-anchor="middle" class="tasks-line-value">${point.value}%</text>
-    `,
-    )
-    .join("");
-  const labels = dayKeys
-    .map((key, index) => {
-      const date = parseDateKey(key);
-      const label = `${date.getMonth() + 1}/${date.getDate()}`;
-      const x = padding + index * stepX;
-      return `<text x="${x}" y="${height - 4}" text-anchor="middle" class="tasks-line-label">${label}</text>`;
-    })
-    .join("");
+  return rows;
+}
 
-  statsLineChart.innerHTML = `
-    <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="近七日任务完成率折线图">
-      <line x1="${padding}" y1="${height - padding}" x2="${width - padding}" y2="${height - padding}" class="tasks-line-axis"></line>
-      <line x1="${padding}" y1="${padding}" x2="${padding}" y2="${height - padding}" class="tasks-line-axis"></line>
-      <polyline points="${polyline}" class="tasks-line-path"></polyline>
-      ${markers}
-      ${labels}
-    </svg>
-  `;
+function chartPalette() {
+  const style = window.getComputedStyle(document.documentElement);
+  const read = (name, fallback) => {
+    const value = style.getPropertyValue(name).trim();
+    return value || fallback;
+  };
+  return {
+    text: read("--ink", "#16171a"),
+    muted: read("--muted", "#7b7f89"),
+    line: read("--line", "#d9dbe2"),
+    surface: read("--surface-container-low", "#f8f8fa"),
+    primary: read("--primary-bg", "#5f79d6"),
+    success: "#2f8d46",
+    warning: "#f39c3d",
+    danger: "#d76666",
+    purple: "#8668d6",
+  };
+}
+
+function ensureChartContainerReady(node) {
+  if (!node) {
+    return false;
+  }
+  const rect = node.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) {
+    return false;
+  }
+  return true;
+}
+
+function renderStatsLineChart() {
+  if (!statsLineChart) {
+    return;
+  }
+  if (typeof window.echarts === "undefined") {
+    statsLineChart.innerHTML = '<p class="empty-text">图表组件未加载，暂时无法展示统计曲线。</p>';
+    return;
+  }
+  if (!ensureChartContainerReady(statsLineChart)) {
+    return;
+  }
+  const rows = collectRecentStats();
+  const palette = chartPalette();
+  if (!state.lineChart) {
+    state.lineChart = window.echarts.init(statsLineChart);
+  }
+
+  state.lineChart.setOption(
+    {
+      animationDuration: 480,
+      backgroundColor: "transparent",
+      color: [palette.primary, palette.success, palette.warning, palette.purple, palette.danger],
+      grid: {left: 52, right: 54, top: 42, bottom: 36},
+      tooltip: {
+        trigger: "axis",
+        backgroundColor: "rgba(18, 19, 23, 0.88)",
+        borderWidth: 0,
+        textStyle: {color: "#f9fafb"},
+      },
+      legend: {
+        top: 6,
+        itemWidth: 10,
+        itemHeight: 10,
+        textStyle: {color: palette.muted, fontSize: 11},
+      },
+      xAxis: {
+        type: "category",
+        data: rows.map((item) => item.label),
+        axisTick: {show: false},
+        axisLine: {lineStyle: {color: palette.line}},
+        axisLabel: {color: palette.muted, fontSize: 11},
+      },
+      yAxis: [
+        {
+          type: "value",
+          name: "分钟 / 数量",
+          nameTextStyle: {color: palette.muted, fontSize: 11},
+          axisLabel: {color: palette.muted, fontSize: 11},
+          splitLine: {lineStyle: {color: palette.line, type: "dashed"}},
+        },
+        {
+          type: "value",
+          name: "完成率",
+          min: 0,
+          max: 100,
+          axisLabel: {color: palette.muted, formatter: "{value}%"},
+          splitLine: {show: false},
+        },
+      ],
+      series: [
+        {
+          name: "计划总时长",
+          type: "line",
+          smooth: true,
+          symbol: "circle",
+          symbolSize: 7,
+          data: rows.map((item) => item.plannedMinutes),
+          areaStyle: {opacity: 0.1},
+        },
+        {
+          name: "已完成时长",
+          type: "line",
+          smooth: true,
+          symbol: "circle",
+          symbolSize: 7,
+          data: rows.map((item) => item.completedMinutes),
+          areaStyle: {opacity: 0.12},
+        },
+        {
+          name: "任务总数",
+          type: "line",
+          smooth: true,
+          symbol: "roundRect",
+          symbolSize: 6,
+          data: rows.map((item) => item.totalTasks),
+        },
+        {
+          name: "完成任务数",
+          type: "line",
+          smooth: true,
+          symbol: "roundRect",
+          symbolSize: 6,
+          data: rows.map((item) => item.doneTasks),
+        },
+        {
+          name: "完成率",
+          type: "line",
+          yAxisIndex: 1,
+          smooth: true,
+          symbol: "diamond",
+          symbolSize: 7,
+          data: rows.map((item) => item.completionRatio),
+          lineStyle: {width: 2.4, type: "dashed"},
+        },
+      ],
+    },
+    true,
+  );
+  state.lineChart.resize();
+}
+
+function countByField(plans, fieldName) {
+  const map = new Map();
+  plans.forEach((plan) => {
+    const key = safeText(plan[fieldName], "未分类");
+    map.set(key, (map.get(key) || 0) + 1);
+  });
+  return Array.from(map.entries())
+    .map(([name, value]) => ({name, value}))
+    .sort((left, right) => right.value - left.value)
+    .slice(0, 6);
+}
+
+function safePieData(rows, fallbackName = "无数据") {
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return [{name: fallbackName, value: 1}];
+  }
+  return rows;
 }
 
 function renderStatsPieChart() {
-  const counts = {todo: 0, in_progress: 0, done: 0};
+  if (!statsPieChart) {
+    return;
+  }
+  if (typeof window.echarts === "undefined") {
+    statsPieChart.innerHTML = '<p class="empty-text">图表组件未加载，暂时无法展示任务构成。</p>';
+    return;
+  }
+  if (!ensureChartContainerReady(statsPieChart)) {
+    return;
+  }
+
   const today = dateKey(new Date());
-  state.plans.forEach((plan) => {
+  const donePlans = [];
+  const undonePlans = [];
+  listVisiblePlans().forEach((plan) => {
     const status = getTaskStatus(plan, today);
-    if (status in counts) {
-      counts[status] += 1;
+    if (status === "done") {
+      donePlans.push(plan);
+      return;
     }
+    undonePlans.push(plan);
   });
-  const total = Math.max(1, counts.todo + counts.in_progress + counts.done);
-  const doneDeg = Math.round((counts.done / total) * 360);
-  const progressDeg = Math.round((counts.in_progress / total) * 360);
-  const todoDeg = Math.max(0, 360 - doneDeg - progressDeg);
 
-  const conic = `conic-gradient(
-    #2f8d46 0deg ${doneDeg}deg,
-    #5f79d6 ${doneDeg}deg ${doneDeg + progressDeg}deg,
-    #9a9ba1 ${doneDeg + progressDeg}deg ${doneDeg + progressDeg + todoDeg}deg
-  )`;
+  const doneTags = safePieData(countByField(donePlans, "tag"), "无已完成标签");
+  const donePriority = safePieData(countByField(donePlans, "priority"), "无已完成优先级");
+  const undoneTags = safePieData(countByField(undonePlans, "tag"), "无未完成标签");
+  const undonePriority = safePieData(countByField(undonePlans, "priority"), "无未完成优先级");
+  const palette = chartPalette();
 
-  statsPieChart.innerHTML = `
-    <div class="tasks-pie-wrap">
-      <div class="tasks-pie-ring" style="background:${conic}"></div>
-      <div class="tasks-pie-legend">
-        <div><i class="done"></i><span>DONE</span><strong>${counts.done}</strong></div>
-        <div><i class="progress"></i><span>ACTIVE</span><strong>${counts.in_progress}</strong></div>
-        <div><i class="todo"></i><span>TODO</span><strong>${counts.todo}</strong></div>
-      </div>
-    </div>
-  `;
+  if (!state.pieChart) {
+    state.pieChart = window.echarts.init(statsPieChart);
+  }
+
+  state.pieChart.setOption(
+    {
+      animationDuration: 420,
+      backgroundColor: "transparent",
+      color: [palette.primary, palette.success, palette.warning, palette.purple, palette.danger, "#6c93d6", "#8ebf70"],
+      tooltip: {trigger: "item"},
+      legend: {
+        bottom: 0,
+        itemWidth: 10,
+        itemHeight: 10,
+        textStyle: {color: palette.muted, fontSize: 11},
+      },
+      graphic: [
+        {
+          type: "text",
+          left: "24%",
+          top: "6%",
+          style: {text: "已完成", fill: palette.text, fontSize: 12, fontWeight: 600},
+        },
+        {
+          type: "text",
+          left: "74%",
+          top: "6%",
+          style: {text: "未完成", fill: palette.text, fontSize: 12, fontWeight: 600},
+        },
+      ],
+      series: [
+        {
+          name: "已完成-标签",
+          type: "pie",
+          radius: ["33%", "44%"],
+          center: ["25%", "52%"],
+          label: {show: false},
+          data: doneTags,
+        },
+        {
+          name: "已完成-优先级",
+          type: "pie",
+          radius: ["18%", "28%"],
+          center: ["25%", "52%"],
+          label: {show: false},
+          data: donePriority,
+        },
+        {
+          name: "未完成-标签",
+          type: "pie",
+          radius: ["33%", "44%"],
+          center: ["75%", "52%"],
+          label: {show: false},
+          data: undoneTags,
+        },
+        {
+          name: "未完成-优先级",
+          type: "pie",
+          radius: ["18%", "28%"],
+          center: ["75%", "52%"],
+          label: {show: false},
+          data: undonePriority,
+        },
+      ],
+    },
+    true,
+  );
+  state.pieChart.resize();
 }
 
 function renderStats() {
-  statsTotalPlans.textContent = String(state.plans.length);
+  statsTotalPlans.textContent = String(listVisiblePlans().length);
   statsTotalTemplates.textContent = String(state.templates.length);
-  const totalMinutes = state.plans.reduce((sum, plan) => sum + Number(plan.duration || 0), 0);
+  const totalMinutes = listVisiblePlans().reduce((sum, plan) => sum + Number(plan.duration || 0), 0);
   statsTotalMinutes.textContent = `${totalMinutes} 分钟`;
   renderPriorityBars();
   renderStatsLineChart();
   renderStatsPieChart();
+}
+
+function startOfDay(date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0, 0);
+}
+
+function endOfDay(date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999);
+}
+
+function dateRangeFromExportInput() {
+  const now = new Date();
+  const year = Math.max(2000, Math.min(2100, toNumberOr(statsExportYearInput?.value, now.getFullYear())));
+  const month = Math.max(1, Math.min(12, toNumberOr(statsExportMonthInput?.value, now.getMonth() + 1)));
+  const week = Math.max(1, Math.min(53, toNumberOr(statsExportWeekInput?.value, 1)));
+  const rangeType = statsExportRangeInput?.value || "year";
+
+  if (rangeType === "month") {
+    const start = startOfDay(new Date(year, month - 1, 1));
+    const end = endOfDay(new Date(year, month, 0));
+    return {type: "month", label: `${year} 年 ${month} 月`, start, end};
+  }
+  if (rangeType === "week") {
+    const jan4 = new Date(year, 0, 4);
+    const jan4Weekday = jan4.getDay() === 0 ? 7 : jan4.getDay();
+    const week1Monday = new Date(jan4);
+    week1Monday.setDate(jan4.getDate() - jan4Weekday + 1);
+    const start = startOfDay(new Date(week1Monday));
+    start.setDate(week1Monday.getDate() + (week - 1) * 7);
+    const end = endOfDay(new Date(start));
+    end.setDate(start.getDate() + 6);
+    return {type: "week", label: `${year} 年第 ${week} 周`, start, end};
+  }
+  const start = startOfDay(new Date(year, 0, 1));
+  const end = endOfDay(new Date(year, 11, 31));
+  return {type: "year", label: `${year} 年`, start, end};
+}
+
+function listDatesInRange(startDate, endDate) {
+  const rows = [];
+  const cursor = startOfDay(startDate);
+  const end = startOfDay(endDate);
+  while (cursor <= end) {
+    rows.push(dateKey(cursor));
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return rows;
+}
+
+function collectTasksForDateRange(startDate, endDate) {
+  const dayKeys = listDatesInRange(startDate, endDate);
+  const rows = [];
+  dayKeys.forEach((dayKey) => {
+    const tasks = getTasksByDate(dayKey);
+    tasks.forEach((task) => {
+      rows.push({
+        dayKey,
+        timeLabel: formatDateTime(task.startAt),
+        title: safeText(task.title),
+        tag: safeText(task.tag, "未分类"),
+        priority: priorityDisplay(task.priority),
+        duration: `${toNumberOr(task.duration, 0)} 分钟`,
+        status: statusDisplay(task.status),
+      });
+    });
+    if (tasks.length === 0) {
+      rows.push({
+        dayKey,
+        timeLabel: "-",
+        title: "（无任务）",
+        tag: "-",
+        priority: "-",
+        duration: "-",
+        status: "-",
+      });
+    }
+  });
+  return rows;
+}
+
+function exportStatsPdf() {
+  const jspdfApi = window.jspdf;
+  if (!jspdfApi || typeof jspdfApi.jsPDF !== "function") {
+    flashStatus("PDF 导出组件未加载");
+    return;
+  }
+
+  const range = dateRangeFromExportInput();
+  const rows = collectTasksForDateRange(range.start, range.end);
+  const doc = new jspdfApi.jsPDF("p", "mm", "a4");
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(16);
+  doc.text("任务计划导出", 14, 16);
+  doc.setFontSize(11);
+  doc.text(`范围：${range.label}`, 14, 24);
+  doc.text(`导出时间：${new Date().toLocaleString("zh-CN")}`, 14, 30);
+
+  const body = rows.map((row) => [
+    formatDateLabel(row.dayKey),
+    row.timeLabel,
+    row.title,
+    row.tag,
+    row.priority,
+    row.duration,
+    row.status,
+    "□",
+  ]);
+
+  doc.autoTable({
+    startY: 36,
+    head: [["日期", "时间", "任务", "标签", "优先级", "时长", "状态", "打印勾选"]],
+    body,
+    styles: {fontSize: 9, cellPadding: 2.5},
+    headStyles: {fillColor: [94, 106, 140], textColor: [255, 255, 255]},
+    alternateRowStyles: {fillColor: [246, 248, 252]},
+    columnStyles: {
+      0: {cellWidth: 30},
+      1: {cellWidth: 22},
+      2: {cellWidth: 44},
+      3: {cellWidth: 20},
+      4: {cellWidth: 18},
+      5: {cellWidth: 18},
+      6: {cellWidth: 18},
+      7: {cellWidth: 16, halign: "center"},
+    },
+  });
+
+  const dateStamp = dateKey(new Date()).replaceAll("-", "");
+  const fileName = `任务计划-${range.type}-${dateStamp}.pdf`;
+  doc.save(fileName);
+  flashStatus("PDF 已导出");
+}
+
+function syncExportInputVisibility() {
+  if (!statsExportRangeInput || !statsExportMonthInput || !statsExportWeekInput) {
+    return;
+  }
+  const mode = statsExportRangeInput.value || "year";
+  const monthRow = statsExportMonthInput.closest("label");
+  const weekRow = statsExportWeekInput.closest("label");
+  if (monthRow) {
+    monthRow.hidden = mode !== "month";
+  }
+  if (weekRow) {
+    weekRow.hidden = mode !== "week";
+  }
 }
 
 function renderTemplateIconPicker(selectedIcon = "menu_book") {
@@ -887,6 +1512,9 @@ function openTemplateDrawer(templateId = "") {
     templatePriorityInput.value = current.priority;
     templateDurationInput.value = String(current.duration);
     templateTagInput.value = safeText(current.tag, "");
+    if (templateTagSelectInput) {
+      templateTagSelectInput.value = state.tagOptions.includes(current.tag) ? current.tag : "";
+    }
     templateColorInput.value = safeColor(current.color, "#5f79d6");
     templateIconInput.value = safeText(current.icon, "menu_book");
     templateNoteInput.value = safeText(current.note, "");
@@ -896,6 +1524,10 @@ function openTemplateDrawer(templateId = "") {
     templateForm.reset();
     templatePriorityInput.value = "medium";
     templateDurationInput.value = "30";
+    templateTagInput.value = "";
+    if (templateTagSelectInput) {
+      templateTagSelectInput.value = "";
+    }
     templateColorInput.value = "#5f79d6";
     templateIconInput.value = "menu_book";
     templateDeleteBtn.hidden = true;
@@ -921,6 +1553,9 @@ function applyTemplateToPlanForm() {
   if (!planNoteInput.value.trim()) {
     planNoteInput.value = safeText(template.note, "");
   }
+  if (planTagSelectInput && state.tagOptions.includes(template.tag)) {
+    planTagSelectInput.value = template.tag;
+  }
 }
 
 function openPlanDrawer(planId = "") {
@@ -938,6 +1573,9 @@ function openPlanDrawer(planId = "") {
     planDurationInput.value = String(current.duration);
     planColorInput.value = safeColor(current.color, "#5f79d6");
     planIconInput.value = safeText(current.icon, "menu_book");
+    if (planTagSelectInput) {
+      planTagSelectInput.value = state.tagOptions.includes(current.tag) ? current.tag : "";
+    }
     planNoteInput.value = safeText(current.note, "");
     planDeleteBtn.hidden = false;
   } else {
@@ -954,6 +1592,9 @@ function openPlanDrawer(planId = "") {
     planDurationInput.value = "30";
     planColorInput.value = "#5f79d6";
     planIconInput.value = "menu_book";
+    if (planTagSelectInput) {
+      planTagSelectInput.value = "";
+    }
     planDeleteBtn.hidden = true;
     applyTemplateToPlanForm();
   }
@@ -1156,6 +1797,27 @@ function wireEvents() {
     flashStatus("已刷新今日任务");
   });
 
+  if (todaySortInput) {
+    todaySortInput.addEventListener("change", () => {
+      state.todaySort = todaySortInput.value || "time-asc";
+      saveState();
+      renderTodayView();
+      flashStatus("已更新排序方式");
+    });
+  }
+
+  if (statsExportRangeInput) {
+    statsExportRangeInput.addEventListener("change", () => {
+      syncExportInputVisibility();
+    });
+  }
+
+  if (statsExportPdfBtn) {
+    statsExportPdfBtn.addEventListener("click", () => {
+      exportStatsPdf();
+    });
+  }
+
   calendarPrevBtn.addEventListener("click", () => {
     if (state.calendarMonth === 0) {
       state.calendarMonth = 11;
@@ -1217,15 +1879,15 @@ function wireEvents() {
       if (selected.length === 0) {
         return;
       }
-      if (!window.confirm(`确认删除选中的 ${selected.length} 个计划吗？`)) {
+      if (!window.confirm(`确认删除选中的 ${selected.length} 个计划吗？删除后可在数据库中保留记录。`)) {
         return;
       }
-      state.plans = state.plans.filter((plan) => !state.selectedPlanIds.has(plan.id));
+      const deletedCount = markPlansDeleted(selected);
       state.selectedPlanIds.clear();
       state.planSelectionMode = false;
       saveState();
       refreshBoard();
-      flashStatus("已删除选中计划");
+      flashStatus(deletedCount > 0 ? "已移除选中计划" : "未找到可删除计划");
     });
   }
 
@@ -1243,6 +1905,15 @@ function wireEvents() {
     renderTemplateIconPicker(iconName);
   });
 
+  if (templateTagSelectInput) {
+    templateTagSelectInput.addEventListener("change", () => {
+      if (!templateTagSelectInput.value) {
+        return;
+      }
+      templateTagInput.value = templateTagSelectInput.value;
+    });
+  }
+
   templateForm.addEventListener("submit", (event) => {
     event.preventDefault();
     const now = new Date().toISOString();
@@ -1250,7 +1921,7 @@ function wireEvents() {
       title: templateTitleInput.value.trim(),
       priority: templatePriorityInput.value,
       duration: Number(templateDurationInput.value || 0),
-      tag: templateTagInput.value.trim(),
+      tag: safeText(templateTagInput.value.trim() || templateTagSelectInput?.value, "未分类"),
       color: safeColor(templateColorInput.value, "#5f79d6"),
       icon: safeText(templateIconInput.value, "menu_book"),
       note: templateNoteInput.value.trim(),
@@ -1304,6 +1975,15 @@ function wireEvents() {
     applyTemplateToPlanForm();
   });
 
+  if (planTagSelectInput) {
+    planTagSelectInput.addEventListener("change", () => {
+      if (!planTagSelectInput.value) {
+        return;
+      }
+      flashStatus(`已选择标签：${planTagSelectInput.value}`);
+    });
+  }
+
   planForm.addEventListener("submit", (event) => {
     event.preventDefault();
     const selectedTemplate = getTemplateById(planTemplateInput.value);
@@ -1329,7 +2009,7 @@ function wireEvents() {
       color: safeColor(planColorInput.value, selectedTemplate?.color || "#5f79d6"),
       icon: safeText(planIconInput.value, selectedTemplate?.icon || "menu_book"),
       note: planNoteInput.value.trim(),
-      tag: safeText(selectedTemplate?.tag, "未分类"),
+      tag: safeText(planTagSelectInput?.value || selectedTemplate?.tag, "未分类"),
     };
     if (!payload.title || payload.duration <= 0) {
       flashStatus("请填写完整计划信息");
@@ -1342,13 +2022,15 @@ function wireEvents() {
       if (!target) {
         return;
       }
-      Object.assign(target, payload, {updatedAt: now});
+      Object.assign(target, payload, {updatedAt: now, isDeleted: false, deletedAt: null});
       flashStatus("计划已更新");
     } else {
       state.plans.push({
         id: uid("plan"),
         ...payload,
         progressByDate: {},
+        isDeleted: false,
+        deletedAt: null,
         createdAt: now,
         updatedAt: now,
       });
@@ -1363,12 +2045,12 @@ function wireEvents() {
     if (!state.editingPlanId) {
       return;
     }
-    state.plans = state.plans.filter((item) => item.id !== state.editingPlanId);
+    const deletedCount = markPlansDeleted([state.editingPlanId]);
     state.editingPlanId = "";
     saveState();
     refreshBoard();
     closeAllDrawers();
-    flashStatus("计划已删除");
+    flashStatus(deletedCount > 0 ? "计划已移除" : "计划不存在");
   });
 
   detailSetTodoBtn.addEventListener("click", () => {
@@ -1427,22 +2109,48 @@ function initializeThemeAndUserMenu() {
     window.__readingTheme.initThemeToggle(themeToggleBtn, {
       onThemeChange: (theme) => {
         flashStatus(theme === "dark" ? "已切换到暗色" : "已切换到浅色");
+        renderStats();
       },
     });
   }
   if (window.__readingUserMenu) {
     window.__readingUserMenu.initUserMenu({button: userMenuBtn, panel: userMenuPanel});
   }
+  window.addEventListener("reading-theme-change", () => {
+    renderStats();
+  });
+  window.addEventListener("resize", () => {
+    state.lineChart?.resize();
+    state.pieChart?.resize();
+  });
 }
 
-function initialize() {
-  loadState();
-  switchView(state.view);
-  refreshBoard();
+async function initialize() {
+  await loadState();
+  await loadTagOptions();
+
+  const now = new Date();
+  if (statsExportYearInput) {
+    statsExportYearInput.value = String(now.getFullYear());
+  }
+  if (statsExportMonthInput) {
+    statsExportMonthInput.value = String(now.getMonth() + 1);
+  }
+  if (statsExportWeekInput) {
+    statsExportWeekInput.value = "1";
+  }
+  syncExportInputVisibility();
+  renderTagSelectOptions();
+
   bindDynamicEvents();
   wireEvents();
   initializeThemeAndUserMenu();
+  switchView(state.view);
+  state.isLoaded = true;
   setStatus("就绪");
 }
 
-initialize();
+void initialize().catch((error) => {
+  console.error("tasks initialize failed:", error);
+  setStatus("初始化失败", false);
+});

@@ -2,6 +2,8 @@
 
 from datetime import datetime
 
+from typing import Any
+
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.domain.enums import ReadingMode
@@ -147,6 +149,19 @@ class DeleteLibraryBooksResponse(BaseModel):
     success: bool
     deleted_book_ids: list[str] = Field(default_factory=list)
     missing_book_ids: list[str] = Field(default_factory=list)
+
+
+class TaskCenterStateResponse(BaseModel):
+    state: dict[str, Any]
+    updated_at: datetime | None = None
+
+
+class TaskCenterStateUpdateRequest(BaseModel):
+    state: dict[str, Any]
+
+
+class TaskTagOptionsResponse(BaseModel):
+    tags: list[str]
 
 
 class ThreadMemoryResponse(BaseModel):

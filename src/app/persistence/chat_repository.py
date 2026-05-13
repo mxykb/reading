@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import copy
+import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from threading import RLock
@@ -116,6 +118,14 @@ class ChatTurnRecord:
     created_at: datetime
 
 
+@dataclass(frozen=True)
+class TaskCenterStateRecord:
+    user_id: str
+    state: dict[str, Any]
+    created_at: datetime
+    updated_at: datetime
+
+
 class ChatRepository(Protocol):
     def get_default_user(self) -> UserRecord:
         ...
@@ -221,6 +231,17 @@ class ChatRepository(Protocol):
     def deactivate_user(self, *, user_id: str) -> bool:
         ...
 
+    def get_task_center_state(self, *, user_id: str) -> TaskCenterStateRecord | None:
+        ...
+
+    def upsert_task_center_state(
+        self,
+        *,
+        user_id: str,
+        state: dict[str, Any],
+    ) -> TaskCenterStateRecord:
+        ...
+
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
@@ -247,6 +268,7 @@ class InMemoryChatRepository(ChatRepository):
         self._users: dict[str, UserRecord] = {self.default_user.id: self.default_user}
         self._auth_accounts: dict[str, UserAuthAccountRecord] = {}
         self._user_settings: dict[str, UserSettingsRecord] = {}
+        self._task_center_states: dict[str, TaskCenterStateRecord] = {}
         self._sessions: dict[str, ChatSessionRecord] = {}
         self._deleted_sessions: dict[str, datetime] = {}
         self._messages: dict[str, list[ChatMessageRecord]] = {}
@@ -497,10 +519,46 @@ class InMemoryChatRepository(ChatRepository):
             for email in expired_emails:
                 self._auth_accounts.pop(email, None)
             self._user_settings.pop(user_id, None)
+            self._task_center_states.pop(user_id, None)
             for session_id, session in list(self._sessions.items()):
                 if session.user_id == user_id:
                     self._deleted_sessions[session_id] = utcnow()
             return True
+
+    def get_task_center_state(self, *, user_id: str) -> TaskCenterStateRecord | None:
+        with self._lock:
+            record = self._task_center_states.get(user_id)
+            if record is None:
+                return None
+            return TaskCenterStateRecord(
+                user_id=record.user_id,
+                state=copy.deepcopy(record.state),
+                created_at=record.created_at,
+                updated_at=record.updated_at,
+            )
+
+    def upsert_task_center_state(
+        self,
+        *,
+        user_id: str,
+        state: dict[str, Any],
+    ) -> TaskCenterStateRecord:
+        with self._lock:
+            now = utcnow()
+            existing = self._task_center_states.get(user_id)
+            record = TaskCenterStateRecord(
+                user_id=user_id,
+                state=copy.deepcopy(state),
+                created_at=existing.created_at if existing else now,
+                updated_at=now,
+            )
+            self._task_center_states[user_id] = record
+            return TaskCenterStateRecord(
+                user_id=record.user_id,
+                state=copy.deepcopy(record.state),
+                created_at=record.created_at,
+                updated_at=record.updated_at,
+            )
 
     def list_admin_user_summaries(self) -> list[AdminUserSummaryRecord]:
         with self._lock:
@@ -737,6 +795,17 @@ class MySQLChatRepository(ChatRepository):
                               INDEX idx_chat_messages_session_time (session_id, created_at),
                               INDEX idx_chat_messages_user_time (user_id, created_at),
                               CONSTRAINT fk_chat_messages_session FOREIGN KEY (session_id) REFERENCES chat_sessions(id)
+                            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                            """
+                        )
+                        cursor.execute(
+                            """
+                            CREATE TABLE IF NOT EXISTS user_task_center_states (
+                              user_id VARCHAR(64) PRIMARY KEY,
+                              state_json LONGTEXT NOT NULL,
+                              created_at DATETIME(6) NOT NULL,
+                              updated_at DATETIME(6) NOT NULL,
+                              CONSTRAINT fk_user_task_center_states_user FOREIGN KEY (user_id) REFERENCES users(id)
                             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                             """
                         )
@@ -1381,6 +1450,62 @@ class MySQLChatRepository(ChatRepository):
                     (now, now, user_id),
                 )
         return True
+
+    def get_task_center_state(self, *, user_id: str) -> TaskCenterStateRecord | None:
+        self._initialize()
+        with self._connect(database=self.database) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT user_id, state_json, created_at, updated_at
+                    FROM user_task_center_states
+                    WHERE user_id = %s
+                    """,
+                    (user_id,),
+                )
+                row = cursor.fetchone()
+        if not row:
+            return None
+        try:
+            state_payload = json.loads(row.get("state_json") or "{}")
+        except json.JSONDecodeError:
+            logger.warning("任务中心状态 JSON 解析失败，回退为空对象：用户：%s", user_id)
+            state_payload = {}
+        if not isinstance(state_payload, dict):
+            state_payload = {}
+        return TaskCenterStateRecord(
+            user_id=row["user_id"],
+            state=state_payload,
+            created_at=self._as_aware(row["created_at"]) or utcnow(),
+            updated_at=self._as_aware(row["updated_at"]) or utcnow(),
+        )
+
+    def upsert_task_center_state(
+        self,
+        *,
+        user_id: str,
+        state: dict[str, Any],
+    ) -> TaskCenterStateRecord:
+        self._initialize()
+        payload = state if isinstance(state, dict) else {}
+        state_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        now = utcnow().replace(tzinfo=None)
+        with self._connect(database=self.database) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO user_task_center_states (user_id, state_json, created_at, updated_at)
+                    VALUES (%s, %s, %s, %s)
+                    ON DUPLICATE KEY UPDATE
+                      state_json = VALUES(state_json),
+                      updated_at = VALUES(updated_at)
+                    """,
+                    (user_id, state_json, now, now),
+                )
+        saved = self.get_task_center_state(user_id=user_id)
+        if saved is None:
+            raise ValueError("task center state not found after save")
+        return saved
 
     def list_admin_user_summaries(self) -> list[AdminUserSummaryRecord]:
         self._initialize()

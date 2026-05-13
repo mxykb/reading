@@ -243,6 +243,11 @@ def test_frontend_login_page_and_assets() -> None:
     assert 'id="tasks-priority-bars"' in tasks_page.text
     assert 'id="tasks-stats-line-chart"' in tasks_page.text
     assert 'id="tasks-stats-pie-chart"' in tasks_page.text
+    assert 'id="tasks-today-sort"' in tasks_page.text
+    assert 'id="tasks-stats-export-pdf-btn"' in tasks_page.text
+    assert 'id="tasks-stats-export-range"' in tasks_page.text
+    assert 'id="tasks-template-tag-select"' in tasks_page.text
+    assert 'id="tasks-plan-tag-select"' in tasks_page.text
     assert 'id="tasks-calendar-drawer"' in tasks_page.text
     assert 'id="tasks-detail-drawer"' in tasks_page.text
     assert 'id="tasks-template-drawer"' in tasks_page.text
@@ -335,7 +340,8 @@ def test_frontend_login_page_and_assets() -> None:
     tasks_script = client.get("/assets/tasks.js")
     assert tasks_script.status_code == 200
     assert 'const HELP_MANUAL_ENDPOINT = "/help/user-manual"' in tasks_script.text
-    assert 'const TASKS_STORAGE_KEY = "reading-task-center-v2"' in tasks_script.text
+    assert 'const TASKS_STATE_ENDPOINT = "/tasks/state"' in tasks_script.text
+    assert 'const TASK_TAG_OPTIONS_ENDPOINT = "/tasks/tag-options"' in tasks_script.text
     assert "function switchView(view)" in tasks_script.text
     assert 'openDrawer("calendar")' in tasks_script.text
     assert "function renderCalendar()" in tasks_script.text
@@ -343,6 +349,7 @@ def test_frontend_login_page_and_assets() -> None:
     assert "function openPlanDrawer(planId = \"\")" in tasks_script.text
     assert "function openTaskDetail(planId, dayKey)" in tasks_script.text
     assert "function renderStats()" in tasks_script.text
+    assert "function exportStatsPdf()" in tasks_script.text
     assert "loadHelpManualContent" in tasks_script.text
 
     user_menu_script = client.get("/assets/user-menu.js")

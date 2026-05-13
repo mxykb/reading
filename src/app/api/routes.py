@@ -5,6 +5,7 @@ from collections.abc import Callable
 from pathlib import Path
 from secrets import token_urlsafe
 from time import time
+from typing import Any
 from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Request, UploadFile, WebSocket
@@ -47,6 +48,9 @@ from app.api.schemas import (
     PasswordOnlyLoginRequest,
     RegisterRequest,
     SendVerificationCodeRequest,
+    TaskCenterStateResponse,
+    TaskCenterStateUpdateRequest,
+    TaskTagOptionsResponse,
     ThreadCardsResponse,
     ThreadListResponse,
     ThreadMessagesResponse,
@@ -89,6 +93,68 @@ ADMIN_TICKET_TTL_SECONDS = 300
 ADMIN_GATE_TTL_SECONDS = 300
 AUTH_SESSION_KEY = "authenticated"
 AUTH_USER_ID_SESSION_KEY = "authenticated_user_id"
+TASK_TAG_OPTIONS = [
+    "读书",
+    "精读",
+    "泛读",
+    "写作",
+    "复盘",
+    "总结",
+    "思考",
+    "笔记",
+    "摘录",
+    "背诵",
+    "练字",
+    "学习",
+    "课程",
+    "考试",
+    "项目",
+    "工作",
+    "会议",
+    "沟通",
+    "计划",
+    "整理",
+    "收纳",
+    "家务",
+    "做饭",
+    "采购",
+    "财务",
+    "记账",
+    "理财",
+    "运动",
+    "跑步",
+    "散步",
+    "骑行",
+    "力量训练",
+    "拉伸",
+    "瑜伽",
+    "冥想",
+    "呼吸训练",
+    "休息",
+    "午休",
+    "睡眠",
+    "早起",
+    "早睡",
+    "健康",
+    "体检",
+    "饮食",
+    "喝水",
+    "社交",
+    "亲子",
+    "家庭",
+    "旅行",
+    "兴趣",
+    "音乐",
+    "绘画",
+    "摄影",
+    "园艺",
+    "清洁",
+    "断舍离",
+    "灵感",
+    "创作",
+    "自我成长",
+    "情绪管理",
+]
 
 
 def _request_id(request: Request) -> str:
@@ -118,6 +184,34 @@ def _current_user_response(payload: dict) -> CurrentUserResponse:
 
 def _settings_response(payload: dict) -> UserSettingsResponse:
     return UserSettingsResponse.model_validate(payload)
+
+
+def _normalize_task_center_state(raw_state: Any) -> dict[str, Any]:
+    if not isinstance(raw_state, dict):
+        return {}
+
+    allowed_top_level = {
+        "view",
+        "todaySort",
+        "selectedDate",
+        "calendarYear",
+        "calendarMonth",
+        "templates",
+        "plans",
+        "selectedPlanIds",
+        "planSelectionMode",
+    }
+    state = {key: raw_state.get(key) for key in allowed_top_level if key in raw_state}
+    templates = state.get("templates")
+    plans = state.get("plans")
+    selected_plan_ids = state.get("selectedPlanIds")
+    if not isinstance(templates, list):
+        state["templates"] = []
+    if not isinstance(plans, list):
+        state["plans"] = []
+    if not isinstance(selected_plan_ids, list):
+        state["selectedPlanIds"] = []
+    return state
 
 
 def _session_response(session) -> ChatSessionResponse:
@@ -632,6 +726,43 @@ def tasks_page(request: Request, auth: AuthSettings = Depends(get_auth_settings)
         _client_host(request),
     )
     return FileResponse(TASKS_FILE)
+
+
+@router.get("/tasks/tag-options", response_model=TaskTagOptionsResponse)
+def task_tag_options(
+    request: Request,
+    _: UserRecord = Depends(require_current_user),
+) -> TaskTagOptionsResponse:
+    logger.info("返回任务标签候选列表：请求ID：%s", _request_id(request))
+    return TaskTagOptionsResponse(tags=TASK_TAG_OPTIONS)
+
+
+@router.get("/tasks/state", response_model=TaskCenterStateResponse)
+def get_task_center_state(
+    request: Request,
+    service: ReadingService = Depends(get_service),
+    user: UserRecord = Depends(require_current_user),
+) -> TaskCenterStateResponse:
+    record = service.chat_repository.get_task_center_state(user_id=user.id)
+    if record is None:
+        return TaskCenterStateResponse(state={}, updated_at=None)
+    return TaskCenterStateResponse(state=record.state, updated_at=record.updated_at)
+
+
+@router.put("/tasks/state", response_model=TaskCenterStateResponse)
+def save_task_center_state(
+    payload: TaskCenterStateUpdateRequest,
+    request: Request,
+    service: ReadingService = Depends(get_service),
+    user: UserRecord = Depends(require_current_user),
+) -> TaskCenterStateResponse:
+    normalized_state = _normalize_task_center_state(payload.state)
+    saved = service.chat_repository.upsert_task_center_state(
+        user_id=user.id,
+        state=normalized_state,
+    )
+    logger.info("保存任务中心状态：请求ID：%s 用户：%s", _request_id(request), user.id)
+    return TaskCenterStateResponse(state=saved.state, updated_at=saved.updated_at)
 
 
 @router.get("/storage/object/{object_name:path}", include_in_schema=False)

@@ -62,6 +62,15 @@
 
 ## 处理记录
 
+### 2026-05-13 - 任务中心收口优化（侧栏布局/假删除/MySQL持久化/统计导出）
+
+- 分支：`codex/windows-local-deployment`
+- 请求：继续完成任务中心优化，重点修复侧边栏布局、任务计划假删除、全部任务数据落 MySQL、50+ 标签下拉、统计图升级与 PDF 导出，并更新用户手册任务计划配图。
+- 背景：上一轮任务中心功能已具备三栏主结构，但前端仍有未收尾项（局部布局、local 持久化残留、统计展示维度不足、文档未补任务计划截图）。
+- 改动：后端在 `src/app/persistence/chat_repository.py` 新增任务中心状态存取（InMemory/MySQL 双实现），在 `src/app/api/routes.py` 与 `src/app/api/schemas.py` 增加 `/tasks/state` 与 `/tasks/tag-options` 契约并补充状态字段规范；前端在 `src/app/web/assets/tasks.js` 改为后端状态持久化、实现计划假删除、今日排序筛选、标签下拉联动、ECharts 多曲线统计、已完成/未完成双构成饼图与按年/月/周 PDF 导出，在 `src/app/web/assets/styles.css` 修复侧边栏表单与抽屉布局并补充新控件样式，在 `src/app/web/tasks.html` 补齐统计导出与标签选择控件；同步更新 `tests/test_frontend.py` 静态契约断言；更新 `docs/user-manual.md` 并新增 `docs/images/user-manual/tasks-plan.png`。
+- 验证：运行 `node --check src/app/web/assets/tasks.js`、`python -m py_compile src/app/api/routes.py src/app/api/schemas.py src/app/persistence/chat_repository.py`、`uv run --no-sync pytest -q tests/test_frontend.py`、`uv run --no-sync pytest -q tests/test_api.py tests/test_user_settings.py tests/test_user_sessions.py`，均通过。
+- 后续：任务中心统计图和导出能力已落地；若后续需要更细粒度维度（例如跨月同比、模板级燃尽图），建议在现有 `/tasks/state` 数据结构上扩展后端聚合接口而非前端重复计算。
+
 ### 2026-05-13 - 任务中心视觉升级与真实数据收口（Stitch 13610934974828210107）
 
 - 分支：`codex/windows-local-deployment`
