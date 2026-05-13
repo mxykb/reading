@@ -12,6 +12,10 @@
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;600&display=swap"
       rel="stylesheet"
     />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+      rel="stylesheet"
+    />
     <script src="/assets/theme.js"></script>
     <link rel="stylesheet" href="/assets/theme-tokens.css" />
     <link rel="stylesheet" href="/assets/styles.css" />
@@ -42,7 +46,7 @@
             <p class="eyebrow">任务中心</p>
             <div>
               <h2>把阅读目标变成可执行计划</h2>
-              <p>在这里设置任务模板、安排计划、查看日历和今日进度，并按阶段复盘完成情况。</p>
+              <p>时间会记录你的成长，节奏会见证你的专注。</p>
             </div>
           </section>
 
@@ -193,7 +197,7 @@
               <div class="tasks-view-head">
                 <p class="eyebrow">日历视图</p>
                 <h3>按日期查看任务分布</h3>
-                <p class="tasks-muted-line">点击某一天，在右侧展开当天任务明细。</p>
+                <p class="tasks-muted-line">把每一次投入，种进日历的星光里。</p>
               </div>
 
               <div class="tasks-panel tasks-calendar-panel">
@@ -222,7 +226,7 @@
               <div class="tasks-view-head">
                 <p class="eyebrow">任务模板</p>
                 <h3>管理可复用的任务模板</h3>
-                <p class="tasks-muted-line">模板支持标题、优先级、持续时间、标签、颜色、备注和图标。</p>
+                <p class="tasks-muted-line">把好习惯打磨成模板，让开始变得更轻。</p>
               </div>
 
               <div class="tasks-panel">
@@ -238,13 +242,17 @@
               <div class="tasks-view-head">
                 <p class="eyebrow">任务计划</p>
                 <h3>安排排期并追踪单个任务</h3>
-                <p class="tasks-muted-line">点击计划项可查看详情，右侧滑出面板可新建和编辑计划。</p>
+                <p class="tasks-muted-line">把目标写进时间表，剩下交给行动。</p>
               </div>
 
               <div class="tasks-panel">
                 <div class="tasks-panel-head">
                   <h4>当前排期</h4>
-                  <button id="tasks-plan-create-btn" type="button" class="primary-action">安排计划</button>
+                  <div class="tasks-plan-toolbar">
+                    <button id="tasks-plan-selection-btn" type="button" class="secondary-action">批量选择</button>
+                    <button id="tasks-plan-batch-delete-btn" type="button" class="danger-action" hidden>删除选中</button>
+                    <button id="tasks-plan-create-btn" type="button" class="primary-action">安排计划</button>
+                  </div>
                 </div>
                 <div id="tasks-plan-list" class="tasks-list"></div>
               </div>
@@ -254,7 +262,7 @@
               <div class="tasks-view-head">
                 <p class="eyebrow">任务统计</p>
                 <h3>查看执行结果与节奏</h3>
-                <p class="tasks-muted-line">基于模板与计划自动计算完成率、时长和优先级分布。</p>
+                <p class="tasks-muted-line">每一次坚持，都会变成可见的曲线。</p>
               </div>
 
               <div class="tasks-metric-grid">
@@ -281,6 +289,21 @@
                 </div>
                 <div id="tasks-priority-bars" class="tasks-priority-bars"></div>
               </div>
+
+              <div class="tasks-stats-visual-grid">
+                <section class="tasks-panel">
+                  <div class="tasks-panel-head">
+                    <h4>近七日完成曲线</h4>
+                  </div>
+                  <div id="tasks-stats-line-chart" class="tasks-line-chart"></div>
+                </section>
+                <section class="tasks-panel">
+                  <div class="tasks-panel-head">
+                    <h4>任务构成</h4>
+                  </div>
+                  <div id="tasks-stats-pie-chart" class="tasks-pie-chart"></div>
+                </section>
+              </div>
             </section>
           </div>
         </section>
@@ -300,6 +323,30 @@
       <div class="tasks-side-drawer-body">
         <p id="tasks-calendar-drawer-summary" class="tasks-muted-line">-</p>
         <div id="tasks-calendar-day-list" class="tasks-list"></div>
+      </div>
+    </aside>
+
+    <aside id="tasks-detail-drawer" class="tasks-side-drawer" hidden aria-label="任务详情">
+      <header class="tasks-side-drawer-head">
+        <div>
+          <p class="eyebrow">任务详情</p>
+          <h3 id="tasks-detail-title">-</h3>
+        </div>
+        <button id="tasks-detail-drawer-close" type="button" class="quiet-button">关闭</button>
+      </header>
+      <div class="tasks-side-drawer-body">
+        <p id="tasks-detail-meta" class="tasks-muted-line">-</p>
+        <p id="tasks-detail-note" class="tasks-detail-note">-</p>
+        <div class="tasks-detail-status">
+          <p class="eyebrow">今日状态</p>
+          <div id="tasks-detail-status-pill" class="tasks-status-badge is-todo">TODO</div>
+        </div>
+        <div class="tasks-detail-actions">
+          <button id="tasks-detail-set-todo" type="button" class="secondary-action">未开始</button>
+          <button id="tasks-detail-set-progress" type="button" class="secondary-action">进行中</button>
+          <button id="tasks-detail-set-done" type="button" class="secondary-action">已完成</button>
+          <button id="tasks-detail-open-plan" type="button" class="primary-action">打开计划详情</button>
+        </div>
       </div>
     </aside>
 
@@ -338,7 +385,8 @@
         </label>
         <label>
           <span>图标</span>
-          <input id="tasks-template-icon" type="text" maxlength="8" placeholder="例如：📘" />
+          <input id="tasks-template-icon" type="hidden" />
+          <div id="tasks-template-icon-picker" class="tasks-icon-picker"></div>
         </label>
         <label>
           <span>备注</span>
@@ -405,7 +453,7 @@
         </label>
         <label>
           <span>图标</span>
-          <input id="tasks-plan-icon" type="text" maxlength="8" placeholder="例如：📌" />
+          <select id="tasks-plan-icon"></select>
         </label>
         <label>
           <span>备注</span>

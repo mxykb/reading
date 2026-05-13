@@ -1,6 +1,7 @@
 const HELP_MANUAL_ENDPOINT = "/help/user-manual";
-const TASKS_STORAGE_KEY = "reading-task-center-v1";
+const TASKS_STORAGE_KEY = "reading-task-center-v2";
 const STATUS_RESET_MS = 2200;
+const MAX_CALENDAR_DOTS = 4;
 
 const requestStatus = document.getElementById("tasks-request-status");
 const themeToggleBtn = document.getElementById("tasks-theme-toggle-btn");
@@ -46,11 +47,15 @@ const templateCreateBtn = document.getElementById("tasks-template-create-btn");
 const templateList = document.getElementById("tasks-template-list");
 const planCreateBtn = document.getElementById("tasks-plan-create-btn");
 const planList = document.getElementById("tasks-plan-list");
+const planSelectionBtn = document.getElementById("tasks-plan-selection-btn");
+const planBatchDeleteBtn = document.getElementById("tasks-plan-batch-delete-btn");
 
 const statsTotalPlans = document.getElementById("tasks-stats-total-plans");
 const statsTotalTemplates = document.getElementById("tasks-stats-total-templates");
 const statsTotalMinutes = document.getElementById("tasks-stats-total-minutes");
 const priorityBars = document.getElementById("tasks-priority-bars");
+const statsLineChart = document.getElementById("tasks-stats-line-chart");
+const statsPieChart = document.getElementById("tasks-stats-pie-chart");
 
 const drawerBackdrop = document.getElementById("tasks-drawer-backdrop");
 const calendarDrawer = document.getElementById("tasks-calendar-drawer");
@@ -58,6 +63,17 @@ const calendarDrawerClose = document.getElementById("tasks-calendar-drawer-close
 const calendarDrawerTitle = document.getElementById("tasks-calendar-drawer-title");
 const calendarDrawerSummary = document.getElementById("tasks-calendar-drawer-summary");
 const calendarDayList = document.getElementById("tasks-calendar-day-list");
+
+const detailDrawer = document.getElementById("tasks-detail-drawer");
+const detailDrawerClose = document.getElementById("tasks-detail-drawer-close");
+const detailTitle = document.getElementById("tasks-detail-title");
+const detailMeta = document.getElementById("tasks-detail-meta");
+const detailNote = document.getElementById("tasks-detail-note");
+const detailStatusPill = document.getElementById("tasks-detail-status-pill");
+const detailSetTodoBtn = document.getElementById("tasks-detail-set-todo");
+const detailSetProgressBtn = document.getElementById("tasks-detail-set-progress");
+const detailSetDoneBtn = document.getElementById("tasks-detail-set-done");
+const detailOpenPlanBtn = document.getElementById("tasks-detail-open-plan");
 
 const templateDrawer = document.getElementById("tasks-template-drawer");
 const templateDrawerTitle = document.getElementById("tasks-template-drawer-title");
@@ -69,6 +85,7 @@ const templateDurationInput = document.getElementById("tasks-template-duration")
 const templateTagInput = document.getElementById("tasks-template-tag");
 const templateColorInput = document.getElementById("tasks-template-color");
 const templateIconInput = document.getElementById("tasks-template-icon");
+const templateIconPicker = document.getElementById("tasks-template-icon-picker");
 const templateNoteInput = document.getElementById("tasks-template-note");
 const templateDeleteBtn = document.getElementById("tasks-template-delete-btn");
 
@@ -88,6 +105,35 @@ const planIconInput = document.getElementById("tasks-plan-icon");
 const planNoteInput = document.getElementById("tasks-plan-note");
 const planDeleteBtn = document.getElementById("tasks-plan-delete-btn");
 
+const ICON_LIBRARY = [
+  {
+    group: "阅读",
+    icons: ["menu_book", "auto_stories", "library_books", "bookmark", "book_5"],
+  },
+  {
+    group: "写作",
+    icons: ["edit_note", "history_edu", "stylus_note", "description", "draw"],
+  },
+  {
+    group: "复盘",
+    icons: ["analytics", "fact_check", "find_in_page", "summarize", "checklist_rtl"],
+  },
+  {
+    group: "计划",
+    icons: ["calendar_month", "event", "schedule", "alarm", "task_alt"],
+  },
+  {
+    group: "专注",
+    icons: ["mindfulness", "bolt", "rocket_launch", "self_improvement", "timer"],
+  },
+];
+
+const PRIORITY_META = {
+  high: {label: "HIGH", display: "高优先级"},
+  medium: {label: "MEDIUM", display: "中优先级"},
+  low: {label: "LOW", display: "低优先级"},
+};
+
 const state = {
   view: "today",
   selectedDate: dateKey(new Date()),
@@ -97,6 +143,9 @@ const state = {
   plans: [],
   editingTemplateId: "",
   editingPlanId: "",
+  planSelectionMode: false,
+  selectedPlanIds: new Set(),
+  detailTask: null,
   helpManualLoaded: false,
   helpManualLoadPromise: null,
   statusText: requestStatus.textContent || "就绪",
@@ -116,9 +165,14 @@ function parseDateKey(key) {
   return new Date(`${key}T00:00:00`);
 }
 
-function toLocalDateTimeInputValue(date) {
+function toLocalDateInputValue(date) {
   const pad = (value) => String(value).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function toTimeInputValue(date) {
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 function formatDateLabel(key) {
@@ -151,16 +205,36 @@ function safeText(value, fallback = "-") {
   return text || fallback;
 }
 
+function safeColor(value, fallback = "#7c7b80") {
+  const text = safeText(value, fallback);
+  if (/^#[0-9a-fA-F]{6}$/.test(text)) {
+    return text;
+  }
+  return fallback;
+}
+
 function priorityLabel(priority) {
-  if (priority === "high") return "高";
-  if (priority === "low") return "低";
-  return "中";
+  if (priority === "high") return PRIORITY_META.high.label;
+  if (priority === "low") return PRIORITY_META.low.label;
+  return PRIORITY_META.medium.label;
+}
+
+function priorityDisplay(priority) {
+  if (priority === "high") return PRIORITY_META.high.display;
+  if (priority === "low") return PRIORITY_META.low.display;
+  return PRIORITY_META.medium.display;
 }
 
 function statusLabel(status) {
+  if (status === "done") return "DONE";
+  if (status === "in_progress") return "ACTIVE";
+  return "TODO";
+}
+
+function statusDisplay(status) {
   if (status === "done") return "已完成";
   if (status === "in_progress") return "进行中";
-  return "未完成";
+  return "未开始";
 }
 
 function priorityClass(priority) {
@@ -173,6 +247,18 @@ function statusClass(status) {
   if (status === "done") return "is-done";
   if (status === "in_progress") return "is-progress";
   return "is-todo";
+}
+
+function cycleLabel(cycle) {
+  if (cycle === "daily") return "每天";
+  if (cycle === "weekly") return "每周";
+  if (cycle === "monthly") return "每月";
+  return "仅一次";
+}
+
+function iconMarkup(iconName, ariaLabel = "任务图标") {
+  const name = safeText(iconName, "menu_book");
+  return `<span class="material-symbols-outlined tasks-ms-icon" aria-label="${ariaLabel}">${name}</span>`;
 }
 
 function setStatus(text, persist = true) {
@@ -194,16 +280,23 @@ function flashStatus(text) {
   }, STATUS_RESET_MS);
 }
 
-// 任务进度按“计划 x 日期”记录，支持一次性和周期任务在不同日期保持独立状态。
-function getPlanStatus(plan, dayKey) {
+function getTemplateById(templateId) {
+  return state.templates.find((item) => item.id === templateId) || null;
+}
+
+function getPlanById(planId) {
+  return state.plans.find((item) => item.id === planId) || null;
+}
+
+function getTaskStatus(plan, dayKey) {
   if (!plan.progressByDate) {
     return "todo";
   }
   return plan.progressByDate[dayKey] || "todo";
 }
 
-function setPlanStatus(planId, dayKey, status) {
-  const plan = state.plans.find((item) => item.id === planId);
+function setTaskStatus(planId, dayKey, status) {
+  const plan = getPlanById(planId);
   if (!plan) {
     return;
   }
@@ -219,6 +312,9 @@ function setPlanStatus(planId, dayKey, status) {
 function planOccursOnDate(plan, dayKey) {
   const target = parseDateKey(dayKey);
   const start = new Date(plan.startAt);
+  if (Number.isNaN(start.getTime())) {
+    return false;
+  }
   const startDay = new Date(start.getFullYear(), start.getMonth(), start.getDate());
   const targetDay = new Date(target.getFullYear(), target.getMonth(), target.getDate());
   if (targetDay < startDay) {
@@ -240,10 +336,16 @@ function planOccursOnDate(plan, dayKey) {
 function getTasksByDate(dayKey) {
   return state.plans
     .filter((plan) => planOccursOnDate(plan, dayKey))
-    .map((plan) => ({
-      ...plan,
-      status: getPlanStatus(plan, dayKey),
-    }))
+    .map((plan) => {
+      const template = getTemplateById(plan.templateId);
+      return {
+        ...plan,
+        tag: safeText(plan.tag, template?.tag || "未分类"),
+        color: safeColor(plan.color, template?.color || "#7c7b80"),
+        icon: safeText(plan.icon, template?.icon || "menu_book"),
+        status: getTaskStatus(plan, dayKey),
+      };
+    })
     .sort((left, right) => new Date(left.startAt).getTime() - new Date(right.startAt).getTime());
 }
 
@@ -260,109 +362,14 @@ function summarizeDay(dayKey) {
   return {tasks, done, inProgress, planned, completed};
 }
 
-function ensureStateDefaults() {
-  if (state.templates.length > 0 || state.plans.length > 0) {
-    return;
-  }
-  const now = new Date();
-  const today = dateKey(now);
-  const tomorrow = dateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
-  const templateA = {
-    id: uid("tpl"),
-    title: "章节精读",
-    priority: "high",
-    duration: 45,
-    tag: "阅读",
-    color: "#5f79d6",
-    icon: "📘",
-    note: "聚焦当前章节关键论点。",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
-  const templateB = {
-    id: uid("tpl"),
-    title: "读书笔记整理",
-    priority: "medium",
-    duration: 30,
-    tag: "整理",
-    color: "#4f9d68",
-    icon: "📝",
-    note: "提炼观点并补上个人判断。",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
-  const templateC = {
-    id: uid("tpl"),
-    title: "阶段复盘",
-    priority: "low",
-    duration: 20,
-    tag: "复盘",
-    color: "#c29b52",
-    icon: "🔎",
-    note: "回看近期会话和行动结果。",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
-  state.templates = [templateA, templateB, templateC];
-  state.plans = [
-    {
-      id: uid("plan"),
-      templateId: templateA.id,
-      title: "《置身事内》第五节精读",
-      startAt: `${today}T19:30`,
-      cycle: "once",
-      priority: "high",
-      duration: 50,
-      color: templateA.color,
-      icon: "📘",
-      note: "记录两个可复用模型。",
-      progressByDate: {[today]: "in_progress"},
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    },
-    {
-      id: uid("plan"),
-      templateId: templateB.id,
-      title: "整理读书笔记并同步归档",
-      startAt: `${today}T21:00`,
-      cycle: "daily",
-      priority: "medium",
-      duration: 30,
-      color: templateB.color,
-      icon: "📝",
-      note: "确保当天有完整结论。",
-      progressByDate: {[today]: "todo"},
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    },
-    {
-      id: uid("plan"),
-      templateId: templateC.id,
-      title: "明日阅读预排",
-      startAt: `${tomorrow}T08:30`,
-      cycle: "once",
-      priority: "low",
-      duration: 20,
-      color: templateC.color,
-      icon: "🔎",
-      note: "提前准备明日阅读路线。",
-      progressByDate: {},
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    },
-  ];
-}
-
 function loadState() {
   try {
     const raw = window.localStorage.getItem(TASKS_STORAGE_KEY);
     if (!raw) {
-      ensureStateDefaults();
       return;
     }
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") {
-      ensureStateDefaults();
       return;
     }
     state.templates = Array.isArray(parsed.templates) ? parsed.templates : [];
@@ -370,12 +377,17 @@ function loadState() {
     state.selectedDate = safeText(parsed.selectedDate, dateKey(new Date()));
     state.calendarYear = Number(parsed.calendarYear) || parseDateKey(state.selectedDate).getFullYear();
     state.calendarMonth = Number(parsed.calendarMonth);
+    state.view = safeText(parsed.view, "today");
     if (!Number.isInteger(state.calendarMonth) || state.calendarMonth < 0 || state.calendarMonth > 11) {
       state.calendarMonth = parseDateKey(state.selectedDate).getMonth();
     }
-    ensureStateDefaults();
+    if (!["today", "calendar", "templates", "plans", "stats"].includes(state.view)) {
+      state.view = "today";
+    }
+    const selectedPlanIds = Array.isArray(parsed.selectedPlanIds) ? parsed.selectedPlanIds : [];
+    state.selectedPlanIds = new Set(selectedPlanIds.map((item) => String(item)));
   } catch (_) {
-    ensureStateDefaults();
+    // ignore bad local data
   }
 }
 
@@ -389,10 +401,12 @@ function saveState() {
         selectedDate: state.selectedDate,
         calendarYear: state.calendarYear,
         calendarMonth: state.calendarMonth,
+        view: state.view,
+        selectedPlanIds: Array.from(state.selectedPlanIds),
       }),
     );
   } catch (_) {
-    // localStorage 不可用时保持内存态，不阻断交互。
+    // localStorage unavailable
   }
 }
 
@@ -411,27 +425,28 @@ function switchView(view) {
   } else {
     closeAllDrawers();
   }
+  saveState();
 }
 
 function closeAllDrawers() {
   state.activeDrawer = "";
   drawerBackdrop.hidden = true;
-  [calendarDrawer, templateDrawer, planDrawer].forEach((drawer) => {
+  [calendarDrawer, templateDrawer, planDrawer, detailDrawer].forEach((drawer) => {
     drawer.hidden = true;
   });
 }
 
 function openDrawer(name) {
   closeAllDrawers();
-  let showBackdrop = false;
+  const showBackdrop = name === "template";
   if (name === "calendar") {
     calendarDrawer.hidden = false;
   } else if (name === "template") {
     templateDrawer.hidden = false;
-    showBackdrop = true;
   } else if (name === "plan") {
     planDrawer.hidden = false;
-    showBackdrop = true;
+  } else if (name === "detail") {
+    detailDrawer.hidden = false;
   }
   state.activeDrawer = name;
   drawerBackdrop.hidden = !showBackdrop;
@@ -464,30 +479,36 @@ function renderTodayView() {
 
   todayList.innerHTML = "";
   if (summary.tasks.length === 0) {
-    todayList.innerHTML = '<p class="empty-text">今天还没有任务计划，先去“任务计划”安排一项吧。</p>';
+    todayList.innerHTML = '<p class="empty-text">今天还没有计划，给自己安排一个专注时刻吧。</p>';
     return;
   }
 
   const fragment = document.createDocumentFragment();
   summary.tasks.forEach((task) => {
     const item = document.createElement("article");
-    item.className = `tasks-item ${statusClass(task.status)}`;
+    item.className = `tasks-task-card ${statusClass(task.status)}`;
+    item.dataset.taskOpen = task.id;
+    item.dataset.taskDay = today;
     item.innerHTML = `
-      <div class="tasks-item-main">
-        <div class="tasks-item-title-row">
-          <span class="tasks-dot" style="background:${safeText(task.color, "#7c7b80")}"></span>
-          <h5>${safeText(task.icon, "•")} ${safeText(task.title)}</h5>
-        </div>
-        <p class="tasks-item-meta">${priorityLabel(task.priority)}优先级 · ${safeText(task.tag, "未分类")} · ${task.duration} 分钟 · ${formatDateTime(task.startAt)}</p>
-        <p class="tasks-item-note">${safeText(task.note, "暂无备注")}</p>
+      <div class="tasks-task-leading">
+        <button type="button" class="tasks-task-check" data-task-open="${task.id}" data-task-day="${today}">
+          ${task.status === "done" ? '<span class="material-symbols-outlined">check</span>' : ""}
+          ${task.status === "in_progress" ? '<span class="tasks-task-pulse"></span>' : ""}
+        </button>
       </div>
-      <div class="tasks-item-side">
-        <span class="tasks-status-badge ${statusClass(task.status)}">${statusLabel(task.status)}</span>
-        <div class="tasks-status-actions">
-          <button type="button" class="secondary-action" data-plan-id="${task.id}" data-status="todo">未完成</button>
-          <button type="button" class="secondary-action" data-plan-id="${task.id}" data-status="in_progress">进行中</button>
-          <button type="button" class="secondary-action" data-plan-id="${task.id}" data-status="done">已完成</button>
+      <div class="tasks-task-main">
+        <div class="tasks-task-topline">
+          <span class="tasks-priority-chip ${priorityClass(task.priority)}">${priorityLabel(task.priority)}</span>
+          <span class="tasks-task-tag">${safeText(task.tag, "阅读")}</span>
         </div>
+        <h5 class="${task.status === "done" ? "is-strike" : ""}">
+          ${iconMarkup(task.icon)}
+          <span>${safeText(task.title)}</span>
+        </h5>
+        <p class="tasks-item-meta">${task.duration} 分钟 · ${formatDateTime(task.startAt)}</p>
+      </div>
+      <div class="tasks-task-side">
+        <span class="tasks-status-word ${statusClass(task.status)}">${statusLabel(task.status)}</span>
       </div>
     `;
     fragment.appendChild(item);
@@ -511,10 +532,12 @@ function renderCalendar() {
   const todayKey = dateKey(new Date());
   for (let day = 1; day <= days; day += 1) {
     const key = dateKey(new Date(state.calendarYear, state.calendarMonth, day));
-    const summary = summarizeDay(key);
-    const done = summary.tasks.filter((item) => item.status === "done").length;
-    const progress = summary.tasks.filter((item) => item.status === "in_progress").length;
-    const todo = summary.tasks.length - done - progress;
+    const tasks = getTasksByDate(key);
+    const dots = tasks
+      .slice(0, MAX_CALENDAR_DOTS)
+      .map((task) => `<i class="tasks-day-dot" style="background:${safeColor(task.color)}"></i>`)
+      .join("");
+    const more = tasks.length > MAX_CALENDAR_DOTS ? `<span class="tasks-day-more">+${tasks.length - MAX_CALENDAR_DOTS}</span>` : "";
 
     const cell = document.createElement("button");
     cell.type = "button";
@@ -524,11 +547,7 @@ function renderCalendar() {
     cell.dataset.day = key;
     cell.innerHTML = `
       <span class="tasks-calendar-day-number">${day}</span>
-      <span class="tasks-calendar-day-dots">
-        ${todo > 0 ? '<i class="tasks-day-dot is-todo"></i>' : ""}
-        ${progress > 0 ? '<i class="tasks-day-dot is-progress"></i>' : ""}
-        ${done > 0 ? '<i class="tasks-day-dot is-done"></i>' : ""}
-      </span>
+      <span class="tasks-calendar-day-dots">${dots}${more}</span>
     `;
     calendarGrid.appendChild(cell);
   }
@@ -537,24 +556,24 @@ function renderCalendar() {
 function renderCalendarDrawer() {
   const summary = summarizeDay(state.selectedDate);
   calendarDrawerTitle.textContent = formatDateLabel(state.selectedDate);
-  calendarDrawerSummary.textContent = `共 ${summary.tasks.length} 项，已完成 ${summary.done} 项，进行中 ${summary.inProgress} 项。`;
+  calendarDrawerSummary.textContent = `共 ${summary.tasks.length} 项 · 已完成 ${summary.done} 项 · 进行中 ${summary.inProgress} 项`;
   calendarDayList.innerHTML = "";
   if (summary.tasks.length === 0) {
-    calendarDayList.innerHTML = '<p class="empty-text">这一天没有安排任务。</p>';
+    calendarDayList.innerHTML = '<p class="empty-text">这一天留给了休息与酝酿。</p>';
     return;
   }
   const fragment = document.createDocumentFragment();
   summary.tasks.forEach((task) => {
     const item = document.createElement("article");
-    item.className = `tasks-item ${statusClass(task.status)}`;
+    item.className = `tasks-mini-card ${statusClass(task.status)}`;
     item.innerHTML = `
-      <div class="tasks-item-main">
-        <h5>${safeText(task.icon, "•")} ${safeText(task.title)}</h5>
-        <p class="tasks-item-meta">${formatDateTime(task.startAt)} · ${task.duration} 分钟 · ${priorityLabel(task.priority)}优先级</p>
-      </div>
-      <div class="tasks-item-side">
-        <span class="tasks-status-badge ${statusClass(task.status)}">${statusLabel(task.status)}</span>
-      </div>
+      <button type="button" class="tasks-mini-open" data-task-open="${task.id}" data-task-day="${state.selectedDate}">
+        <div class="tasks-mini-copy">
+          <h5>${iconMarkup(task.icon)} <span>${safeText(task.title)}</span></h5>
+          <p>${formatDateTime(task.startAt)} · ${task.duration} 分钟 · ${priorityLabel(task.priority)}</p>
+        </div>
+        <span class="tasks-status-word ${statusClass(task.status)}">${statusLabel(task.status)}</span>
+      </button>
     `;
     fragment.appendChild(item);
   });
@@ -564,23 +583,26 @@ function renderCalendarDrawer() {
 function renderTemplateList() {
   templateList.innerHTML = "";
   if (state.templates.length === 0) {
-    templateList.innerHTML = '<p class="empty-text">还没有模板，先创建一个。</p>';
+    templateList.innerHTML = '<p class="empty-text">还没有模板，先把你的第一条习惯写下来。</p>';
     return;
   }
   const fragment = document.createDocumentFragment();
   state.templates.forEach((template) => {
+    const usedCount = state.plans.filter((plan) => plan.templateId === template.id).length;
     const item = document.createElement("article");
     item.className = "tasks-template-card";
     item.innerHTML = `
       <div class="tasks-template-head">
-        <span class="tasks-dot" style="background:${safeText(template.color, "#7c7b80")}"></span>
-        <p class="tasks-template-priority ${priorityClass(template.priority)}">${priorityLabel(template.priority)}优先级</p>
+        <div class="tasks-template-icon" style="color:${safeColor(template.color)}">
+          ${iconMarkup(template.icon)}
+        </div>
+        <span class="tasks-priority-chip ${priorityClass(template.priority)}">${priorityLabel(template.priority)}</span>
       </div>
-      <h5>${safeText(template.icon, "•")} ${safeText(template.title)}</h5>
-      <p class="tasks-item-meta">${safeText(template.tag, "未分类")} · ${template.duration} 分钟</p>
-      <p class="tasks-item-note">${safeText(template.note, "暂无备注")}</p>
+      <h5>${safeText(template.title)}</h5>
+      <p class="tasks-item-meta">${safeText(template.tag, "未分类")} · ${template.duration} 分钟 · 已使用 ${usedCount} 次</p>
+      <p class="tasks-item-note">${safeText(template.note, "每一次复用，都是对目标的靠近。")}</p>
       <div class="tasks-template-actions">
-        <button type="button" class="secondary-action" data-template-edit="${template.id}">编辑</button>
+        <button type="button" class="secondary-action" data-template-edit="${template.id}">编辑模板</button>
       </div>
     `;
     fragment.appendChild(item);
@@ -611,50 +633,86 @@ function renderTemplateSelectOptions() {
   }
 }
 
+function renderPlanIconOptions() {
+  const current = safeText(planIconInput.value, "menu_book");
+  planIconInput.innerHTML = "";
+  const seen = new Set();
+  ICON_LIBRARY.forEach((group) => {
+    group.icons.forEach((iconName) => {
+      if (seen.has(iconName)) {
+        return;
+      }
+      seen.add(iconName);
+      const option = document.createElement("option");
+      option.value = iconName;
+      option.textContent = `${group.group} · ${iconName}`;
+      planIconInput.appendChild(option);
+    });
+  });
+  if (planIconInput.options.length === 0) {
+    const option = document.createElement("option");
+    option.value = "menu_book";
+    option.textContent = "阅读 · menu_book";
+    planIconInput.appendChild(option);
+  }
+  planIconInput.value = seen.has(current) ? current : "menu_book";
+}
+
+function renderPlanSelectionControls() {
+  if (!planSelectionBtn || !planBatchDeleteBtn) {
+    return;
+  }
+  planSelectionBtn.textContent = state.planSelectionMode ? "退出选择" : "批量选择";
+  const selectedCount = state.selectedPlanIds.size;
+  planBatchDeleteBtn.hidden = !state.planSelectionMode || selectedCount === 0;
+  if (!planBatchDeleteBtn.hidden) {
+    planBatchDeleteBtn.textContent = `删除选中（${selectedCount}）`;
+  }
+}
+
 function renderPlanList() {
   planList.innerHTML = "";
   if (state.plans.length === 0) {
-    planList.innerHTML = '<p class="empty-text">还没有任务计划，点击“安排计划”开始。</p>';
+    planList.innerHTML = '<p class="empty-text">还没有任务计划，先为自己安排一次深度投入。</p>';
+    renderPlanSelectionControls();
     return;
   }
   const sorted = [...state.plans].sort((left, right) => new Date(left.startAt).getTime() - new Date(right.startAt).getTime());
   const fragment = document.createDocumentFragment();
+  const todayKey = dateKey(new Date());
   sorted.forEach((plan) => {
-    const todayStatus = getPlanStatus(plan, dateKey(new Date()));
+    const template = getTemplateById(plan.templateId);
+    const currentStatus = getTaskStatus(plan, todayKey);
+    const isSelected = state.selectedPlanIds.has(plan.id);
     const item = document.createElement("article");
-    item.className = `tasks-item ${statusClass(todayStatus)}`;
+    item.className = `tasks-plan-card ${statusClass(currentStatus)} ${isSelected ? "is-selected" : ""}`;
+    item.dataset.planCard = plan.id;
     item.innerHTML = `
-      <div class="tasks-item-main">
-        <div class="tasks-item-title-row">
-          <span class="tasks-dot" style="background:${safeText(plan.color, "#7c7b80")}"></span>
-          <h5>${safeText(plan.icon, "•")} ${safeText(plan.title)}</h5>
+      <button type="button" class="tasks-plan-card-main" data-plan-card="${plan.id}">
+        <div class="tasks-plan-card-topline">
+          <span class="tasks-priority-chip ${priorityClass(plan.priority)}">${priorityLabel(plan.priority)}</span>
+          <span class="tasks-status-word ${statusClass(currentStatus)}">${statusLabel(currentStatus)}</span>
         </div>
-        <p class="tasks-item-meta">${formatDateTime(plan.startAt)} · ${cycleLabel(plan.cycle)} · ${plan.duration} 分钟 · ${priorityLabel(plan.priority)}优先级</p>
-        <p class="tasks-item-note">${safeText(plan.note, "暂无备注")}</p>
-      </div>
-      <div class="tasks-item-side">
-        <span class="tasks-status-badge ${statusClass(todayStatus)}">今日${statusLabel(todayStatus)}</span>
-        <button type="button" class="secondary-action" data-plan-edit="${plan.id}">查看 / 编辑</button>
+        <h5>${iconMarkup(safeText(plan.icon, template?.icon || "menu_book"))} <span>${safeText(plan.title)}</span></h5>
+        <p class="tasks-item-meta">
+          ${formatDateTime(plan.startAt)} · ${cycleLabel(plan.cycle)} · ${plan.duration} 分钟 · ${safeText(plan.tag, template?.tag || "未分类")}
+        </p>
+      </button>
+      <div class="tasks-plan-card-actions">
+        ${
+          state.planSelectionMode
+            ? `<button type="button" class="secondary-action tasks-plan-select-btn" data-plan-select="${plan.id}">${isSelected ? "已选中" : "选择"}</button>`
+            : '<button type="button" class="secondary-action" data-plan-edit="' + plan.id + '">查看 / 编辑</button>'
+        }
       </div>
     `;
     fragment.appendChild(item);
   });
   planList.appendChild(fragment);
+  renderPlanSelectionControls();
 }
 
-function cycleLabel(cycle) {
-  if (cycle === "daily") return "每天";
-  if (cycle === "weekly") return "每周";
-  if (cycle === "monthly") return "每月";
-  return "仅一次";
-}
-
-function renderStats() {
-  statsTotalPlans.textContent = String(state.plans.length);
-  statsTotalTemplates.textContent = String(state.templates.length);
-  const totalMinutes = state.plans.reduce((sum, plan) => sum + Number(plan.duration || 0), 0);
-  statsTotalMinutes.textContent = `${totalMinutes} 分钟`;
-
+function renderPriorityBars() {
   const counts = {high: 0, medium: 0, low: 0};
   state.plans.forEach((plan) => {
     if (plan.priority in counts) {
@@ -685,13 +743,137 @@ function renderStats() {
   });
 }
 
+function renderStatsLineChart() {
+  const dayKeys = [];
+  const values = [];
+  for (let index = 6; index >= 0; index -= 1) {
+    const date = new Date();
+    date.setDate(date.getDate() - index);
+    const key = dateKey(date);
+    dayKeys.push(key);
+    const summary = summarizeDay(key);
+    const total = summary.tasks.length;
+    const ratio = total === 0 ? 0 : Math.round((summary.done / total) * 100);
+    values.push(ratio);
+  }
+  const width = 520;
+  const height = 180;
+  const padding = 24;
+  const stepX = (width - padding * 2) / 6;
+  const points = values.map((value, index) => {
+    const x = padding + index * stepX;
+    const y = height - padding - (value / 100) * (height - padding * 2);
+    return {x, y, value};
+  });
+  const polyline = points.map((point) => `${point.x},${point.y}`).join(" ");
+  const markers = points
+    .map(
+      (point) => `
+      <circle cx="${point.x}" cy="${point.y}" r="4" class="tasks-line-dot"></circle>
+      <text x="${point.x}" y="${point.y - 10}" text-anchor="middle" class="tasks-line-value">${point.value}%</text>
+    `,
+    )
+    .join("");
+  const labels = dayKeys
+    .map((key, index) => {
+      const date = parseDateKey(key);
+      const label = `${date.getMonth() + 1}/${date.getDate()}`;
+      const x = padding + index * stepX;
+      return `<text x="${x}" y="${height - 4}" text-anchor="middle" class="tasks-line-label">${label}</text>`;
+    })
+    .join("");
+
+  statsLineChart.innerHTML = `
+    <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="近七日任务完成率折线图">
+      <line x1="${padding}" y1="${height - padding}" x2="${width - padding}" y2="${height - padding}" class="tasks-line-axis"></line>
+      <line x1="${padding}" y1="${padding}" x2="${padding}" y2="${height - padding}" class="tasks-line-axis"></line>
+      <polyline points="${polyline}" class="tasks-line-path"></polyline>
+      ${markers}
+      ${labels}
+    </svg>
+  `;
+}
+
+function renderStatsPieChart() {
+  const counts = {todo: 0, in_progress: 0, done: 0};
+  const today = dateKey(new Date());
+  state.plans.forEach((plan) => {
+    const status = getTaskStatus(plan, today);
+    if (status in counts) {
+      counts[status] += 1;
+    }
+  });
+  const total = Math.max(1, counts.todo + counts.in_progress + counts.done);
+  const doneDeg = Math.round((counts.done / total) * 360);
+  const progressDeg = Math.round((counts.in_progress / total) * 360);
+  const todoDeg = Math.max(0, 360 - doneDeg - progressDeg);
+
+  const conic = `conic-gradient(
+    #2f8d46 0deg ${doneDeg}deg,
+    #5f79d6 ${doneDeg}deg ${doneDeg + progressDeg}deg,
+    #9a9ba1 ${doneDeg + progressDeg}deg ${doneDeg + progressDeg + todoDeg}deg
+  )`;
+
+  statsPieChart.innerHTML = `
+    <div class="tasks-pie-wrap">
+      <div class="tasks-pie-ring" style="background:${conic}"></div>
+      <div class="tasks-pie-legend">
+        <div><i class="done"></i><span>DONE</span><strong>${counts.done}</strong></div>
+        <div><i class="progress"></i><span>ACTIVE</span><strong>${counts.in_progress}</strong></div>
+        <div><i class="todo"></i><span>TODO</span><strong>${counts.todo}</strong></div>
+      </div>
+    </div>
+  `;
+}
+
+function renderStats() {
+  statsTotalPlans.textContent = String(state.plans.length);
+  statsTotalTemplates.textContent = String(state.templates.length);
+  const totalMinutes = state.plans.reduce((sum, plan) => sum + Number(plan.duration || 0), 0);
+  statsTotalMinutes.textContent = `${totalMinutes} 分钟`;
+  renderPriorityBars();
+  renderStatsLineChart();
+  renderStatsPieChart();
+}
+
+function renderTemplateIconPicker(selectedIcon = "menu_book") {
+  templateIconPicker.innerHTML = "";
+  ICON_LIBRARY.forEach((group) => {
+    const groupNode = document.createElement("section");
+    groupNode.className = "tasks-icon-group";
+    const title = document.createElement("h6");
+    title.textContent = group.group;
+    groupNode.appendChild(title);
+
+    const grid = document.createElement("div");
+    grid.className = "tasks-icon-grid";
+    group.icons.forEach((iconName) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "tasks-icon-option";
+      if (iconName === selectedIcon) {
+        button.classList.add("is-active");
+      }
+      button.dataset.templateIconOption = iconName;
+      button.innerHTML = iconMarkup(iconName, `${group.group}图标`);
+      grid.appendChild(button);
+    });
+    groupNode.appendChild(grid);
+    templateIconPicker.appendChild(groupNode);
+  });
+}
+
 function refreshBoard() {
+  if (!state.planSelectionMode) {
+    state.selectedPlanIds.clear();
+  }
   renderQuickStats();
   renderTodayView();
   renderCalendar();
   renderCalendarDrawer();
   renderTemplateList();
   renderTemplateSelectOptions();
+  renderPlanIconOptions();
   renderPlanList();
   renderStats();
 }
@@ -705,56 +887,25 @@ function openTemplateDrawer(templateId = "") {
     templatePriorityInput.value = current.priority;
     templateDurationInput.value = String(current.duration);
     templateTagInput.value = safeText(current.tag, "");
-    templateColorInput.value = safeText(current.color, "#5f79d6");
-    templateIconInput.value = safeText(current.icon, "");
+    templateColorInput.value = safeColor(current.color, "#5f79d6");
+    templateIconInput.value = safeText(current.icon, "menu_book");
     templateNoteInput.value = safeText(current.note, "");
     templateDeleteBtn.hidden = false;
   } else {
     templateDrawerTitle.textContent = "新建模板";
     templateForm.reset();
-    templateColorInput.value = "#5f79d6";
     templatePriorityInput.value = "medium";
     templateDurationInput.value = "30";
+    templateColorInput.value = "#5f79d6";
+    templateIconInput.value = "menu_book";
     templateDeleteBtn.hidden = true;
   }
+  renderTemplateIconPicker(templateIconInput.value || "menu_book");
   openDrawer("template");
 }
 
-function openPlanDrawer(planId = "") {
-  state.editingPlanId = planId;
-  const current = state.plans.find((item) => item.id === planId) || null;
-  const selectedTemplateId = current ? current.templateId : planTemplateInput.value;
-  if (current) {
-    planDrawerTitle.textContent = "编辑计划";
-    planTemplateInput.value = current.templateId;
-    planTitleInput.value = current.title;
-    const date = new Date(current.startAt);
-    planDateInput.value = toLocalDateTimeInputValue(date);
-    planTimeInput.value = `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-    planCycleInput.value = current.cycle;
-    planPriorityInput.value = current.priority;
-    planDurationInput.value = String(current.duration);
-    planColorInput.value = safeText(current.color, "#5f79d6");
-    planIconInput.value = safeText(current.icon, "");
-    planNoteInput.value = safeText(current.note, "");
-    planDeleteBtn.hidden = false;
-  } else {
-    planDrawerTitle.textContent = "安排计划";
-    planForm.reset();
-    if (selectedTemplateId) {
-      planTemplateInput.value = selectedTemplateId;
-    }
-    applyTemplateToPlanForm();
-    const now = new Date();
-    planDateInput.value = toLocalDateTimeInputValue(now);
-    planTimeInput.value = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-    planDeleteBtn.hidden = true;
-  }
-  openDrawer("plan");
-}
-
 function applyTemplateToPlanForm() {
-  const template = state.templates.find((item) => item.id === planTemplateInput.value);
+  const template = getTemplateById(planTemplateInput.value);
   if (!template) {
     return;
   }
@@ -763,76 +914,69 @@ function applyTemplateToPlanForm() {
   }
   planPriorityInput.value = template.priority;
   planDurationInput.value = String(template.duration);
-  planColorInput.value = safeText(template.color, "#5f79d6");
-  if (!planIconInput.value.trim()) {
-    planIconInput.value = safeText(template.icon, "");
+  planColorInput.value = safeColor(template.color, "#5f79d6");
+  if (!planIconInput.value || planIconInput.value === "menu_book") {
+    planIconInput.value = safeText(template.icon, "menu_book");
   }
   if (!planNoteInput.value.trim()) {
     planNoteInput.value = safeText(template.note, "");
   }
 }
 
-function bindDynamicEvents() {
-  todayList.addEventListener("click", (event) => {
-    const target = event.target;
-    if (!(target instanceof HTMLElement)) {
-      return;
+function openPlanDrawer(planId = "") {
+  state.editingPlanId = planId;
+  const current = getPlanById(planId);
+  if (current) {
+    planDrawerTitle.textContent = "编辑计划";
+    planTemplateInput.value = current.templateId;
+    planTitleInput.value = current.title;
+    const date = new Date(current.startAt);
+    planDateInput.value = toLocalDateInputValue(date);
+    planTimeInput.value = toTimeInputValue(date);
+    planCycleInput.value = current.cycle;
+    planPriorityInput.value = current.priority;
+    planDurationInput.value = String(current.duration);
+    planColorInput.value = safeColor(current.color, "#5f79d6");
+    planIconInput.value = safeText(current.icon, "menu_book");
+    planNoteInput.value = safeText(current.note, "");
+    planDeleteBtn.hidden = false;
+  } else {
+    planDrawerTitle.textContent = "安排计划";
+    planForm.reset();
+    if (state.templates.length > 0) {
+      planTemplateInput.value = state.templates[0].id;
     }
-    const action = target.closest("[data-status]");
-    if (!action) {
-      return;
-    }
-    const planId = action.getAttribute("data-plan-id") || "";
-    const status = action.getAttribute("data-status") || "todo";
-    setPlanStatus(planId, dateKey(new Date()), status);
-    flashStatus("今日状态已更新");
-  });
+    const now = new Date();
+    planDateInput.value = toLocalDateInputValue(now);
+    planTimeInput.value = toTimeInputValue(now);
+    planCycleInput.value = "once";
+    planPriorityInput.value = "medium";
+    planDurationInput.value = "30";
+    planColorInput.value = "#5f79d6";
+    planIconInput.value = "menu_book";
+    planDeleteBtn.hidden = true;
+    applyTemplateToPlanForm();
+  }
+  renderPlanIconOptions();
+  openDrawer("plan");
+}
 
-  calendarGrid.addEventListener("click", (event) => {
-    const target = event.target;
-    if (!(target instanceof HTMLElement)) {
-      return;
-    }
-    const cell = target.closest("[data-day]");
-    if (!cell) {
-      return;
-    }
-    const day = cell.getAttribute("data-day");
-    if (!day) {
-      return;
-    }
-    state.selectedDate = day;
-    saveState();
-    renderCalendar();
-    renderCalendarDrawer();
-    openDrawer("calendar");
-  });
+function openTaskDetail(planId, dayKey) {
+  const plan = getPlanById(planId);
+  if (!plan) {
+    return;
+  }
+  const template = getTemplateById(plan.templateId);
+  const icon = safeText(plan.icon, template?.icon || "menu_book");
+  const status = getTaskStatus(plan, dayKey);
+  state.detailTask = {planId, dayKey};
 
-  templateList.addEventListener("click", (event) => {
-    const target = event.target;
-    if (!(target instanceof HTMLElement)) {
-      return;
-    }
-    const editButton = target.closest("[data-template-edit]");
-    if (!editButton) {
-      return;
-    }
-    const templateId = editButton.getAttribute("data-template-edit") || "";
-    openTemplateDrawer(templateId);
-  });
-
-  planList.addEventListener("click", (event) => {
-    const target = event.target;
-    if (!(target instanceof HTMLElement)) {
-      return;
-    }
-    const editButton = target.closest("[data-plan-edit]");
-    if (!editButton) {
-      return;
-    }
-    const planId = editButton.getAttribute("data-plan-edit") || "";
-    openPlanDrawer(planId);
-  });
+  detailTitle.innerHTML = `${iconMarkup(icon)} <span>${safeText(plan.title)}</span>`;
+  detailMeta.textContent = `${formatDateLabel(dayKey)} · ${formatDateTime(plan.startAt)} · ${cycleLabel(plan.cycle)} · ${plan.duration} 分钟 · ${priorityDisplay(plan.priority)}`;
+  detailNote.textContent = safeText(plan.note, "把注意力放在下一步，成长自然发生。");
+  detailStatusPill.className = `tasks-status-badge ${statusClass(status)}`;
+  detailStatusPill.textContent = statusLabel(status);
+  openDrawer("detail");
 }
 
 function loadHelpManualContent(forceReload = false) {
@@ -887,6 +1031,117 @@ function closeHelpModal() {
   helpBtn.focus({preventScroll: true});
 }
 
+function bindDynamicEvents() {
+  todayList.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+    const openNode = target.closest("[data-task-open]");
+    if (!openNode) {
+      return;
+    }
+    const planId = openNode.getAttribute("data-task-open") || "";
+    const day = openNode.getAttribute("data-task-day") || dateKey(new Date());
+    openTaskDetail(planId, day);
+  });
+
+  calendarGrid.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+    const cell = target.closest("[data-day]");
+    if (!cell) {
+      return;
+    }
+    const day = cell.getAttribute("data-day");
+    if (!day) {
+      return;
+    }
+    state.selectedDate = day;
+    saveState();
+    renderCalendar();
+    renderCalendarDrawer();
+    openDrawer("calendar");
+  });
+
+  calendarDayList.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+    const openNode = target.closest("[data-task-open]");
+    if (!openNode) {
+      return;
+    }
+    const planId = openNode.getAttribute("data-task-open") || "";
+    const day = openNode.getAttribute("data-task-day") || state.selectedDate;
+    openTaskDetail(planId, day);
+  });
+
+  templateList.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+    const editButton = target.closest("[data-template-edit]");
+    if (!editButton) {
+      return;
+    }
+    const templateId = editButton.getAttribute("data-template-edit") || "";
+    openTemplateDrawer(templateId);
+  });
+
+  planList.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+    const selectButton = target.closest("[data-plan-select]");
+    if (selectButton) {
+      const planId = selectButton.getAttribute("data-plan-select") || "";
+      if (planId) {
+        if (state.selectedPlanIds.has(planId)) {
+          state.selectedPlanIds.delete(planId);
+        } else {
+          state.selectedPlanIds.add(planId);
+        }
+        saveState();
+        renderPlanList();
+      }
+      return;
+    }
+
+    const editButton = target.closest("[data-plan-edit]");
+    if (editButton) {
+      const planId = editButton.getAttribute("data-plan-edit") || "";
+      openPlanDrawer(planId);
+      return;
+    }
+
+    const card = target.closest("[data-plan-card]");
+    if (!card) {
+      return;
+    }
+    const planId = card.getAttribute("data-plan-card") || "";
+    if (!planId) {
+      return;
+    }
+    if (state.planSelectionMode) {
+      if (state.selectedPlanIds.has(planId)) {
+        state.selectedPlanIds.delete(planId);
+      } else {
+        state.selectedPlanIds.add(planId);
+      }
+      saveState();
+      renderPlanList();
+      return;
+    }
+    openPlanDrawer(planId);
+  });
+}
+
 function wireEvents() {
   viewButtons.forEach((button) => {
     button.addEventListener("click", () => {
@@ -935,6 +1190,7 @@ function wireEvents() {
   });
 
   templateCreateBtn.addEventListener("click", () => openTemplateDrawer());
+
   planCreateBtn.addEventListener("click", () => {
     if (state.templates.length === 0) {
       switchView("templates");
@@ -942,6 +1198,49 @@ function wireEvents() {
       return;
     }
     openPlanDrawer();
+  });
+
+  if (planSelectionBtn) {
+    planSelectionBtn.addEventListener("click", () => {
+      state.planSelectionMode = !state.planSelectionMode;
+      if (!state.planSelectionMode) {
+        state.selectedPlanIds.clear();
+      }
+      saveState();
+      renderPlanList();
+    });
+  }
+
+  if (planBatchDeleteBtn) {
+    planBatchDeleteBtn.addEventListener("click", () => {
+      const selected = Array.from(state.selectedPlanIds);
+      if (selected.length === 0) {
+        return;
+      }
+      if (!window.confirm(`确认删除选中的 ${selected.length} 个计划吗？`)) {
+        return;
+      }
+      state.plans = state.plans.filter((plan) => !state.selectedPlanIds.has(plan.id));
+      state.selectedPlanIds.clear();
+      state.planSelectionMode = false;
+      saveState();
+      refreshBoard();
+      flashStatus("已删除选中计划");
+    });
+  }
+
+  templateIconPicker.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+    const option = target.closest("[data-template-icon-option]");
+    if (!option) {
+      return;
+    }
+    const iconName = option.getAttribute("data-template-icon-option") || "menu_book";
+    templateIconInput.value = iconName;
+    renderTemplateIconPicker(iconName);
   });
 
   templateForm.addEventListener("submit", (event) => {
@@ -952,32 +1251,22 @@ function wireEvents() {
       priority: templatePriorityInput.value,
       duration: Number(templateDurationInput.value || 0),
       tag: templateTagInput.value.trim(),
-      color: templateColorInput.value || "#5f79d6",
-      icon: templateIconInput.value.trim(),
+      color: safeColor(templateColorInput.value, "#5f79d6"),
+      icon: safeText(templateIconInput.value, "menu_book"),
       note: templateNoteInput.value.trim(),
     };
+
     if (!payload.title || payload.duration <= 0) {
       flashStatus("请填写完整模板信息");
       return;
     }
 
     if (state.editingTemplateId) {
-      const target = state.templates.find((item) => item.id === state.editingTemplateId);
+      const target = getTemplateById(state.editingTemplateId);
       if (!target) {
         return;
       }
       Object.assign(target, payload, {updatedAt: now});
-      // 同步更新已关联计划的展示字段，避免模板更新后旧计划样式脱节。
-      state.plans.forEach((plan) => {
-        if (plan.templateId === target.id) {
-          if (!plan.icon) {
-            plan.icon = payload.icon;
-          }
-          if (!plan.color) {
-            plan.color = payload.color;
-          }
-        }
-      });
       flashStatus("模板已更新");
     } else {
       state.templates.push({
@@ -988,6 +1277,7 @@ function wireEvents() {
       });
       flashStatus("模板已创建");
     }
+
     saveState();
     refreshBoard();
     closeAllDrawers();
@@ -998,15 +1288,10 @@ function wireEvents() {
       return;
     }
     const hasPlans = state.plans.some((item) => item.templateId === state.editingTemplateId);
-    if (hasPlans && !window.confirm("该模板已被计划使用，删除后将保留计划但不再关联模板。确认删除吗？")) {
+    if (hasPlans && !window.confirm("该模板仍被计划使用，删除后计划会保留但解除模板关联。确认删除吗？")) {
       return;
     }
-    state.plans = state.plans.map((plan) => {
-      if (plan.templateId !== state.editingTemplateId) {
-        return plan;
-      }
-      return {...plan, templateId: ""};
-    });
+    state.plans = state.plans.map((plan) => (plan.templateId === state.editingTemplateId ? {...plan, templateId: ""} : plan));
     state.templates = state.templates.filter((item) => item.id !== state.editingTemplateId);
     state.editingTemplateId = "";
     saveState();
@@ -1021,7 +1306,7 @@ function wireEvents() {
 
   planForm.addEventListener("submit", (event) => {
     event.preventDefault();
-    const selectedTemplate = state.templates.find((item) => item.id === planTemplateInput.value);
+    const selectedTemplate = getTemplateById(planTemplateInput.value);
     if (!selectedTemplate && state.templates.length > 0) {
       flashStatus("请选择可用模板");
       return;
@@ -1041,9 +1326,10 @@ function wireEvents() {
       cycle: planCycleInput.value,
       priority: planPriorityInput.value,
       duration: Number(planDurationInput.value || 0),
-      color: planColorInput.value || selectedTemplate?.color || "#5f79d6",
-      icon: planIconInput.value.trim(),
+      color: safeColor(planColorInput.value, selectedTemplate?.color || "#5f79d6"),
+      icon: safeText(planIconInput.value, selectedTemplate?.icon || "menu_book"),
       note: planNoteInput.value.trim(),
+      tag: safeText(selectedTemplate?.tag, "未分类"),
     };
     if (!payload.title || payload.duration <= 0) {
       flashStatus("请填写完整计划信息");
@@ -1052,7 +1338,7 @@ function wireEvents() {
 
     const now = new Date().toISOString();
     if (state.editingPlanId) {
-      const target = state.plans.find((item) => item.id === state.editingPlanId);
+      const target = getPlanById(state.editingPlanId);
       if (!target) {
         return;
       }
@@ -1085,7 +1371,28 @@ function wireEvents() {
     flashStatus("计划已删除");
   });
 
+  detailSetTodoBtn.addEventListener("click", () => {
+    if (!state.detailTask) return;
+    setTaskStatus(state.detailTask.planId, state.detailTask.dayKey, "todo");
+    openTaskDetail(state.detailTask.planId, state.detailTask.dayKey);
+  });
+  detailSetProgressBtn.addEventListener("click", () => {
+    if (!state.detailTask) return;
+    setTaskStatus(state.detailTask.planId, state.detailTask.dayKey, "in_progress");
+    openTaskDetail(state.detailTask.planId, state.detailTask.dayKey);
+  });
+  detailSetDoneBtn.addEventListener("click", () => {
+    if (!state.detailTask) return;
+    setTaskStatus(state.detailTask.planId, state.detailTask.dayKey, "done");
+    openTaskDetail(state.detailTask.planId, state.detailTask.dayKey);
+  });
+  detailOpenPlanBtn.addEventListener("click", () => {
+    if (!state.detailTask) return;
+    openPlanDrawer(state.detailTask.planId);
+  });
+
   calendarDrawerClose.addEventListener("click", closeAllDrawers);
+  detailDrawerClose.addEventListener("click", closeAllDrawers);
   templateDrawerClose.addEventListener("click", closeAllDrawers);
   planDrawerClose.addEventListener("click", closeAllDrawers);
   drawerBackdrop.addEventListener("click", closeAllDrawers);

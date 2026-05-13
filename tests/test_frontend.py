@@ -241,9 +241,14 @@ def test_frontend_login_page_and_assets() -> None:
     assert 'id="tasks-template-list"' in tasks_page.text
     assert 'id="tasks-plan-list"' in tasks_page.text
     assert 'id="tasks-priority-bars"' in tasks_page.text
+    assert 'id="tasks-stats-line-chart"' in tasks_page.text
+    assert 'id="tasks-stats-pie-chart"' in tasks_page.text
     assert 'id="tasks-calendar-drawer"' in tasks_page.text
+    assert 'id="tasks-detail-drawer"' in tasks_page.text
     assert 'id="tasks-template-drawer"' in tasks_page.text
     assert 'id="tasks-plan-drawer"' in tasks_page.text
+    assert 'id="tasks-template-icon-picker"' in tasks_page.text
+    assert 'id="tasks-plan-batch-delete-btn"' in tasks_page.text
     assert 'id="tasks-help-modal"' in tasks_page.text
     assert 'id="tasks-user-menu-panel"' in tasks_page.text
     assert 'data-user-card-settings' in tasks_page.text
@@ -330,12 +335,13 @@ def test_frontend_login_page_and_assets() -> None:
     tasks_script = client.get("/assets/tasks.js")
     assert tasks_script.status_code == 200
     assert 'const HELP_MANUAL_ENDPOINT = "/help/user-manual"' in tasks_script.text
-    assert 'const TASKS_STORAGE_KEY = "reading-task-center-v1"' in tasks_script.text
+    assert 'const TASKS_STORAGE_KEY = "reading-task-center-v2"' in tasks_script.text
     assert "function switchView(view)" in tasks_script.text
     assert 'openDrawer("calendar")' in tasks_script.text
     assert "function renderCalendar()" in tasks_script.text
     assert "function openTemplateDrawer(templateId = \"\")" in tasks_script.text
     assert "function openPlanDrawer(planId = \"\")" in tasks_script.text
+    assert "function openTaskDetail(planId, dayKey)" in tasks_script.text
     assert "function renderStats()" in tasks_script.text
     assert "loadHelpManualContent" in tasks_script.text
 

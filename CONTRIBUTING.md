@@ -62,6 +62,15 @@
 
 ## 处理记录
 
+### 2026-05-13 - 任务中心视觉升级与真实数据收口（Stitch 13610934974828210107）
+
+- 分支：`codex/windows-local-deployment`
+- 请求：继续按 Stitch 项目 `13610934974828210107` 完成任务中心后续改动：去掉假数据、模板图标扩展、今日任务高级卡片与可点击详情侧栏、日历多彩任务点、计划批量删除、统计可视化增强，并更新用户手册。
+- 背景：上一轮已经完成任务中心三栏基础结构，但 `tasks.js` 已切到新交互后，`styles.css` 仍是旧样式，导致视觉与交互细节不匹配；`tests/test_frontend.py` 仍断言旧版 `reading-task-center-v1` 存储键；用户要求本轮界面更贴近 Stitch 的苹果感细节并使用真实用户数据。
+- 改动：更新 `src/app/web/assets/styles.css` 的任务中心样式覆盖层，新增/重构今日任务卡片、状态词（HIGH/ACTIVE/DONE）、悬停缩放、模板卡、图标选择器分组、计划卡与批量选择态、日历多色点与 `+N`、统计折线图与饼图容器、任务详情侧栏样式；保留“计划/日历侧栏无磨砂遮罩、模板侧栏可遮罩”的交互规则；同步更新 `tests/test_frontend.py`，将任务中心存储键断言改为 `reading-task-center-v2`，并新增任务详情侧栏、批量删除按钮、图标选择器、统计图容器等结构断言；重写 `docs/user-manual.md` 为最新用户视角版本，补充任务中心五个视图、真实数据说明与当前功能进展。
+- 验证：运行 `uv run --no-sync pytest -q tests/test_frontend.py`，结果 `1 passed, 20 warnings`（warnings 为仓库既有 LangGraph typing warning）。
+- 后续：任务中心当前仍为前端本地数据（无假数据、仅用户真实创建内容）；如需跨端同步与多人协同，需要后续补充后端任务模板/计划/统计持久化接口。
+
 ### 2026-05-13 - 新增任务中心三栏页面（按 Stitch 布局）
 
 - 分支：`codex/task-center-three-pane`
