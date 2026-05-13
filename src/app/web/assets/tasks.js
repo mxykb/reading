@@ -237,11 +237,20 @@ function uid(prefix) {
 }
 
 function dateKey(date) {
-  return date.toISOString().slice(0, 10);
+  // Use local calendar day instead of UTC day to avoid same-day tasks drifting to previous date in UTC+ timezones.
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 function parseDateKey(key) {
-  return new Date(`${key}T00:00:00`);
+  const matched = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(key || ""));
+  if (!matched) {
+    return new Date(Number.NaN);
+  }
+  const year = Number(matched[1]);
+  const month = Number(matched[2]) - 1;
+  const day = Number(matched[3]);
+  return new Date(year, month, day, 0, 0, 0, 0);
 }
 
 function toLocalDateInputValue(date) {
@@ -1204,6 +1213,21 @@ function safePieData(rows, fallbackName = "无数据") {
   return rows;
 }
 
+function countByTagPriority(plans, fallbackName) {
+  const map = new Map();
+  plans.forEach((plan) => {
+    const tag = safeText(plan.tag, "未分类");
+    const priority = priorityDisplay(plan.priority);
+    const composite = `${tag} · ${priority}`;
+    map.set(composite, (map.get(composite) || 0) + 1);
+  });
+  const rows = Array.from(map.entries())
+    .map(([name, value]) => ({name, value}))
+    .sort((left, right) => right.value - left.value)
+    .slice(0, 8);
+  return safePieData(rows, fallbackName);
+}
+
 function renderStatsPieChart() {
   if (!statsPieChart) {
     return;
@@ -1228,10 +1252,8 @@ function renderStatsPieChart() {
     undonePlans.push(plan);
   });
 
-  const doneTags = safePieData(countByField(donePlans, "tag"), "无已完成标签");
-  const donePriority = safePieData(countByField(donePlans, "priority"), "无已完成优先级");
-  const undoneTags = safePieData(countByField(undonePlans, "tag"), "无未完成标签");
-  const undonePriority = safePieData(countByField(undonePlans, "priority"), "无未完成优先级");
+  const doneDonut = countByTagPriority(donePlans, "无已完成任务");
+  const undoneDonut = countByTagPriority(undonePlans, "无未完成任务");
   const palette = chartPalette();
 
   if (!state.pieChart) {
@@ -1250,52 +1272,60 @@ function renderStatsPieChart() {
         itemHeight: 10,
         textStyle: {color: palette.muted, fontSize: 11},
       },
+      series: [
+        {
+          name: "已完成",
+          type: "pie",
+          radius: ["38%", "62%"],
+          center: ["25%", "50%"],
+          minAngle: 8,
+          label: {show: false},
+          labelLine: {show: false},
+          data: doneDonut,
+          emphasis: {scale: true, scaleSize: 6},
+        },
+        {
+          name: "未完成",
+          type: "pie",
+          radius: ["38%", "62%"],
+          center: ["75%", "50%"],
+          minAngle: 8,
+          label: {show: false},
+          labelLine: {show: false},
+          data: undoneDonut,
+          emphasis: {scale: true, scaleSize: 6},
+        },
+      ],
       graphic: [
         {
           type: "text",
-          left: "24%",
-          top: "6%",
-          style: {text: "已完成", fill: palette.text, fontSize: 12, fontWeight: 600},
+          left: "25%",
+          top: "50%",
+          z: 10,
+          style: {
+            text: `已完成\n${donePlans.length}`,
+            textAlign: "center",
+            textVerticalAlign: "middle",
+            fill: palette.text,
+            fontSize: 12,
+            fontWeight: 600,
+            lineHeight: 18,
+          },
         },
         {
           type: "text",
-          left: "74%",
-          top: "6%",
-          style: {text: "未完成", fill: palette.text, fontSize: 12, fontWeight: 600},
-        },
-      ],
-      series: [
-        {
-          name: "已完成-标签",
-          type: "pie",
-          radius: ["33%", "44%"],
-          center: ["25%", "52%"],
-          label: {show: false},
-          data: doneTags,
-        },
-        {
-          name: "已完成-优先级",
-          type: "pie",
-          radius: ["18%", "28%"],
-          center: ["25%", "52%"],
-          label: {show: false},
-          data: donePriority,
-        },
-        {
-          name: "未完成-标签",
-          type: "pie",
-          radius: ["33%", "44%"],
-          center: ["75%", "52%"],
-          label: {show: false},
-          data: undoneTags,
-        },
-        {
-          name: "未完成-优先级",
-          type: "pie",
-          radius: ["18%", "28%"],
-          center: ["75%", "52%"],
-          label: {show: false},
-          data: undonePriority,
+          left: "75%",
+          top: "50%",
+          z: 10,
+          style: {
+            text: `未完成\n${undonePlans.length}`,
+            textAlign: "center",
+            textVerticalAlign: "middle",
+            fill: palette.text,
+            fontSize: 12,
+            fontWeight: 600,
+            lineHeight: 18,
+          },
         },
       ],
     },
