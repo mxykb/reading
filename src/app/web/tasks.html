@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>任务中心 - 读书成长助手</title>
+    <link rel="icon" type="image/png" href="/assets/favicon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;600&display=swap"
+      rel="stylesheet"
+    />
+    <script src="/assets/theme.js"></script>
+    <link rel="stylesheet" href="/assets/theme-tokens.css" />
+    <link rel="stylesheet" href="/assets/styles.css" />
+  </head>
+  <body class="tasks-page-body">
+    <main class="workspace-shell tasks-workspace-shell">
+      <aside class="app-rail">
+        <header>
+          <h1>读书成长助手</h1>
+          <p>AI 阅读伙伴</p>
+        </header>
+
+        <nav class="rail-nav" aria-label="主导航">
+          <a class="rail-item" href="/">主界面</a>
+          <a class="rail-item" href="/archive">归档</a>
+          <a class="rail-item" href="/library">图书馆</a>
+          <a class="rail-item active" href="/tasks" aria-current="page">任务中心</a>
+        </nav>
+
+        <div class="rail-footer">
+          <button id="tasks-help-btn" type="button" class="quiet-button">帮助</button>
+        </div>
+      </aside>
+
+      <aside class="context-panel tasks-context-panel">
+        <div class="context-panel-inner">
+          <section class="book-card tasks-overview-card">
+            <p class="eyebrow">任务中心</p>
+            <div>
+              <h2>把阅读目标变成可执行计划</h2>
+              <p>在这里设置任务模板、安排计划、查看日历和今日进度，并按阶段复盘完成情况。</p>
+            </div>
+          </section>
+
+          <section class="tasks-switcher-card">
+            <div class="section-title">
+              <h2>功能视图</h2>
+            </div>
+            <div class="tasks-view-switcher" role="tablist" aria-label="任务中心视图切换">
+              <button id="task-view-today-btn" class="tasks-view-switch is-active" type="button" data-view="today">
+                <span>今日任务</span>
+                <strong id="tasks-today-count">0</strong>
+              </button>
+              <button id="task-view-calendar-btn" class="tasks-view-switch" type="button" data-view="calendar">
+                <span>日历</span>
+              </button>
+              <button id="task-view-templates-btn" class="tasks-view-switch" type="button" data-view="templates">
+                <span>任务模板</span>
+              </button>
+              <button id="task-view-plans-btn" class="tasks-view-switch" type="button" data-view="plans">
+                <span>任务计划</span>
+              </button>
+              <button id="task-view-stats-btn" class="tasks-view-switch" type="button" data-view="stats">
+                <span>任务统计</span>
+              </button>
+            </div>
+          </section>
+
+          <section class="tasks-quick-card">
+            <div class="section-title">
+              <h2>快速总览</h2>
+            </div>
+            <div class="tasks-quick-grid">
+              <div class="tasks-quick-item">
+                <p class="eyebrow">模板</p>
+                <strong id="tasks-quick-template-count">0</strong>
+              </div>
+              <div class="tasks-quick-item">
+                <p class="eyebrow">计划</p>
+                <strong id="tasks-quick-plan-count">0</strong>
+              </div>
+              <div class="tasks-quick-item">
+                <p class="eyebrow">今日完成</p>
+                <strong id="tasks-quick-done-count">0</strong>
+              </div>
+            </div>
+          </section>
+        </div>
+      </aside>
+
+      <section class="stage-panel tasks-stage-panel">
+        <header class="stage-header">
+          <h2>任务中心</h2>
+          <div class="stage-header-actions">
+            <p id="tasks-request-status" class="status-pill">就绪</p>
+            <button
+              id="tasks-theme-toggle-btn"
+              class="header-icon-button"
+              type="button"
+              data-theme-toggle="true"
+              aria-label="明暗切换"
+            >
+              <svg class="header-icon-svg" data-header-icon="theme" viewBox="0 0 24 24" aria-hidden="true"></svg>
+              <span class="visually-hidden">明暗切换</span>
+            </button>
+            <div class="header-user-shell">
+              <button
+                id="tasks-user-menu-btn"
+                class="header-avatar"
+                type="button"
+                aria-label="当前账号"
+                aria-haspopup="dialog"
+                aria-expanded="false"
+              >
+                <span class="header-avatar-initials" data-user-avatar-initials>读者</span>
+                <img class="header-avatar-image" data-user-avatar-image alt="当前用户头像" hidden />
+                <span class="visually-hidden">当前账号</span>
+              </button>
+              <section
+                id="tasks-user-menu-panel"
+                class="user-menu-panel"
+                role="dialog"
+                aria-modal="false"
+                aria-label="用户信息"
+                hidden
+              >
+                <div class="user-menu-profile">
+                  <div class="user-menu-profile-avatar">
+                    <span class="user-menu-profile-initials" data-user-card-avatar-initials>读者</span>
+                    <img class="user-menu-profile-image" data-user-card-avatar-image alt="当前用户头像" hidden />
+                  </div>
+                  <div class="user-menu-profile-copy">
+                    <p class="eyebrow">当前账号</p>
+                    <h3 data-user-card-name>正在读取...</h3>
+                    <p class="user-menu-email" data-user-card-email>正在读取账号信息...</p>
+                  </div>
+                </div>
+                <div class="user-menu-links" role="menu" aria-label="账户菜单">
+                  <a class="user-menu-row" href="/settings" data-user-card-settings role="menuitem">
+                    <span>账户设置</span>
+                    <span class="user-menu-row-arrow" aria-hidden="true">&gt;</span>
+                  </a>
+                </div>
+                <div class="user-menu-footer">
+                  <button type="button" class="primary-action user-menu-signout" data-user-card-logout>退出登录</button>
+                </div>
+              </section>
+            </div>
+          </div>
+        </header>
+
+        <section class="chat-stream tasks-stage-scroll">
+          <div class="reading-column tasks-reading-column">
+            <section id="tasks-view-today" class="tasks-view is-active">
+              <div class="tasks-view-head">
+                <p class="eyebrow">今日任务</p>
+                <h3>今天的执行进度</h3>
+                <p id="tasks-today-date-label" class="tasks-muted-line">-</p>
+              </div>
+
+              <div class="tasks-metric-grid">
+                <article class="tasks-metric-card">
+                  <p class="eyebrow">完成率</p>
+                  <strong id="tasks-progress-percent">0%</strong>
+                  <p id="tasks-progress-ratio" class="tasks-muted-line">0 / 0</p>
+                </article>
+                <article class="tasks-metric-card">
+                  <p class="eyebrow">计划时长</p>
+                  <strong id="tasks-planned-minutes">0 分钟</strong>
+                  <p id="tasks-completed-minutes" class="tasks-muted-line">已完成 0 分钟</p>
+                </article>
+                <article class="tasks-metric-card">
+                  <p class="eyebrow">进行中</p>
+                  <strong id="tasks-in-progress-count">0</strong>
+                  <p id="tasks-pending-count" class="tasks-muted-line">未完成 0 项</p>
+                </article>
+              </div>
+
+              <div class="tasks-panel">
+                <div class="tasks-panel-head">
+                  <h4>今日任务列表</h4>
+                  <button id="tasks-today-refresh-btn" type="button" class="secondary-action">刷新</button>
+                </div>
+                <div id="tasks-today-list" class="tasks-list"></div>
+              </div>
+            </section>
+
+            <section id="tasks-view-calendar" class="tasks-view" hidden>
+              <div class="tasks-view-head">
+                <p class="eyebrow">日历视图</p>
+                <h3>按日期查看任务分布</h3>
+                <p class="tasks-muted-line">点击某一天，在右侧展开当天任务明细。</p>
+              </div>
+
+              <div class="tasks-panel tasks-calendar-panel">
+                <div class="tasks-panel-head">
+                  <h4 id="tasks-calendar-title">-</h4>
+                  <div class="tasks-calendar-nav">
+                    <button id="tasks-calendar-prev-btn" type="button" class="secondary-action">上月</button>
+                    <button id="tasks-calendar-today-btn" type="button" class="secondary-action">今天</button>
+                    <button id="tasks-calendar-next-btn" type="button" class="secondary-action">下月</button>
+                  </div>
+                </div>
+                <div class="tasks-calendar-week">
+                  <span>日</span>
+                  <span>一</span>
+                  <span>二</span>
+                  <span>三</span>
+                  <span>四</span>
+                  <span>五</span>
+                  <span>六</span>
+                </div>
+                <div id="tasks-calendar-grid" class="tasks-calendar-grid"></div>
+              </div>
+            </section>
+
+            <section id="tasks-view-templates" class="tasks-view" hidden>
+              <div class="tasks-view-head">
+                <p class="eyebrow">任务模板</p>
+                <h3>管理可复用的任务模板</h3>
+                <p class="tasks-muted-line">模板支持标题、优先级、持续时间、标签、颜色、备注和图标。</p>
+              </div>
+
+              <div class="tasks-panel">
+                <div class="tasks-panel-head">
+                  <h4>模板列表</h4>
+                  <button id="tasks-template-create-btn" type="button" class="primary-action">新建模板</button>
+                </div>
+                <div id="tasks-template-list" class="tasks-template-grid"></div>
+              </div>
+            </section>
+
+            <section id="tasks-view-plans" class="tasks-view" hidden>
+              <div class="tasks-view-head">
+                <p class="eyebrow">任务计划</p>
+                <h3>安排排期并追踪单个任务</h3>
+                <p class="tasks-muted-line">点击计划项可查看详情，右侧滑出面板可新建和编辑计划。</p>
+              </div>
+
+              <div class="tasks-panel">
+                <div class="tasks-panel-head">
+                  <h4>当前排期</h4>
+                  <button id="tasks-plan-create-btn" type="button" class="primary-action">安排计划</button>
+                </div>
+                <div id="tasks-plan-list" class="tasks-list"></div>
+              </div>
+            </section>
+
+            <section id="tasks-view-stats" class="tasks-view" hidden>
+              <div class="tasks-view-head">
+                <p class="eyebrow">任务统计</p>
+                <h3>查看执行结果与节奏</h3>
+                <p class="tasks-muted-line">基于模板与计划自动计算完成率、时长和优先级分布。</p>
+              </div>
+
+              <div class="tasks-metric-grid">
+                <article class="tasks-metric-card">
+                  <p class="eyebrow">总计划数</p>
+                  <strong id="tasks-stats-total-plans">0</strong>
+                  <p class="tasks-muted-line">累计任务计划</p>
+                </article>
+                <article class="tasks-metric-card">
+                  <p class="eyebrow">总模板数</p>
+                  <strong id="tasks-stats-total-templates">0</strong>
+                  <p class="tasks-muted-line">可复用模板</p>
+                </article>
+                <article class="tasks-metric-card">
+                  <p class="eyebrow">累计时长</p>
+                  <strong id="tasks-stats-total-minutes">0 分钟</strong>
+                  <p class="tasks-muted-line">计划总时长</p>
+                </article>
+              </div>
+
+              <div class="tasks-panel">
+                <div class="tasks-panel-head">
+                  <h4>优先级分布</h4>
+                </div>
+                <div id="tasks-priority-bars" class="tasks-priority-bars"></div>
+              </div>
+            </section>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <div id="tasks-drawer-backdrop" class="tasks-drawer-backdrop" hidden></div>
+
+    <aside id="tasks-calendar-drawer" class="tasks-side-drawer" hidden aria-label="当日任务详情">
+      <header class="tasks-side-drawer-head">
+        <div>
+          <p class="eyebrow">当日计划</p>
+          <h3 id="tasks-calendar-drawer-title">-</h3>
+        </div>
+        <button id="tasks-calendar-drawer-close" type="button" class="quiet-button">关闭</button>
+      </header>
+      <div class="tasks-side-drawer-body">
+        <p id="tasks-calendar-drawer-summary" class="tasks-muted-line">-</p>
+        <div id="tasks-calendar-day-list" class="tasks-list"></div>
+      </div>
+    </aside>
+
+    <aside id="tasks-template-drawer" class="tasks-side-drawer" hidden aria-label="模板编辑">
+      <header class="tasks-side-drawer-head">
+        <div>
+          <p class="eyebrow">任务模板</p>
+          <h3 id="tasks-template-drawer-title">新建模板</h3>
+        </div>
+        <button id="tasks-template-drawer-close" type="button" class="quiet-button">关闭</button>
+      </header>
+      <form id="tasks-template-form" class="tasks-side-drawer-body tasks-form">
+        <label>
+          <span>标题</span>
+          <input id="tasks-template-title" type="text" required maxlength="64" />
+        </label>
+        <label>
+          <span>优先级</span>
+          <select id="tasks-template-priority">
+            <option value="high">高</option>
+            <option value="medium">中</option>
+            <option value="low">低</option>
+          </select>
+        </label>
+        <label>
+          <span>持续时间（分钟）</span>
+          <input id="tasks-template-duration" type="number" min="5" step="5" required />
+        </label>
+        <label>
+          <span>标签</span>
+          <input id="tasks-template-tag" type="text" maxlength="32" />
+        </label>
+        <label>
+          <span>颜色</span>
+          <input id="tasks-template-color" type="color" />
+        </label>
+        <label>
+          <span>图标</span>
+          <input id="tasks-template-icon" type="text" maxlength="8" placeholder="例如：📘" />
+        </label>
+        <label>
+          <span>备注</span>
+          <textarea id="tasks-template-note" rows="4"></textarea>
+        </label>
+        <div class="tasks-form-actions">
+          <button id="tasks-template-delete-btn" type="button" class="danger-action" hidden>删除模板</button>
+          <button type="submit" class="primary-action">保存模板</button>
+        </div>
+      </form>
+    </aside>
+
+    <aside id="tasks-plan-drawer" class="tasks-side-drawer" hidden aria-label="计划编辑">
+      <header class="tasks-side-drawer-head">
+        <div>
+          <p class="eyebrow">任务计划</p>
+          <h3 id="tasks-plan-drawer-title">安排计划</h3>
+        </div>
+        <button id="tasks-plan-drawer-close" type="button" class="quiet-button">关闭</button>
+      </header>
+      <form id="tasks-plan-form" class="tasks-side-drawer-body tasks-form">
+        <label>
+          <span>选择模板</span>
+          <select id="tasks-plan-template"></select>
+        </label>
+        <label>
+          <span>计划标题</span>
+          <input id="tasks-plan-title" type="text" required maxlength="80" />
+        </label>
+        <div class="tasks-form-grid">
+          <label>
+            <span>开始日期</span>
+            <input id="tasks-plan-date" type="date" required />
+          </label>
+          <label>
+            <span>开始时间</span>
+            <input id="tasks-plan-time" type="time" required />
+          </label>
+        </div>
+        <label>
+          <span>执行周期</span>
+          <select id="tasks-plan-cycle">
+            <option value="once">仅一次</option>
+            <option value="daily">每天</option>
+            <option value="weekly">每周</option>
+            <option value="monthly">每月</option>
+          </select>
+        </label>
+        <label>
+          <span>优先级</span>
+          <select id="tasks-plan-priority">
+            <option value="high">高</option>
+            <option value="medium">中</option>
+            <option value="low">低</option>
+          </select>
+        </label>
+        <label>
+          <span>持续时间（分钟）</span>
+          <input id="tasks-plan-duration" type="number" min="5" step="5" required />
+        </label>
+        <label>
+          <span>颜色</span>
+          <input id="tasks-plan-color" type="color" />
+        </label>
+        <label>
+          <span>图标</span>
+          <input id="tasks-plan-icon" type="text" maxlength="8" placeholder="例如：📌" />
+        </label>
+        <label>
+          <span>备注</span>
+          <textarea id="tasks-plan-note" rows="4"></textarea>
+        </label>
+        <div class="tasks-form-actions">
+          <button id="tasks-plan-delete-btn" type="button" class="danger-action" hidden>删除计划</button>
+          <button type="submit" class="primary-action">确认计划</button>
+        </div>
+      </form>
+    </aside>
+
+    <div id="tasks-help-modal" class="help-modal" hidden>
+      <div class="help-modal-backdrop" data-help-close="backdrop"></div>
+      <section class="help-modal-panel" role="dialog" aria-modal="true" aria-labelledby="tasks-help-modal-title">
+        <header class="help-modal-header">
+          <div>
+            <p class="eyebrow">帮助</p>
+            <h2 id="tasks-help-modal-title">用户手册</h2>
+            <p class="help-modal-subtitle">直接查看当前版本的使用说明。</p>
+          </div>
+          <button id="tasks-help-modal-close" type="button" class="help-modal-close">关闭</button>
+        </header>
+        <div id="tasks-help-modal-body" class="help-modal-body">
+          <p class="help-modal-loading">正在加载说明书...</p>
+        </div>
+      </section>
+    </div>
+
+    <script src="/assets/user-menu.js" defer></script>
+    <script src="/assets/tasks.js" defer></script>
+  </body>
+</html>

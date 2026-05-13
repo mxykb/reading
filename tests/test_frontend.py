@@ -28,6 +28,10 @@ def test_frontend_login_page_and_assets() -> None:
     assert library_redirect.status_code in (302, 303, 307)
     assert library_redirect.headers.get("location") == "/login"
 
+    tasks_redirect = client.get("/tasks", follow_redirects=False)
+    assert tasks_redirect.status_code in (302, 303, 307)
+    assert tasks_redirect.headers.get("location") == "/login"
+
     login_page = client.get("/login")
     assert login_page.status_code == 200
     assert "读书成长助手" in login_page.text
@@ -73,6 +77,7 @@ def test_frontend_login_page_and_assets() -> None:
     assert "主界面" in home_page.text
     assert "归档" in home_page.text
     assert "图书馆" in home_page.text
+    assert "任务中心" in home_page.text
     assert "帮助" in home_page.text
     assert "账户设置" in home_page.text
     assert "退出登录" in home_page.text
@@ -124,6 +129,7 @@ def test_frontend_login_page_and_assets() -> None:
     assert "主界面" in archive_page.text
     assert "归档" in archive_page.text
     assert "图书馆" in archive_page.text
+    assert "任务中心" in archive_page.text
     assert "帮助" in archive_page.text
     assert "账户设置" in archive_page.text
     assert "退出登录" in archive_page.text
@@ -160,6 +166,7 @@ def test_frontend_login_page_and_assets() -> None:
     assert "主界面" in settings_page.text
     assert "归档" in settings_page.text
     assert "图书馆" in settings_page.text
+    assert "任务中心" in settings_page.text
     assert "帮助" in settings_page.text
     assert "账户设置" in settings_page.text
     assert "退出登录" in settings_page.text
@@ -192,6 +199,7 @@ def test_frontend_login_page_and_assets() -> None:
     assert "主界面" in library_page.text
     assert "归档" in library_page.text
     assert "图书馆" in library_page.text
+    assert "任务中心" in library_page.text
     assert "帮助" in library_page.text
     assert 'class="library-page-body"' in library_page.text
     assert 'id="library-shelf-view"' in library_page.text
@@ -208,6 +216,39 @@ def test_frontend_login_page_and_assets() -> None:
     assert 'data-user-card-logout' in library_page.text
     assert 'id="library-help-modal"' in library_page.text
     assert '<p id="library-request-status" class="status-pill">就绪</p>' in library_page.text
+
+    tasks_page = client.get("/tasks", follow_redirects=False)
+    assert tasks_page.status_code == 200
+    assert "/assets/theme.js" in tasks_page.text
+    assert "/assets/user-menu.js" in tasks_page.text
+    assert "/assets/tasks.js" in tasks_page.text
+    assert "/assets/theme-tokens.css" in tasks_page.text
+    assert "workspace-shell" in tasks_page.text
+    assert "tasks-workspace-shell" in tasks_page.text
+    assert "主界面" in tasks_page.text
+    assert "归档" in tasks_page.text
+    assert "图书馆" in tasks_page.text
+    assert "任务中心" in tasks_page.text
+    assert "帮助" in tasks_page.text
+    assert 'id="tasks-help-btn"' in tasks_page.text
+    assert 'id="task-view-today-btn"' in tasks_page.text
+    assert 'id="task-view-calendar-btn"' in tasks_page.text
+    assert 'id="task-view-templates-btn"' in tasks_page.text
+    assert 'id="task-view-plans-btn"' in tasks_page.text
+    assert 'id="task-view-stats-btn"' in tasks_page.text
+    assert 'id="tasks-today-list"' in tasks_page.text
+    assert 'id="tasks-calendar-grid"' in tasks_page.text
+    assert 'id="tasks-template-list"' in tasks_page.text
+    assert 'id="tasks-plan-list"' in tasks_page.text
+    assert 'id="tasks-priority-bars"' in tasks_page.text
+    assert 'id="tasks-calendar-drawer"' in tasks_page.text
+    assert 'id="tasks-template-drawer"' in tasks_page.text
+    assert 'id="tasks-plan-drawer"' in tasks_page.text
+    assert 'id="tasks-help-modal"' in tasks_page.text
+    assert 'id="tasks-user-menu-panel"' in tasks_page.text
+    assert 'data-user-card-settings' in tasks_page.text
+    assert 'data-user-card-logout' in tasks_page.text
+    assert '<p id="tasks-request-status" class="status-pill">就绪</p>' in tasks_page.text
 
     script = client.get("/assets/login.js")
     assert script.status_code == 200
@@ -286,6 +327,18 @@ def test_frontend_login_page_and_assets() -> None:
     assert "/users/account" in settings_script.text
     assert "API Key 会加密保存" in settings_script.text
 
+    tasks_script = client.get("/assets/tasks.js")
+    assert tasks_script.status_code == 200
+    assert 'const HELP_MANUAL_ENDPOINT = "/help/user-manual"' in tasks_script.text
+    assert 'const TASKS_STORAGE_KEY = "reading-task-center-v1"' in tasks_script.text
+    assert "function switchView(view)" in tasks_script.text
+    assert 'openDrawer("calendar")' in tasks_script.text
+    assert "function renderCalendar()" in tasks_script.text
+    assert "function openTemplateDrawer(templateId = \"\")" in tasks_script.text
+    assert "function openPlanDrawer(planId = \"\")" in tasks_script.text
+    assert "function renderStats()" in tasks_script.text
+    assert "loadHelpManualContent" in tasks_script.text
+
     user_menu_script = client.get("/assets/user-menu.js")
     assert user_menu_script.status_code == 200
     assert "/users/current" in user_menu_script.text
@@ -338,6 +391,11 @@ def test_frontend_login_page_and_assets() -> None:
     assert ".archive-stage-scroll {\n  padding-bottom: 72px;" in styles_text
     assert ".archive-summary-card,\n.archive-context-card {" in styles_text
     assert ".archive-thread-messages {\n  display: grid;" in styles_text
+    assert ".tasks-workspace-shell {" in styles_text
+    assert ".tasks-view-switch.is-active {" in styles_text
+    assert ".tasks-calendar-grid {" in styles_text
+    assert ".tasks-side-drawer {" in styles_text
+    assert ".tasks-form-actions {" in styles_text
     assert ".archive-shell {" not in styles_text
     assert ".archive-side-rail {" not in styles_text
     assert ".archive-topbar {" not in styles_text

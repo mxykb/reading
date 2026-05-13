@@ -62,6 +62,15 @@
 
 ## 处理记录
 
+### 2026-05-13 - 新增任务中心三栏页面（按 Stitch 布局）
+
+- 分支：`codex/task-center-three-pane`
+- 请求：新增“任务中心”功能入口与三栏页面，包含今日任务、日历、任务模板、任务计划、任务统计，并尽量贴合 Stitch 项目 `13610934974828210107`。
+- 背景：本轮开始时仓库已新增 `/tasks` 页面骨架、`tasks.html` 与 `tasks.js` 初稿，但任务中心样式尚未落地，前端测试也未覆盖新页面与脚本。
+- 改动：补全 `src/app/web/assets/styles.css` 的任务中心整套样式（左中右三栏一致、状态卡片、日历网格、模板卡片、统计条、右侧滑出抽屉、表单与响应式规则）；完善 `src/app/web/assets/tasks.js` 抽屉交互逻辑（切视图时关闭无关抽屉，日历详情抽屉不再启用遮罩，模板/计划抽屉保留遮罩）；扩展 `tests/test_frontend.py`，新增 `/tasks` 登录拦截与页面结构断言、`/assets/tasks.js` 关键逻辑断言，并同步检查主界面/归档/图书馆/设置页的“任务中心”导航文案。
+- 验证：运行 `uv run --no-sync pytest -q tests/test_frontend.py`，结果 `1 passed`（其余为仓库既有 LangGraph warnings）。
+- 后续：当前任务中心数据仍是前端 localStorage 方案，后续如需多端同步和持久化，需要补后端任务模板/任务计划接口及数据库表设计。
+
 ### 2026-05-11 - 更新用户手册截图并补充页面配图
 
 - 分支：`codex/library-layout-and-reader-fixes`

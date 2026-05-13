@@ -79,6 +79,7 @@ INDEX_FILE = WEB_DIR / "index.html"
 ARCHIVE_FILE = WEB_DIR / "archive.html"
 SETTINGS_FILE = WEB_DIR / "settings.html"
 LIBRARY_FILE = WEB_DIR / "library.html"
+TASKS_FILE = WEB_DIR / "tasks.html"
 LOGIN_FILE = WEB_DIR / "login.html"
 ADMIN_FILE = WEB_DIR / "admin.html"
 FAVICON_PNG_FILE = WEB_DIR / "assets" / "favicon.png"
@@ -608,6 +609,29 @@ def library_page(request: Request, auth: AuthSettings = Depends(get_auth_setting
         _client_host(request),
     )
     return FileResponse(LIBRARY_FILE)
+
+
+@router.get("/tasks", include_in_schema=False)
+def tasks_page(request: Request, auth: AuthSettings = Depends(get_auth_settings)):
+    """任务中心页面：登录后可访问，承载任务设置、排期、统计与回顾。"""
+    if auth.enabled and not _session_is_authenticated(request.session):
+        logger.info(
+            "未登录，任务中心页跳转到登录页：请求ID：%s 客户端：%s",
+            _request_id(request),
+            _client_host(request),
+        )
+        return RedirectResponse(url="/login", status_code=303)
+
+    if not TASKS_FILE.exists():
+        logger.error("任务中心页文件不存在：%s", TASKS_FILE)
+        raise HTTPException(status_code=500, detail="tasks.html not found")
+
+    logger.info(
+        "返回任务中心页：请求ID：%s 客户端：%s",
+        _request_id(request),
+        _client_host(request),
+    )
+    return FileResponse(TASKS_FILE)
 
 
 @router.get("/storage/object/{object_name:path}", include_in_schema=False)
