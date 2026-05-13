@@ -242,7 +242,8 @@ def test_frontend_login_page_and_assets() -> None:
     assert 'id="tasks-plan-list"' in tasks_page.text
     assert 'id="tasks-priority-bars"' in tasks_page.text
     assert 'id="tasks-stats-line-chart"' in tasks_page.text
-    assert 'id="tasks-stats-pie-chart"' in tasks_page.text
+    assert 'id="tasks-stats-completion-pie-chart"' in tasks_page.text
+    assert 'id="tasks-stats-tag-pie-chart"' in tasks_page.text
     assert 'id="tasks-today-sort"' in tasks_page.text
     assert 'id="tasks-stats-export-pdf-btn"' in tasks_page.text
     assert 'id="tasks-stats-export-range"' in tasks_page.text

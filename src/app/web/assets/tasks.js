@@ -4,6 +4,9 @@ const TASK_TAG_OPTIONS_ENDPOINT = "/tasks/tag-options";
 const STATUS_RESET_MS = 2200;
 const MAX_CALENDAR_DOTS = 4;
 const RECENT_STATS_DAYS = 14;
+const PDF_CJK_FONT_NAME = "NotoSansSC";
+const PDF_CJK_FONT_FILE = "NotoSansSC-wght.ttf";
+const PDF_CJK_FONT_URL = "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf";
 
 const requestStatus = document.getElementById("tasks-request-status");
 const themeToggleBtn = document.getElementById("tasks-theme-toggle-btn");
@@ -58,7 +61,8 @@ const statsTotalTemplates = document.getElementById("tasks-stats-total-templates
 const statsTotalMinutes = document.getElementById("tasks-stats-total-minutes");
 const priorityBars = document.getElementById("tasks-priority-bars");
 const statsLineChart = document.getElementById("tasks-stats-line-chart");
-const statsPieChart = document.getElementById("tasks-stats-pie-chart");
+const statsCompletionPieChart = document.getElementById("tasks-stats-completion-pie-chart");
+const statsTagPieChart = document.getElementById("tasks-stats-tag-pie-chart");
 const statsExportRangeInput = document.getElementById("tasks-stats-export-range");
 const statsExportYearInput = document.getElementById("tasks-stats-export-year");
 const statsExportMonthInput = document.getElementById("tasks-stats-export-month");
@@ -229,8 +233,12 @@ const state = {
   savePromise: null,
   isLoaded: false,
   lineChart: null,
-  pieChart: null,
+  completionPieChart: null,
+  tagPieChart: null,
 };
+
+let pdfCjkFontBase64 = "";
+let pdfCjkFontLoadPromise = null;
 
 function uid(prefix) {
   return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
@@ -1213,125 +1221,106 @@ function safePieData(rows, fallbackName = "无数据") {
   return rows;
 }
 
-function countByTagPriority(plans, fallbackName) {
-  const map = new Map();
-  plans.forEach((plan) => {
-    const tag = safeText(plan.tag, "未分类");
-    const priority = priorityDisplay(plan.priority);
-    const composite = `${tag} · ${priority}`;
-    map.set(composite, (map.get(composite) || 0) + 1);
-  });
-  const rows = Array.from(map.entries())
-    .map(([name, value]) => ({name, value}))
-    .sort((left, right) => right.value - left.value)
-    .slice(0, 8);
-  return safePieData(rows, fallbackName);
-}
-
 function renderStatsPieChart() {
-  if (!statsPieChart) {
+  if (!statsCompletionPieChart || !statsTagPieChart) {
     return;
   }
   if (typeof window.echarts === "undefined") {
-    statsPieChart.innerHTML = '<p class="empty-text">图表组件未加载，暂时无法展示任务构成。</p>';
+    statsCompletionPieChart.innerHTML = '<p class="empty-text">图表组件未加载，暂时无法展示完成情况。</p>';
+    statsTagPieChart.innerHTML = '<p class="empty-text">图表组件未加载，暂时无法展示标签分布。</p>';
     return;
   }
-  if (!ensureChartContainerReady(statsPieChart)) {
+  if (!ensureChartContainerReady(statsCompletionPieChart) || !ensureChartContainerReady(statsTagPieChart)) {
     return;
   }
 
   const today = dateKey(new Date());
-  const donePlans = [];
-  const undonePlans = [];
-  listVisiblePlans().forEach((plan) => {
+  let doneCount = 0;
+  let undoneCount = 0;
+  const visiblePlans = listVisiblePlans();
+  visiblePlans.forEach((plan) => {
     const status = getTaskStatus(plan, today);
     if (status === "done") {
-      donePlans.push(plan);
+      doneCount += 1;
       return;
     }
-    undonePlans.push(plan);
+    undoneCount += 1;
   });
 
-  const doneDonut = countByTagPriority(donePlans, "无已完成任务");
-  const undoneDonut = countByTagPriority(undonePlans, "无未完成任务");
+  const completionData = [
+    {name: "已完成", value: doneCount},
+    {name: "未完成", value: undoneCount},
+  ];
+  const tagData = safePieData(countByField(visiblePlans, "tag"), "暂无任务标签");
   const palette = chartPalette();
 
-  if (!state.pieChart) {
-    state.pieChart = window.echarts.init(statsPieChart);
+  if (!state.completionPieChart) {
+    state.completionPieChart = window.echarts.init(statsCompletionPieChart);
+  }
+  if (!state.tagPieChart) {
+    state.tagPieChart = window.echarts.init(statsTagPieChart);
   }
 
-  state.pieChart.setOption(
+  state.completionPieChart.setOption(
     {
-      animationDuration: 420,
+      animationDuration: 360,
       backgroundColor: "transparent",
-      color: [palette.primary, palette.success, palette.warning, palette.purple, palette.danger, "#6c93d6", "#8ebf70"],
-      tooltip: {trigger: "item"},
-      legend: {
-        bottom: 0,
-        itemWidth: 10,
-        itemHeight: 10,
-        textStyle: {color: palette.muted, fontSize: 11},
-      },
+      color: [palette.success, palette.line],
+      tooltip: {trigger: "item", formatter: "{b}: {c}"},
       series: [
         {
-          name: "已完成",
+          name: "完成情况",
           type: "pie",
-          radius: ["38%", "62%"],
-          center: ["25%", "50%"],
+          radius: ["42%", "66%"],
+          center: ["50%", "52%"],
+          stillShowZeroSum: true,
           minAngle: 8,
-          label: {show: false},
-          labelLine: {show: false},
-          data: doneDonut,
-          emphasis: {scale: true, scaleSize: 6},
-        },
-        {
-          name: "未完成",
-          type: "pie",
-          radius: ["38%", "62%"],
-          center: ["75%", "50%"],
-          minAngle: 8,
-          label: {show: false},
-          labelLine: {show: false},
-          data: undoneDonut,
-          emphasis: {scale: true, scaleSize: 6},
-        },
-      ],
-      graphic: [
-        {
-          type: "text",
-          left: "25%",
-          top: "50%",
-          z: 10,
-          style: {
-            text: `已完成\n${donePlans.length}`,
-            textAlign: "center",
-            textVerticalAlign: "middle",
-            fill: palette.text,
-            fontSize: 12,
-            fontWeight: 600,
-            lineHeight: 18,
+          label: {
+            show: true,
+            color: palette.muted,
+            fontSize: 11,
+            formatter: "{b}\n{c}",
           },
-        },
-        {
-          type: "text",
-          left: "75%",
-          top: "50%",
-          z: 10,
-          style: {
-            text: `未完成\n${undonePlans.length}`,
-            textAlign: "center",
-            textVerticalAlign: "middle",
-            fill: palette.text,
-            fontSize: 12,
-            fontWeight: 600,
-            lineHeight: 18,
-          },
+          labelLine: {length: 8, length2: 6},
+          data: completionData,
+          emphasis: {scale: true, scaleSize: 6},
+          itemStyle: {borderColor: palette.surface, borderWidth: 2},
         },
       ],
     },
     true,
   );
-  state.pieChart.resize();
+  state.completionPieChart.resize();
+
+  state.tagPieChart.setOption(
+    {
+      animationDuration: 360,
+      backgroundColor: "transparent",
+      color: [palette.primary, palette.success, palette.warning, palette.purple, palette.danger, "#6c93d6", "#8ebf70"],
+      tooltip: {trigger: "item", formatter: "{b}: {c}"},
+      series: [
+        {
+          name: "标签分布",
+          type: "pie",
+          radius: ["42%", "66%"],
+          center: ["50%", "52%"],
+          minAngle: 8,
+          label: {
+            show: true,
+            color: palette.muted,
+            fontSize: 11,
+            formatter: "{b}\n{c}",
+          },
+          labelLine: {length: 8, length2: 6},
+          data: tagData,
+          emphasis: {scale: true, scaleSize: 6},
+          itemStyle: {borderColor: palette.surface, borderWidth: 2},
+        },
+      ],
+    },
+    true,
+  );
+  state.tagPieChart.resize();
 }
 
 function renderStats() {
@@ -1422,7 +1411,54 @@ function collectTasksForDateRange(startDate, endDate) {
   return rows;
 }
 
-function exportStatsPdf() {
+function uint8ArrayToBase64(bytes) {
+  const chunkSize = 0x8000;
+  let binary = "";
+  for (let index = 0; index < bytes.length; index += chunkSize) {
+    const chunk = bytes.subarray(index, index + chunkSize);
+    binary += String.fromCharCode(...chunk);
+  }
+  return window.btoa(binary);
+}
+
+async function loadPdfCjkFontBase64() {
+  if (pdfCjkFontBase64) {
+    return pdfCjkFontBase64;
+  }
+  if (!pdfCjkFontLoadPromise) {
+    pdfCjkFontLoadPromise = (async () => {
+      const response = await fetch(PDF_CJK_FONT_URL, {cache: "force-cache"});
+      if (!response.ok) {
+        throw new Error(`font fetch failed: ${response.status}`);
+      }
+      const buffer = await response.arrayBuffer();
+      pdfCjkFontBase64 = uint8ArrayToBase64(new Uint8Array(buffer));
+      return pdfCjkFontBase64;
+    })().catch((error) => {
+      pdfCjkFontLoadPromise = null;
+      throw error;
+    });
+  }
+  return pdfCjkFontLoadPromise;
+}
+
+async function applyPdfCjkFont(doc) {
+  if (!doc || typeof doc.addFileToVFS !== "function" || typeof doc.addFont !== "function") {
+    return false;
+  }
+  const existsFileInVfs =
+    typeof doc.existsFileInVFS === "function" ? doc.existsFileInVFS.bind(doc) : () => false;
+  const hasFontFile = existsFileInVfs(PDF_CJK_FONT_FILE);
+  if (!hasFontFile) {
+    const base64 = await loadPdfCjkFontBase64();
+    doc.addFileToVFS(PDF_CJK_FONT_FILE, base64);
+  }
+  doc.addFont(PDF_CJK_FONT_FILE, PDF_CJK_FONT_NAME, "normal");
+  doc.setFont(PDF_CJK_FONT_NAME, "normal");
+  return true;
+}
+
+async function exportStatsPdf() {
   const jspdfApi = window.jspdf;
   if (!jspdfApi || typeof jspdfApi.jsPDF !== "function") {
     flashStatus("PDF 导出组件未加载");
@@ -1432,8 +1468,27 @@ function exportStatsPdf() {
   const range = dateRangeFromExportInput();
   const rows = collectTasksForDateRange(range.start, range.end);
   const doc = new jspdfApi.jsPDF("p", "mm", "a4");
+  const hasAutoTable = typeof doc.autoTable === "function";
+  if (!hasAutoTable) {
+    flashStatus("PDF 表格组件未加载");
+    return;
+  }
 
-  doc.setFont("helvetica", "normal");
+  flashStatus("正在导出 PDF...");
+  let tableFont = "helvetica";
+
+  try {
+    const applied = await applyPdfCjkFont(doc);
+    if (applied) {
+      tableFont = PDF_CJK_FONT_NAME;
+    }
+  } catch (error) {
+    console.warn("apply pdf cjk font failed:", error);
+    doc.setFont("helvetica", "normal");
+    flashStatus("中文字体加载失败，PDF 可能出现乱码");
+  }
+  doc.setFont(tableFont, "normal");
+
   doc.setFontSize(16);
   doc.text("任务计划导出", 14, 16);
   doc.setFontSize(11);
@@ -1455,8 +1510,13 @@ function exportStatsPdf() {
     startY: 36,
     head: [["日期", "时间", "任务", "标签", "优先级", "时长", "状态", "打印勾选"]],
     body,
-    styles: {fontSize: 9, cellPadding: 2.5},
-    headStyles: {fillColor: [94, 106, 140], textColor: [255, 255, 255]},
+    styles: {font: tableFont, fontStyle: "normal", fontSize: 9, cellPadding: 2.5},
+    headStyles: {
+      font: tableFont,
+      fontStyle: "normal",
+      fillColor: [94, 106, 140],
+      textColor: [255, 255, 255],
+    },
     alternateRowStyles: {fillColor: [246, 248, 252]},
     columnStyles: {
       0: {cellWidth: 30},
@@ -1844,7 +1904,10 @@ function wireEvents() {
 
   if (statsExportPdfBtn) {
     statsExportPdfBtn.addEventListener("click", () => {
-      exportStatsPdf();
+      void exportStatsPdf().catch((error) => {
+        console.error("export stats pdf failed:", error);
+        flashStatus("PDF 导出失败，请稍后重试");
+      });
     });
   }
 
@@ -2151,7 +2214,8 @@ function initializeThemeAndUserMenu() {
   });
   window.addEventListener("resize", () => {
     state.lineChart?.resize();
-    state.pieChart?.resize();
+    state.completionPieChart?.resize();
+    state.tagPieChart?.resize();
   });
 }
 
