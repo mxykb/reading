@@ -62,6 +62,15 @@
 
 ## 处理记录
 
+### 2026-05-14 - 任务计划存储改为关系表并保留前端契约
+
+- 分支：`codex/task-plans-relational-storage`
+- 请求：用户要求把任务中心“计划功能”从 JSON 存储改为真正的数据表，并检查是否仍有同类问题。
+- 背景：原实现把 `templates/plans` 连同视图偏好一起写入 `user_task_center_states.state_json`；后端没有任务计划的关系表结构，计划数据依赖整包 JSON 持久化。
+- 改动：在 `src/app/persistence/chat_repository.py` 增加任务计划归一化函数，重构 InMemory 存储为“UI 状态 + 模板 + 计划 + 进度”分离结构；MySQL 新增 `user_task_templates`、`user_task_plans`、`user_task_plan_progress` 三张关系表并在 `/tasks/state` 保存时全量覆盖同步；`get_task_center_state` 改为从关系表组装 `templates/plans` 返回，同时兼容读取历史 JSON 中的老数据；`state_json` 仅保留任务中心 UI 偏好字段。
+- 验证：运行 `python -m py_compile src/app/persistence/chat_repository.py`；运行 `uv run --no-sync pytest -q tests/test_api.py tests/test_user_sessions.py tests/test_frontend.py`，结果 `8 passed`（警告为仓库既有 LangGraph typing warning）；新增 `tests/test_api.py::test_tasks_state_roundtrip_keeps_contract_and_splits_plan_storage` 验证 `/tasks/state` 契约与内部拆分存储。
+- 后续：当前仍保留 `user_task_center_states.state_json` 用于 UI 状态（视图、排序、选中项等），不再承载计划实体；存量历史数据会在读取时回退兼容，用户后续保存后会迁移到新关系表结构。
+
 ### 2026-05-13 - 修复任务中心 PDF 乱码与饼图拆分展示
 
 - 分支：`main`

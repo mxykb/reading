@@ -247,6 +247,184 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+_TASK_PRIORITY_VALUES = {"high", "medium", "low"}
+_TASK_CYCLE_VALUES = {"once", "daily", "weekly", "monthly"}
+_TASK_STATUS_VALUES = {"todo", "in_progress", "done"}
+_TASK_CENTER_UI_STATE_KEYS = (
+    "view",
+    "todaySort",
+    "selectedDate",
+    "calendarYear",
+    "calendarMonth",
+    "selectedPlanIds",
+    "planSelectionMode",
+)
+
+
+def _parse_iso_datetime(value: Any) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text:
+        return None
+    if text.endswith("Z"):
+        text = f"{text[:-1]}+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _format_iso_utc(value: datetime) -> str:
+    aware = value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    return aware.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _safe_text(value: Any, default: str) -> str:
+    if isinstance(value, str):
+        text = value.strip()
+        return text if text else default
+    return default
+
+
+def _safe_int(value: Any, default: int) -> int:
+    if isinstance(value, bool):
+        return default
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _ensure_iso_timestamp(value: Any, fallback: datetime) -> str:
+    parsed = _parse_iso_datetime(value)
+    if parsed is None:
+        return _format_iso_utc(fallback)
+    return _format_iso_utc(parsed)
+
+
+def _normalize_task_template_payload(raw: Any, *, fallback_now: datetime) -> dict[str, Any] | None:
+    if not isinstance(raw, dict):
+        return None
+    template_id = _safe_text(raw.get("id"), "")
+    if not template_id:
+        return None
+    priority = _safe_text(raw.get("priority"), "medium")
+    if priority not in _TASK_PRIORITY_VALUES:
+        priority = "medium"
+    return {
+        "id": template_id,
+        "title": _safe_text(raw.get("title"), "未命名模板"),
+        "priority": priority,
+        "duration": max(5, _safe_int(raw.get("duration"), 30)),
+        "tag": _safe_text(raw.get("tag"), "未分类"),
+        "color": _safe_text(raw.get("color"), "#5f79d6"),
+        "icon": _safe_text(raw.get("icon"), "menu_book"),
+        "note": _safe_text(raw.get("note"), ""),
+        "createdAt": _ensure_iso_timestamp(raw.get("createdAt"), fallback_now),
+        "updatedAt": _ensure_iso_timestamp(raw.get("updatedAt"), fallback_now),
+    }
+
+
+def _normalize_task_plan_payload(raw: Any, *, fallback_now: datetime) -> tuple[dict[str, Any], dict[str, str]] | None:
+    if not isinstance(raw, dict):
+        return None
+    plan_id = _safe_text(raw.get("id"), "")
+    if not plan_id:
+        return None
+    cycle = _safe_text(raw.get("cycle"), "once")
+    if cycle not in _TASK_CYCLE_VALUES:
+        cycle = "once"
+    priority = _safe_text(raw.get("priority"), "medium")
+    if priority not in _TASK_PRIORITY_VALUES:
+        priority = "medium"
+    is_deleted = bool(raw.get("isDeleted"))
+    deleted_at_value = raw.get("deletedAt")
+    deleted_at = _ensure_iso_timestamp(deleted_at_value, fallback_now) if is_deleted and deleted_at_value else None
+    progress_payload = raw.get("progressByDate")
+    progress_map: dict[str, str] = {}
+    if isinstance(progress_payload, dict):
+        for day_key_raw, status_raw in progress_payload.items():
+            day_key = _safe_text(day_key_raw, "")
+            if not day_key:
+                continue
+            status = _safe_text(status_raw, "todo")
+            if status not in _TASK_STATUS_VALUES:
+                status = "todo"
+            progress_map[day_key] = status
+    plan = {
+        "id": plan_id,
+        "templateId": _safe_text(raw.get("templateId"), ""),
+        "title": _safe_text(raw.get("title"), "未命名计划"),
+        "startAt": _ensure_iso_timestamp(raw.get("startAt"), fallback_now),
+        "cycle": cycle,
+        "priority": priority,
+        "duration": max(5, _safe_int(raw.get("duration"), 30)),
+        "color": _safe_text(raw.get("color"), "#5f79d6"),
+        "icon": _safe_text(raw.get("icon"), "menu_book"),
+        "note": _safe_text(raw.get("note"), ""),
+        "tag": _safe_text(raw.get("tag"), "未分类"),
+        "createdAt": _ensure_iso_timestamp(raw.get("createdAt"), fallback_now),
+        "updatedAt": _ensure_iso_timestamp(raw.get("updatedAt"), fallback_now),
+        "isDeleted": is_deleted,
+        "deletedAt": deleted_at,
+    }
+    return plan, progress_map
+
+
+def _normalize_task_center_payload(
+    raw_state: Any,
+) -> tuple[dict[str, Any], list[dict[str, Any]], list[tuple[dict[str, Any], dict[str, str]]]]:
+    payload = raw_state if isinstance(raw_state, dict) else {}
+    now = utcnow()
+    ui_state: dict[str, Any] = {}
+    for key in _TASK_CENTER_UI_STATE_KEYS:
+        if key not in payload:
+            continue
+        if key == "selectedPlanIds":
+            values = payload.get(key)
+            ui_state[key] = [str(item) for item in values] if isinstance(values, list) else []
+        elif key == "planSelectionMode":
+            ui_state[key] = bool(payload.get(key))
+        elif key in {"calendarYear", "calendarMonth"}:
+            ui_state[key] = _safe_int(payload.get(key), 0)
+        else:
+            ui_state[key] = payload.get(key)
+
+    templates: list[dict[str, Any]] = []
+    templates_by_id: dict[str, dict[str, Any]] = {}
+    raw_templates = payload.get("templates")
+    if isinstance(raw_templates, list):
+        for raw_template in raw_templates:
+            normalized_template = _normalize_task_template_payload(raw_template, fallback_now=now)
+            if normalized_template is None:
+                continue
+            template_id = normalized_template["id"]
+            if template_id not in templates_by_id:
+                templates.append(normalized_template)
+            templates_by_id[template_id] = normalized_template
+    templates = [templates_by_id[item["id"]] for item in templates]
+
+    plans: list[tuple[dict[str, Any], dict[str, str]]] = []
+    plans_by_id: dict[str, tuple[dict[str, Any], dict[str, str]]] = {}
+    raw_plans = payload.get("plans")
+    if isinstance(raw_plans, list):
+        for raw_plan in raw_plans:
+            normalized = _normalize_task_plan_payload(raw_plan, fallback_now=now)
+            if normalized is None:
+                continue
+            plan, progress_map = normalized
+            plan_id = plan["id"]
+            if plan_id not in plans_by_id:
+                plans.append((plan, progress_map))
+            plans_by_id[plan_id] = (plan, progress_map)
+    plans = [plans_by_id[item[0]["id"]] for item in plans]
+    return ui_state, templates, plans
+
+
 def build_session_title(message: str) -> str:
     normalized = " ".join((message or "").split())
     if not normalized:
@@ -269,6 +447,9 @@ class InMemoryChatRepository(ChatRepository):
         self._auth_accounts: dict[str, UserAuthAccountRecord] = {}
         self._user_settings: dict[str, UserSettingsRecord] = {}
         self._task_center_states: dict[str, TaskCenterStateRecord] = {}
+        self._task_templates: dict[str, dict[str, dict[str, Any]]] = {}
+        self._task_plans: dict[str, dict[str, dict[str, Any]]] = {}
+        self._task_plan_progress: dict[str, dict[tuple[str, str], str]] = {}
         self._sessions: dict[str, ChatSessionRecord] = {}
         self._deleted_sessions: dict[str, datetime] = {}
         self._messages: dict[str, list[ChatMessageRecord]] = {}
@@ -520,6 +701,9 @@ class InMemoryChatRepository(ChatRepository):
                 self._auth_accounts.pop(email, None)
             self._user_settings.pop(user_id, None)
             self._task_center_states.pop(user_id, None)
+            self._task_templates.pop(user_id, None)
+            self._task_plans.pop(user_id, None)
+            self._task_plan_progress.pop(user_id, None)
             for session_id, session in list(self._sessions.items()):
                 if session.user_id == user_id:
                     self._deleted_sessions[session_id] = utcnow()
@@ -527,14 +711,34 @@ class InMemoryChatRepository(ChatRepository):
 
     def get_task_center_state(self, *, user_id: str) -> TaskCenterStateRecord | None:
         with self._lock:
-            record = self._task_center_states.get(user_id)
-            if record is None:
+            ui_record = self._task_center_states.get(user_id)
+            templates = list(self._task_templates.get(user_id, {}).values())
+            plans = list(self._task_plans.get(user_id, {}).values())
+            progress_rows = self._task_plan_progress.get(user_id, {})
+            if ui_record is None and not templates and not plans:
                 return None
+            progress_by_plan: dict[str, dict[str, str]] = {}
+            for (plan_id, day_key), status in progress_rows.items():
+                progress_by_plan.setdefault(plan_id, {})[day_key] = status
+            state = copy.deepcopy(ui_record.state) if ui_record else {}
+            state["templates"] = [copy.deepcopy(item) for item in templates]
+            state["plans"] = []
+            for plan in plans:
+                plan_copy = copy.deepcopy(plan)
+                plan_copy["progressByDate"] = progress_by_plan.get(plan_copy["id"], {})
+                state["plans"].append(plan_copy)
+            if ui_record:
+                created_at = ui_record.created_at
+                updated_at = ui_record.updated_at
+            else:
+                now = utcnow()
+                created_at = now
+                updated_at = now
             return TaskCenterStateRecord(
-                user_id=record.user_id,
-                state=copy.deepcopy(record.state),
-                created_at=record.created_at,
-                updated_at=record.updated_at,
+                user_id=user_id,
+                state=state,
+                created_at=created_at,
+                updated_at=updated_at,
             )
 
     def upsert_task_center_state(
@@ -543,22 +747,30 @@ class InMemoryChatRepository(ChatRepository):
         user_id: str,
         state: dict[str, Any],
     ) -> TaskCenterStateRecord:
+        ui_state, templates, plans = _normalize_task_center_payload(state)
         with self._lock:
             now = utcnow()
             existing = self._task_center_states.get(user_id)
             record = TaskCenterStateRecord(
                 user_id=user_id,
-                state=copy.deepcopy(state),
+                state=copy.deepcopy(ui_state),
                 created_at=existing.created_at if existing else now,
                 updated_at=now,
             )
             self._task_center_states[user_id] = record
-            return TaskCenterStateRecord(
-                user_id=record.user_id,
-                state=copy.deepcopy(record.state),
-                created_at=record.created_at,
-                updated_at=record.updated_at,
-            )
+            self._task_templates[user_id] = {item["id"]: copy.deepcopy(item) for item in templates}
+            plan_rows: dict[str, dict[str, Any]] = {}
+            progress_rows: dict[tuple[str, str], str] = {}
+            for plan, progress_map in plans:
+                plan_rows[plan["id"]] = copy.deepcopy(plan)
+                for day_key, status in progress_map.items():
+                    progress_rows[(plan["id"], day_key)] = status
+            self._task_plans[user_id] = plan_rows
+            self._task_plan_progress[user_id] = progress_rows
+        saved = self.get_task_center_state(user_id=user_id)
+        if saved is None:
+            raise ValueError("task center state not found after save")
+        return saved
 
     def list_admin_user_summaries(self) -> list[AdminUserSummaryRecord]:
         with self._lock:
@@ -809,6 +1021,68 @@ class MySQLChatRepository(ChatRepository):
                             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                             """
                         )
+                        cursor.execute(
+                            """
+                            CREATE TABLE IF NOT EXISTS user_task_templates (
+                              user_id VARCHAR(64) NOT NULL,
+                              id VARCHAR(64) NOT NULL,
+                              title VARCHAR(255) NOT NULL,
+                              priority VARCHAR(16) NOT NULL,
+                              duration INT NOT NULL,
+                              tag VARCHAR(64) NOT NULL,
+                              color VARCHAR(16) NOT NULL,
+                              icon VARCHAR(64) NOT NULL,
+                              note TEXT NULL,
+                              created_at DATETIME(6) NOT NULL,
+                              updated_at DATETIME(6) NOT NULL,
+                              PRIMARY KEY (user_id, id),
+                              INDEX idx_user_task_templates_user_updated (user_id, updated_at),
+                              CONSTRAINT fk_user_task_templates_user FOREIGN KEY (user_id) REFERENCES users(id)
+                            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                            """
+                        )
+                        cursor.execute(
+                            """
+                            CREATE TABLE IF NOT EXISTS user_task_plans (
+                              user_id VARCHAR(64) NOT NULL,
+                              id VARCHAR(64) NOT NULL,
+                              template_id VARCHAR(64) NULL,
+                              title VARCHAR(255) NOT NULL,
+                              start_at DATETIME(6) NOT NULL,
+                              cycle VARCHAR(16) NOT NULL,
+                              priority VARCHAR(16) NOT NULL,
+                              duration INT NOT NULL,
+                              color VARCHAR(16) NOT NULL,
+                              icon VARCHAR(64) NOT NULL,
+                              note TEXT NULL,
+                              tag VARCHAR(64) NOT NULL,
+                              is_deleted TINYINT(1) NOT NULL DEFAULT 0,
+                              deleted_at DATETIME(6) NULL,
+                              created_at DATETIME(6) NOT NULL,
+                              updated_at DATETIME(6) NOT NULL,
+                              PRIMARY KEY (user_id, id),
+                              INDEX idx_user_task_plans_user_start (user_id, start_at),
+                              INDEX idx_user_task_plans_user_updated (user_id, updated_at),
+                              CONSTRAINT fk_user_task_plans_user FOREIGN KEY (user_id) REFERENCES users(id)
+                            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                            """
+                        )
+                        cursor.execute(
+                            """
+                            CREATE TABLE IF NOT EXISTS user_task_plan_progress (
+                              user_id VARCHAR(64) NOT NULL,
+                              plan_id VARCHAR(64) NOT NULL,
+                              day_key VARCHAR(16) NOT NULL,
+                              status VARCHAR(16) NOT NULL,
+                              created_at DATETIME(6) NOT NULL,
+                              updated_at DATETIME(6) NOT NULL,
+                              PRIMARY KEY (user_id, plan_id, day_key),
+                              INDEX idx_user_task_plan_progress_day (user_id, day_key),
+                              CONSTRAINT fk_user_task_plan_progress_user FOREIGN KEY (user_id) REFERENCES users(id),
+                              CONSTRAINT fk_user_task_plan_progress_plan FOREIGN KEY (user_id, plan_id) REFERENCES user_task_plans(user_id, id) ON DELETE CASCADE
+                            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                            """
+                        )
                 self._ensure_chat_message_columns()
                 self._ensure_chat_session_columns()
                 self._ensure_user_columns()
@@ -906,6 +1180,18 @@ class MySQLChatRepository(ChatRepository):
         if value.tzinfo:
             return value
         return value.replace(tzinfo=timezone.utc)
+
+    @staticmethod
+    def _as_naive_utc(value: datetime | None, fallback: datetime) -> datetime:
+        if value is None:
+            return fallback.astimezone(timezone.utc).replace(tzinfo=None)
+        aware = value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+        return aware.astimezone(timezone.utc).replace(tzinfo=None)
+
+    @staticmethod
+    def _iso_from_db_datetime(value: datetime | None, fallback: datetime) -> str:
+        aware = MySQLChatRepository._as_aware(value) or fallback
+        return _format_iso_utc(aware)
 
     def get_default_user(self) -> UserRecord:
         self._initialize()
@@ -1453,6 +1739,7 @@ class MySQLChatRepository(ChatRepository):
 
     def get_task_center_state(self, *, user_id: str) -> TaskCenterStateRecord | None:
         self._initialize()
+        raw_state_payload: dict[str, Any] = {}
         with self._connect(database=self.database) as conn:
             with conn.cursor() as cursor:
                 cursor.execute(
@@ -1463,21 +1750,173 @@ class MySQLChatRepository(ChatRepository):
                     """,
                     (user_id,),
                 )
-                row = cursor.fetchone()
-        if not row:
+                state_row = cursor.fetchone()
+                cursor.execute(
+                    """
+                    SELECT id, title, priority, duration, tag, color, icon, note, created_at, updated_at
+                    FROM user_task_templates
+                    WHERE user_id = %s
+                    ORDER BY created_at ASC, id ASC
+                    """,
+                    (user_id,),
+                )
+                template_rows = cursor.fetchall()
+                cursor.execute(
+                    """
+                    SELECT
+                      id,
+                      template_id,
+                      title,
+                      start_at,
+                      cycle,
+                      priority,
+                      duration,
+                      color,
+                      icon,
+                      note,
+                      tag,
+                      is_deleted,
+                      deleted_at,
+                      created_at,
+                      updated_at
+                    FROM user_task_plans
+                    WHERE user_id = %s
+                    ORDER BY created_at ASC, id ASC
+                    """,
+                    (user_id,),
+                )
+                plan_rows = cursor.fetchall()
+                cursor.execute(
+                    """
+                    SELECT plan_id, day_key, status
+                    FROM user_task_plan_progress
+                    WHERE user_id = %s
+                    """,
+                    (user_id,),
+                )
+                progress_rows = cursor.fetchall()
+        if state_row:
+            try:
+                parsed_payload = json.loads(state_row.get("state_json") or "{}")
+            except json.JSONDecodeError:
+                logger.warning("任务中心状态 JSON 解析失败，回退为空对象：用户：%s", user_id)
+                parsed_payload = {}
+            if isinstance(parsed_payload, dict):
+                raw_state_payload = parsed_payload
+
+        now = utcnow()
+        ui_state = {key: raw_state_payload.get(key) for key in _TASK_CENTER_UI_STATE_KEYS if key in raw_state_payload}
+        selected_plan_ids = ui_state.get("selectedPlanIds")
+        if not isinstance(selected_plan_ids, list):
+            ui_state["selectedPlanIds"] = []
+        else:
+            ui_state["selectedPlanIds"] = [str(item) for item in selected_plan_ids]
+        if "planSelectionMode" in ui_state:
+            ui_state["planSelectionMode"] = bool(ui_state["planSelectionMode"])
+        if "calendarYear" in ui_state:
+            ui_state["calendarYear"] = _safe_int(ui_state["calendarYear"], 0)
+        if "calendarMonth" in ui_state:
+            ui_state["calendarMonth"] = _safe_int(ui_state["calendarMonth"], 0)
+
+        progress_by_plan: dict[str, dict[str, str]] = {}
+        for row in progress_rows:
+            plan_id = _safe_text(row.get("plan_id"), "")
+            day_key = _safe_text(row.get("day_key"), "")
+            if not plan_id or not day_key:
+                continue
+            status = _safe_text(row.get("status"), "todo")
+            if status not in _TASK_STATUS_VALUES:
+                status = "todo"
+            progress_by_plan.setdefault(plan_id, {})[day_key] = status
+
+        templates: list[dict[str, Any]] = []
+        for row in template_rows:
+            templates.append(
+                {
+                    "id": str(row["id"]),
+                    "title": _safe_text(row.get("title"), "未命名模板"),
+                    "priority": _safe_text(row.get("priority"), "medium"),
+                    "duration": max(5, _safe_int(row.get("duration"), 30)),
+                    "tag": _safe_text(row.get("tag"), "未分类"),
+                    "color": _safe_text(row.get("color"), "#5f79d6"),
+                    "icon": _safe_text(row.get("icon"), "menu_book"),
+                    "note": _safe_text(row.get("note"), ""),
+                    "createdAt": self._iso_from_db_datetime(row.get("created_at"), now),
+                    "updatedAt": self._iso_from_db_datetime(row.get("updated_at"), now),
+                }
+            )
+
+        plans: list[dict[str, Any]] = []
+        for row in plan_rows:
+            plan_id = str(row["id"])
+            deleted_at = row.get("deleted_at")
+            plans.append(
+                {
+                    "id": plan_id,
+                    "templateId": _safe_text(row.get("template_id"), ""),
+                    "title": _safe_text(row.get("title"), "未命名计划"),
+                    "startAt": self._iso_from_db_datetime(row.get("start_at"), now),
+                    "cycle": _safe_text(row.get("cycle"), "once"),
+                    "priority": _safe_text(row.get("priority"), "medium"),
+                    "duration": max(5, _safe_int(row.get("duration"), 30)),
+                    "color": _safe_text(row.get("color"), "#5f79d6"),
+                    "icon": _safe_text(row.get("icon"), "menu_book"),
+                    "note": _safe_text(row.get("note"), ""),
+                    "tag": _safe_text(row.get("tag"), "未分类"),
+                    "progressByDate": progress_by_plan.get(plan_id, {}),
+                    "createdAt": self._iso_from_db_datetime(row.get("created_at"), now),
+                    "updatedAt": self._iso_from_db_datetime(row.get("updated_at"), now),
+                    "isDeleted": bool(row.get("is_deleted")),
+                    "deletedAt": self._iso_from_db_datetime(deleted_at, now) if deleted_at else None,
+                }
+            )
+
+        # 兼容历史 JSON 存储：关系表为空时回退到旧字段，避免线上存量数据丢失展示。
+        if not templates:
+            legacy_templates = raw_state_payload.get("templates")
+            if isinstance(legacy_templates, list):
+                for item in legacy_templates:
+                    normalized = _normalize_task_template_payload(item, fallback_now=now)
+                    if normalized is not None:
+                        templates.append(normalized)
+        if not plans:
+            legacy_plans = raw_state_payload.get("plans")
+            if isinstance(legacy_plans, list):
+                for item in legacy_plans:
+                    normalized = _normalize_task_plan_payload(item, fallback_now=now)
+                    if normalized is None:
+                        continue
+                    plan_payload, progress_map = normalized
+                    plan_payload["progressByDate"] = progress_map
+                    plans.append(plan_payload)
+
+        if state_row is None and not templates and not plans:
             return None
-        try:
-            state_payload = json.loads(row.get("state_json") or "{}")
-        except json.JSONDecodeError:
-            logger.warning("任务中心状态 JSON 解析失败，回退为空对象：用户：%s", user_id)
-            state_payload = {}
-        if not isinstance(state_payload, dict):
-            state_payload = {}
+
+        ui_state["templates"] = templates
+        ui_state["plans"] = plans
+        created_at = self._as_aware(state_row.get("created_at")) if state_row else None
+        updated_at = self._as_aware(state_row.get("updated_at")) if state_row else None
+        created_candidates: list[datetime] = [value for value in (created_at,) if value is not None]
+        updated_candidates: list[datetime] = [value for value in (updated_at,) if value is not None]
+        for row in template_rows:
+            created_candidates.append(self._as_aware(row.get("created_at")) or now)
+            updated_candidates.append(self._as_aware(row.get("updated_at")) or now)
+        for row in plan_rows:
+            created_candidates.append(self._as_aware(row.get("created_at")) or now)
+            updated_candidates.append(self._as_aware(row.get("updated_at")) or now)
+        for plan in plans:
+            legacy_created = _parse_iso_datetime(plan.get("createdAt"))
+            if legacy_created:
+                created_candidates.append(legacy_created)
+            legacy_updated = _parse_iso_datetime(plan.get("updatedAt"))
+            if legacy_updated:
+                updated_candidates.append(legacy_updated)
         return TaskCenterStateRecord(
-            user_id=row["user_id"],
-            state=state_payload,
-            created_at=self._as_aware(row["created_at"]) or utcnow(),
-            updated_at=self._as_aware(row["updated_at"]) or utcnow(),
+            user_id=user_id,
+            state=ui_state,
+            created_at=min(created_candidates) if created_candidates else now,
+            updated_at=max(updated_candidates) if updated_candidates else now,
         )
 
     def upsert_task_center_state(
@@ -1487,9 +1926,10 @@ class MySQLChatRepository(ChatRepository):
         state: dict[str, Any],
     ) -> TaskCenterStateRecord:
         self._initialize()
-        payload = state if isinstance(state, dict) else {}
-        state_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-        now = utcnow().replace(tzinfo=None)
+        ui_state, templates, plans = _normalize_task_center_payload(state)
+        state_json = json.dumps(ui_state, ensure_ascii=False, separators=(",", ":"))
+        now_aware = utcnow()
+        now = now_aware.replace(tzinfo=None)
         with self._connect(database=self.database) as conn:
             with conn.cursor() as cursor:
                 cursor.execute(
@@ -1502,6 +1942,109 @@ class MySQLChatRepository(ChatRepository):
                     """,
                     (user_id, state_json, now, now),
                 )
+                # /tasks/state 是整包保存语义，计划相关关系表采用“全量覆盖”避免残留脏数据。
+                cursor.execute("DELETE FROM user_task_plan_progress WHERE user_id = %s", (user_id,))
+                cursor.execute("DELETE FROM user_task_plans WHERE user_id = %s", (user_id,))
+                cursor.execute("DELETE FROM user_task_templates WHERE user_id = %s", (user_id,))
+                for template in templates:
+                    created_at = self._as_naive_utc(_parse_iso_datetime(template.get("createdAt")), now_aware)
+                    updated_at = self._as_naive_utc(_parse_iso_datetime(template.get("updatedAt")), now_aware)
+                    cursor.execute(
+                        """
+                        INSERT INTO user_task_templates (
+                          user_id,
+                          id,
+                          title,
+                          priority,
+                          duration,
+                          tag,
+                          color,
+                          icon,
+                          note,
+                          created_at,
+                          updated_at
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        """,
+                        (
+                            user_id,
+                            template["id"],
+                            template["title"],
+                            template["priority"],
+                            max(5, _safe_int(template.get("duration"), 30)),
+                            template["tag"],
+                            template["color"],
+                            template["icon"],
+                            template["note"],
+                            created_at,
+                            updated_at,
+                        ),
+                    )
+                for plan, progress_map in plans:
+                    start_at = self._as_naive_utc(_parse_iso_datetime(plan.get("startAt")), now_aware)
+                    created_at = self._as_naive_utc(_parse_iso_datetime(plan.get("createdAt")), now_aware)
+                    updated_at = self._as_naive_utc(_parse_iso_datetime(plan.get("updatedAt")), now_aware)
+                    deleted_at = _parse_iso_datetime(plan.get("deletedAt"))
+                    cursor.execute(
+                        """
+                        INSERT INTO user_task_plans (
+                          user_id,
+                          id,
+                          template_id,
+                          title,
+                          start_at,
+                          cycle,
+                          priority,
+                          duration,
+                          color,
+                          icon,
+                          note,
+                          tag,
+                          is_deleted,
+                          deleted_at,
+                          created_at,
+                          updated_at
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        """,
+                        (
+                            user_id,
+                            plan["id"],
+                            plan["templateId"] or None,
+                            plan["title"],
+                            start_at,
+                            plan["cycle"],
+                            plan["priority"],
+                            max(5, _safe_int(plan.get("duration"), 30)),
+                            plan["color"],
+                            plan["icon"],
+                            plan["note"],
+                            plan["tag"],
+                            1 if plan.get("isDeleted") else 0,
+                            self._as_naive_utc(deleted_at, now_aware) if deleted_at else None,
+                            created_at,
+                            updated_at,
+                        ),
+                    )
+                    for day_key, status in progress_map.items():
+                        cursor.execute(
+                            """
+                            INSERT INTO user_task_plan_progress (
+                              user_id,
+                              plan_id,
+                              day_key,
+                              status,
+                              created_at,
+                              updated_at
+                            ) VALUES (%s, %s, %s, %s, %s, %s)
+                            """,
+                            (
+                                user_id,
+                                plan["id"],
+                                day_key,
+                                status,
+                                now,
+                                now,
+                            ),
+                        )
         saved = self.get_task_center_state(user_id=user_id)
         if saved is None:
             raise ValueError("task center state not found after save")

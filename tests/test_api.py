@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 from app.llm.client import MockReadingCoachLLM
 from app.main import create_app
+from app.persistence.chat_repository import InMemoryChatRepository
 from app.services.archive_storage import ArchiveStorage
 from app.services.document_storage import DocumentStorage
 from app.services.reading_service import ReadingService
@@ -137,3 +138,81 @@ def test_archive_empty_thread_returns_clear_client_error(tmp_path: Path) -> None
 
     assert archive_resp.status_code == 400
     assert archive_resp.json()["detail"] == "当前会话还没有内容，无法归档。"
+
+
+def test_tasks_state_roundtrip_keeps_contract_and_splits_plan_storage() -> None:
+    chat_repo = InMemoryChatRepository()
+    app = create_app(
+        service=ReadingService(
+            llm=MockReadingCoachLLM(),
+            chat_repository=chat_repo,
+            default_user_id="default-user",
+        ),
+        auth_enabled=False,
+    )
+    client = TestClient(app)
+
+    payload = {
+        "view": "plans",
+        "todaySort": "priority-desc",
+        "selectedDate": "2026-05-14",
+        "calendarYear": 2026,
+        "calendarMonth": 4,
+        "planSelectionMode": True,
+        "selectedPlanIds": ["plan-1"],
+        "templates": [
+            {
+                "id": "tpl-1",
+                "title": "深度阅读",
+                "priority": "high",
+                "duration": 45,
+                "tag": "读书",
+                "color": "#5f79d6",
+                "icon": "menu_book",
+                "note": "每天至少 45 分钟",
+                "createdAt": "2026-05-14T00:00:00.000Z",
+                "updatedAt": "2026-05-14T00:00:00.000Z",
+            }
+        ],
+        "plans": [
+            {
+                "id": "plan-1",
+                "templateId": "tpl-1",
+                "title": "今晚阅读",
+                "startAt": "2026-05-14T12:00:00.000Z",
+                "cycle": "once",
+                "priority": "high",
+                "duration": 45,
+                "color": "#5f79d6",
+                "icon": "menu_book",
+                "note": "先读一章",
+                "tag": "读书",
+                "progressByDate": {"2026-05-14": "done"},
+                "createdAt": "2026-05-14T00:00:00.000Z",
+                "updatedAt": "2026-05-14T01:00:00.000Z",
+                "isDeleted": False,
+                "deletedAt": None,
+            }
+        ],
+    }
+    save_resp = client.put("/tasks/state", json={"state": payload})
+    assert save_resp.status_code == 200
+    state = save_resp.json()["state"]
+    assert state["templates"][0]["id"] == "tpl-1"
+    assert state["plans"][0]["id"] == "plan-1"
+    assert state["plans"][0]["progressByDate"]["2026-05-14"] == "done"
+
+    # 计划相关数据已经拆分到独立结构，state_json 只保留界面状态字段。
+    ui_state = chat_repo._task_center_states["default-user"].state
+    assert "templates" not in ui_state
+    assert "plans" not in ui_state
+    assert chat_repo._task_templates["default-user"]["tpl-1"]["title"] == "深度阅读"
+    assert chat_repo._task_plans["default-user"]["plan-1"]["title"] == "今晚阅读"
+    assert chat_repo._task_plan_progress["default-user"][("plan-1", "2026-05-14")] == "done"
+
+    load_resp = client.get("/tasks/state")
+    assert load_resp.status_code == 200
+    loaded = load_resp.json()["state"]
+    assert loaded["view"] == "plans"
+    assert loaded["selectedPlanIds"] == ["plan-1"]
+    assert loaded["plans"][0]["progressByDate"]["2026-05-14"] == "done"
