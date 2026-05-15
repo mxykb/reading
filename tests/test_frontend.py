@@ -403,6 +403,7 @@ def test_frontend_login_page_and_assets() -> None:
     assert "/help/assets/images/user-manual/login.png" in help_html.text
     assert "/help/assets/images/user-manual/manual-flow-overview.png" in help_html.text
     assert "/help/assets/images/user-manual/tasks-today.png" in help_html.text
+    assert "/help/assets/images/user-manual/tasks-plan-ai-create.png" in help_html.text
     assert "```mermaid" not in help_html.text
     assert "图书馆" in help_html.text
 
