@@ -250,6 +250,7 @@ def test_frontend_login_page_and_assets() -> None:
     assert 'id="tasks-template-tag-select"' in tasks_page.text
     assert 'id="tasks-plan-tag-select"' in tasks_page.text
     assert 'id="tasks-calendar-drawer"' in tasks_page.text
+    assert 'id="tasks-calendar-drawer-sort"' in tasks_page.text
     assert 'id="tasks-detail-drawer"' in tasks_page.text
     assert 'id="tasks-template-drawer"' in tasks_page.text
     assert 'id="tasks-plan-drawer"' in tasks_page.text
@@ -357,11 +358,12 @@ def test_frontend_login_page_and_assets() -> None:
     assert "function renderCalendar()" in tasks_script.text
     assert "function openTemplateDrawer(templateId = \"\")" in tasks_script.text
     assert "function openPlanDrawer(planId = \"\")" in tasks_script.text
-    assert "function openAiDrawer()" in tasks_script.text
+    assert "function openAiDrawer(forceReset = false)" in tasks_script.text
     assert "function handleAiGenerate()" in tasks_script.text
     assert "function handleAiContinueCreate()" in tasks_script.text
     assert "function handleAiConfirmCreate()" in tasks_script.text
     assert "sendTaskAiWebSocket" in tasks_script.text
+    assert "ensureTaskAiSocket" in tasks_script.text
     assert "function openTaskDetail(planId, dayKey)" in tasks_script.text
     assert "function renderStats()" in tasks_script.text
     assert "function exportStatsPdf()" in tasks_script.text

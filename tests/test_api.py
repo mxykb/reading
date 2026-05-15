@@ -155,6 +155,7 @@ def test_tasks_state_roundtrip_keeps_contract_and_splits_plan_storage() -> None:
     payload = {
         "view": "plans",
         "todaySort": "priority-desc",
+        "calendarDrawerSort": "priority-asc",
         "selectedDate": "2026-05-14",
         "calendarYear": 2026,
         "calendarMonth": 4,
@@ -215,6 +216,7 @@ def test_tasks_state_roundtrip_keeps_contract_and_splits_plan_storage() -> None:
     loaded = load_resp.json()["state"]
     assert loaded["view"] == "plans"
     assert loaded["selectedPlanIds"] == ["plan-1"]
+    assert loaded["calendarDrawerSort"] == "priority-asc"
     assert loaded["plans"][0]["progressByDate"]["2026-05-14"] == "done"
 
 
@@ -377,3 +379,76 @@ def test_tasks_ai_websocket_generate_create_confirm_roundtrip() -> None:
     saved = client.get("/tasks/state").json()["state"]
     assert len(saved["templates"]) >= 2
     assert len(saved["plans"]) >= 1
+
+
+def test_tasks_ai_websocket_supports_reopen_after_first_confirm() -> None:
+    chat_repo = InMemoryChatRepository()
+    app = create_app(
+        service=ReadingService(
+            llm=MockReadingCoachLLM(),
+            chat_repository=chat_repo,
+            default_user_id="default-user",
+        ),
+        auth_enabled=False,
+    )
+    client = TestClient(app)
+    thread_id = "task-ai-thread-reopen"
+
+    # 1) 首次生成
+    with client.websocket_connect("/ws/tasks/ai-create") as ws:
+        ws.send_json({"action": "generate", "thread_id": thread_id, "text": "我每天下午三点都要打球半小时"})
+        assert ws.receive_json()["type"] == "accepted"
+        generated = None
+        for _ in range(6):
+            event = ws.receive_json()
+            if event.get("type") == "generated":
+                generated = event
+                break
+        assert generated is not None
+
+    # 2) 新连接继续 create
+    with client.websocket_connect("/ws/tasks/ai-create") as ws:
+        ws.send_json(
+            {
+                "action": "create",
+                "thread_id": thread_id,
+                "parsed": generated["parsed"],
+                "template_strategy": "new",
+                "template_draft": generated["template_draft"],
+            }
+        )
+        assert ws.receive_json()["type"] == "accepted"
+        created = ws.receive_json()
+        assert created["type"] == "created"
+        task_list = created["task_list"]
+        assert task_list
+
+    # 3) 再次新连接 confirm
+    task_list[0]["selected"] = True
+    with client.websocket_connect("/ws/tasks/ai-create") as ws:
+        ws.send_json(
+            {
+                "action": "confirm",
+                "thread_id": thread_id,
+                "template_strategy": "new",
+                "template_draft": generated["template_draft"],
+                "task_list": task_list,
+            }
+        )
+        assert ws.receive_json()["type"] == "accepted"
+        confirmed = ws.receive_json()
+        assert confirmed["type"] == "confirmed"
+        assert confirmed["created_plan_ids"]
+
+    # 4) 完成首轮后重新连接再次 generate，不应报连接失败
+    with client.websocket_connect("/ws/tasks/ai-create") as ws:
+        ws.send_json({"action": "generate", "thread_id": thread_id, "text": "每周二晚上八点读书一小时"})
+        assert ws.receive_json()["type"] == "accepted"
+        regenerated = None
+        for _ in range(6):
+            event = ws.receive_json()
+            if event.get("type") == "generated":
+                regenerated = event
+                break
+        assert regenerated is not None
+        assert regenerated["parsed"]["title"]

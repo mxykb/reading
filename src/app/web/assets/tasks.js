@@ -77,6 +77,7 @@ const calendarDrawer = document.getElementById("tasks-calendar-drawer");
 const calendarDrawerClose = document.getElementById("tasks-calendar-drawer-close");
 const calendarDrawerTitle = document.getElementById("tasks-calendar-drawer-title");
 const calendarDrawerSummary = document.getElementById("tasks-calendar-drawer-summary");
+const calendarDrawerSortInput = document.getElementById("tasks-calendar-drawer-sort");
 const calendarDayList = document.getElementById("tasks-calendar-day-list");
 
 const detailDrawer = document.getElementById("tasks-detail-drawer");
@@ -257,6 +258,7 @@ const TAG_FALLBACK_OPTIONS = [
 const state = {
   view: "today",
   todaySort: "time-asc",
+  calendarDrawerSort: "time-asc",
   selectedDate: dateKey(new Date()),
   calendarYear: new Date().getFullYear(),
   calendarMonth: new Date().getMonth(),
@@ -286,6 +288,9 @@ const state = {
   aiTemplateStrategy: "new",
   aiLoadingTimer: null,
   aiLoadingStepIndex: 0,
+  aiSocket: null,
+  aiSocketReadyPromise: null,
+  aiSocketPending: null,
 };
 
 let pdfCjkFontBase64 = "";
@@ -535,9 +540,48 @@ function markPlansDeleted(planIds) {
   return changed;
 }
 
+function parsePlanStartAtLocal(startAtText) {
+  const text = safeText(startAtText, "");
+  if (!text) {
+    return null;
+  }
+  // Always parse the calendar date part as local time to avoid UTC offset shifting once tasks to a different day.
+  const isoLike = /^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2}))?/.exec(text);
+  if (isoLike) {
+    const year = Number(isoLike[1]);
+    const month = Number(isoLike[2]) - 1;
+    const day = Number(isoLike[3]);
+    const hour = Number(isoLike[4] || "0");
+    const minute = Number(isoLike[5] || "0");
+    const date = new Date(year, month, day, hour, minute, 0, 0);
+    if (!Number.isNaN(date.getTime())) {
+      return date;
+    }
+  }
+  const fallback = new Date(text);
+  if (Number.isNaN(fallback.getTime())) {
+    return null;
+  }
+  return fallback;
+}
+
+function planStartTimestamp(plan) {
+  const start = parsePlanStartAtLocal(plan?.startAt);
+  if (!start) {
+    return Number.MAX_SAFE_INTEGER;
+  }
+  return start.getTime();
+}
+
 function planOccursOnDate(plan, dayKey) {
   const target = parseDateKey(dayKey);
-  const start = new Date(plan.startAt);
+  const start = parsePlanStartAtLocal(plan.startAt);
+  if (Number.isNaN(target.getTime())) {
+    return false;
+  }
+  if (!start) {
+    return false;
+  }
   if (Number.isNaN(start.getTime())) {
     return false;
   }
@@ -572,7 +616,7 @@ function getTasksByDate(dayKey) {
         status: getTaskStatus(plan, dayKey),
       };
     })
-    .sort((left, right) => new Date(left.startAt).getTime() - new Date(right.startAt).getTime());
+    .sort((left, right) => planStartTimestamp(left) - planStartTimestamp(right));
 }
 
 function summarizeDay(dayKey) {
@@ -600,23 +644,49 @@ function sortTasksForToday(tasks) {
     rows.sort((left, right) => {
       const diff = priorityWeight(right.priority) - priorityWeight(left.priority);
       if (diff !== 0) return diff;
-      return new Date(left.startAt).getTime() - new Date(right.startAt).getTime();
-    });
+        return planStartTimestamp(left) - planStartTimestamp(right);
+      });
     return rows;
   }
   if (state.todaySort === "priority-asc") {
     rows.sort((left, right) => {
       const diff = priorityWeight(left.priority) - priorityWeight(right.priority);
       if (diff !== 0) return diff;
-      return new Date(left.startAt).getTime() - new Date(right.startAt).getTime();
-    });
+        return planStartTimestamp(left) - planStartTimestamp(right);
+      });
     return rows;
   }
   if (state.todaySort === "time-desc") {
-    rows.sort((left, right) => new Date(right.startAt).getTime() - new Date(left.startAt).getTime());
+    rows.sort((left, right) => planStartTimestamp(right) - planStartTimestamp(left));
     return rows;
   }
-  rows.sort((left, right) => new Date(left.startAt).getTime() - new Date(right.startAt).getTime());
+  rows.sort((left, right) => planStartTimestamp(left) - planStartTimestamp(right));
+  return rows;
+}
+
+function sortTasksForCalendarDrawer(tasks) {
+  const rows = [...tasks];
+  if (state.calendarDrawerSort === "priority-desc") {
+    rows.sort((left, right) => {
+      const diff = priorityWeight(right.priority) - priorityWeight(left.priority);
+      if (diff !== 0) return diff;
+      return planStartTimestamp(left) - planStartTimestamp(right);
+    });
+    return rows;
+  }
+  if (state.calendarDrawerSort === "priority-asc") {
+    rows.sort((left, right) => {
+      const diff = priorityWeight(left.priority) - priorityWeight(right.priority);
+      if (diff !== 0) return diff;
+      return planStartTimestamp(left) - planStartTimestamp(right);
+    });
+    return rows;
+  }
+  if (state.calendarDrawerSort === "time-desc") {
+    rows.sort((left, right) => planStartTimestamp(right) - planStartTimestamp(left));
+    return rows;
+  }
+  rows.sort((left, right) => planStartTimestamp(left) - planStartTimestamp(right));
   return rows;
 }
 
@@ -624,6 +694,7 @@ function toPersistedState() {
   return {
     view: state.view,
     todaySort: state.todaySort,
+    calendarDrawerSort: state.calendarDrawerSort,
     selectedDate: state.selectedDate,
     calendarYear: state.calendarYear,
     calendarMonth: state.calendarMonth,
@@ -643,6 +714,7 @@ function applyPersistedState(parsed) {
   state.calendarMonth = Number(payload.calendarMonth);
   state.view = safeText(payload.view, "today");
   state.todaySort = safeText(payload.todaySort, "time-asc");
+  state.calendarDrawerSort = safeText(payload.calendarDrawerSort, "time-asc");
   state.planSelectionMode = Boolean(payload.planSelectionMode);
   if (!Number.isInteger(state.calendarMonth) || state.calendarMonth < 0 || state.calendarMonth > 11) {
     state.calendarMonth = parseDateKey(state.selectedDate).getMonth();
@@ -652,6 +724,9 @@ function applyPersistedState(parsed) {
   }
   if (!["time-asc", "time-desc", "priority-desc", "priority-asc"].includes(state.todaySort)) {
     state.todaySort = "time-asc";
+  }
+  if (!["time-asc", "time-desc", "priority-desc", "priority-asc"].includes(state.calendarDrawerSort)) {
+    state.calendarDrawerSort = "time-asc";
   }
   const selected = new Set(
     (Array.isArray(payload.selectedPlanIds) ? payload.selectedPlanIds : []).map((item) => String(item)),
@@ -771,12 +846,16 @@ function switchView(view) {
 }
 
 function closeAllDrawers() {
+  const wasAiDrawerActive = state.activeDrawer === "ai";
   state.activeDrawer = "";
   drawerBackdrop.hidden = true;
   [calendarDrawer, templateDrawer, planDrawer, detailDrawer, aiDrawer].forEach((drawer) => {
     drawer.hidden = true;
   });
   stopAiLoadingAnimation();
+  if (wasAiDrawerActive) {
+    closeTaskAiSocket();
+  }
 }
 
 function openDrawer(name) {
@@ -903,15 +982,19 @@ function renderCalendar() {
 
 function renderCalendarDrawer() {
   const summary = summarizeDay(state.selectedDate);
+  const orderedTasks = sortTasksForCalendarDrawer(summary.tasks);
   calendarDrawerTitle.textContent = formatDateLabel(state.selectedDate);
   calendarDrawerSummary.textContent = `共 ${summary.tasks.length} 项 · 已完成 ${summary.done} 项 · 进行中 ${summary.inProgress} 项`;
+  if (calendarDrawerSortInput) {
+    calendarDrawerSortInput.value = state.calendarDrawerSort;
+  }
   calendarDayList.innerHTML = "";
-  if (summary.tasks.length === 0) {
+  if (orderedTasks.length === 0) {
     calendarDayList.innerHTML = '<p class="empty-text">这一天留给了休息与酝酿。</p>';
     return;
   }
   const fragment = document.createDocumentFragment();
-  summary.tasks.forEach((task) => {
+  orderedTasks.forEach((task) => {
     const item = document.createElement("article");
     item.className = `tasks-mini-card ${statusClass(task.status)}`;
     item.innerHTML = `
@@ -1766,6 +1849,9 @@ function updateAiTemplateStrategyUi() {
   if (aiTemplateStrategyNew) {
     aiTemplateStrategyNew.checked = !hasCandidates || currentAiTemplateStrategy() === "new";
   }
+  if (aiMatchedTemplateName && !hasCandidates) {
+    aiMatchedTemplateName.textContent = "-";
+  }
 
   const disabled = hasCandidates && currentAiTemplateStrategy() === "reuse";
   [
@@ -1816,6 +1902,13 @@ function renderAiTemplateCandidateList(candidates) {
     return;
   }
   const fragment = document.createDocumentFragment();
+  const refreshSelectedState = () => {
+    const cards = Array.from(aiTemplateCandidates.querySelectorAll(".tasks-ai-candidate-card"));
+    cards.forEach((row) => {
+      const input = row.querySelector("input[type='radio']");
+      row.classList.toggle("is-selected", input instanceof HTMLInputElement && input.checked);
+    });
+  };
   candidates.forEach((item, index) => {
     const card = document.createElement("label");
     card.className = "tasks-ai-candidate-card";
@@ -1824,8 +1917,10 @@ function renderAiTemplateCandidateList(candidates) {
     input.name = "tasks-ai-template-candidate";
     input.value = safeText(item.template_id, "");
     input.checked = state.aiSelectedTemplateId ? state.aiSelectedTemplateId === input.value : index === 0;
+    card.classList.toggle("is-selected", input.checked);
     input.addEventListener("change", () => {
       state.aiSelectedTemplateId = input.value;
+      refreshSelectedState();
       if (aiMatchedTemplateName) {
         aiMatchedTemplateName.textContent = safeText(item.template_title, "未命名模板");
       }
@@ -1846,6 +1941,7 @@ function renderAiTemplateCandidateList(candidates) {
   aiTemplateCandidates.appendChild(fragment);
   const firstSelected = aiTemplateCandidates.querySelector("input[name='tasks-ai-template-candidate']:checked");
   state.aiSelectedTemplateId = firstSelected instanceof HTMLInputElement ? firstSelected.value : safeText(candidates[0].template_id, "");
+  refreshSelectedState();
 }
 
 function renderAiTaskList(tasks) {
@@ -1947,96 +2043,153 @@ function canConfirmAiCreation() {
   return Boolean(safeText(aiTemplateTitleInput.value, "") && normalizeAiDuration(aiTemplateDurationInput.value, 0) > 0);
 }
 
-function sendTaskAiWebSocket(payload) {
-  return new Promise((resolve, reject) => {
-    const socket = new WebSocket(buildWebSocketUrl(TASK_AI_WEBSOCKET_ENDPOINT));
-    const stages = [];
-    let settled = false;
-    const timer = window.setTimeout(() => {
-      finishWithError(new Error("任务 AI 请求超时"));
-    }, 25000);
+function clearAiSocketPending() {
+  if (!state.aiSocketPending) {
+    return null;
+  }
+  const pending = state.aiSocketPending;
+  state.aiSocketPending = null;
+  window.clearTimeout(pending.timer);
+  return pending;
+}
 
-    function cleanup() {
-      window.clearTimeout(timer);
+function rejectAiSocketPending(message) {
+  const pending = clearAiSocketPending();
+  if (!pending) {
+    return;
+  }
+  pending.reject(new Error(message));
+}
+
+function resolveAiSocketPending(data) {
+  const pending = clearAiSocketPending();
+  if (!pending) {
+    return;
+  }
+  pending.resolve({data, stages: pending.stages});
+}
+
+function closeTaskAiSocket() {
+  rejectAiSocketPending("任务 AI 连接已关闭，请重新生成");
+  const socket = state.aiSocket;
+  state.aiSocket = null;
+  state.aiSocketReadyPromise = null;
+  if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
+    try {
+      socket.close(1000, "client-close");
+    } catch (_) {
+      // ignore
+    }
+  }
+}
+
+function handleTaskAiSocketMessage(event) {
+  if (!state.aiSocketPending) {
+    return;
+  }
+  let data;
+  try {
+    data = JSON.parse(event.data);
+  } catch (_) {
+    rejectAiSocketPending("WebSocket 响应不是合法 JSON");
+    closeTaskAiSocket();
+    return;
+  }
+  if (data.type === "accepted") {
+    return;
+  }
+  if (data.type === "status") {
+    state.aiSocketPending.stages.push(data);
+    setAiStageMessage(safeText(data.message, "处理中..."));
+    return;
+  }
+  if (data.type === "error") {
+    rejectAiSocketPending(safeText(data.detail, "请求失败"));
+    return;
+  }
+  if (["generated", "created", "confirmed"].includes(safeText(data.type, ""))) {
+    resolveAiSocketPending(data);
+    return;
+  }
+  rejectAiSocketPending(`未知任务 AI 事件：${safeText(data.type, "unknown")}`);
+}
+
+function handleTaskAiSocketClose() {
+  state.aiSocket = null;
+  state.aiSocketReadyPromise = null;
+  if (state.aiSocketPending) {
+    rejectAiSocketPending("任务 AI WebSocket 已断开，请重试");
+  }
+}
+
+function ensureTaskAiSocket() {
+  if (state.aiSocket && state.aiSocket.readyState === WebSocket.OPEN) {
+    return Promise.resolve(state.aiSocket);
+  }
+  if (state.aiSocket && state.aiSocket.readyState === WebSocket.CONNECTING && state.aiSocketReadyPromise) {
+    return state.aiSocketReadyPromise;
+  }
+  closeTaskAiSocket();
+
+  const socket = new WebSocket(buildWebSocketUrl(TASK_AI_WEBSOCKET_ENDPOINT));
+  state.aiSocket = socket;
+  state.aiSocketReadyPromise = new Promise((resolve, reject) => {
+    const handleOpen = () => {
+      cleanup();
+      resolve(socket);
+    };
+    const handleError = () => {
+      cleanup();
+      reject(new Error("任务 AI WebSocket 连接失败"));
+    };
+    const handleClose = () => {
+      cleanup();
+      reject(new Error("任务 AI WebSocket 已断开"));
+    };
+    const cleanup = () => {
       socket.removeEventListener("open", handleOpen);
-      socket.removeEventListener("message", handleMessage);
       socket.removeEventListener("error", handleError);
       socket.removeEventListener("close", handleClose);
-    }
-
-    function finishWithError(error) {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      cleanup();
-      try {
-        socket.close();
-      } catch (_) {
-        // ignore
-      }
-      reject(error);
-    }
-
-    function finishWithData(data) {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      cleanup();
-      try {
-        socket.close();
-      } catch (_) {
-        // ignore
-      }
-      resolve({data, stages});
-    }
-
-    function handleOpen() {
-      socket.send(JSON.stringify(payload));
-    }
-
-    function handleMessage(event) {
-      let data;
-      try {
-        data = JSON.parse(event.data);
-      } catch (_) {
-        finishWithError(new Error("WebSocket 响应不是合法 JSON"));
-        return;
-      }
-      if (data.type === "accepted") {
-        return;
-      }
-      if (data.type === "status") {
-        stages.push(data);
-        setAiStageMessage(safeText(data.message, "处理中..."));
-        return;
-      }
-      if (data.type === "error") {
-        finishWithError(new Error(safeText(data.detail, "请求失败")));
-        return;
-      }
-      if (["generated", "created", "confirmed"].includes(safeText(data.type, ""))) {
-        finishWithData(data);
-        return;
-      }
-      finishWithError(new Error(`未知任务 AI 事件：${safeText(data.type, "unknown")}`));
-    }
-
-    function handleError() {
-      finishWithError(new Error("任务 AI WebSocket 连接失败"));
-    }
-
-    function handleClose() {
-      if (!settled) {
-        finishWithError(new Error("任务 AI WebSocket 已断开"));
-      }
-    }
-
+    };
     socket.addEventListener("open", handleOpen);
-    socket.addEventListener("message", handleMessage);
     socket.addEventListener("error", handleError);
     socket.addEventListener("close", handleClose);
+  });
+  state.aiSocketReadyPromise.catch(() => {
+    if (state.aiSocket === socket) {
+      state.aiSocket = null;
+      state.aiSocketReadyPromise = null;
+    }
+  });
+  socket.addEventListener("message", handleTaskAiSocketMessage);
+  socket.addEventListener("close", handleTaskAiSocketClose);
+  return state.aiSocketReadyPromise;
+}
+
+async function sendTaskAiWebSocket(payload) {
+  // Keep one socket per AI drawer session, and multiplex generate/create/confirm on it
+  // to avoid repeated connect/disconnect failures under proxied Windows deployment.
+  if (state.aiSocketPending) {
+    throw new Error("上一条任务 AI 请求还在处理中，请稍候");
+  }
+  const socket = await ensureTaskAiSocket();
+  return new Promise((resolve, reject) => {
+    const pending = {
+      resolve,
+      reject,
+      stages: [],
+      timer: window.setTimeout(() => {
+        rejectAiSocketPending("任务 AI 请求超时，请重试");
+        closeTaskAiSocket();
+      }, 25000),
+    };
+    state.aiSocketPending = pending;
+    try {
+      socket.send(JSON.stringify(payload));
+    } catch (_) {
+      rejectAiSocketPending("任务 AI WebSocket 发送失败");
+      closeTaskAiSocket();
+    }
   });
 }
 
@@ -2073,14 +2226,17 @@ function resetAiDraftUi() {
   }
 }
 
-function openAiDrawer() {
+function openAiDrawer(forceReset = false) {
   renderAiTemplateIconOptions(aiTemplateIconInput?.value || "menu_book");
-  if (!state.aiDraft) {
+  if (forceReset || !state.aiDraft) {
     resetAiDraftUi();
   } else {
     updateAiTemplateStrategyUi();
   }
   openDrawer("ai");
+  void ensureTaskAiSocket().catch((error) => {
+    console.warn("task ai websocket warmup failed:", error);
+  });
 }
 
 function fillAiDraftForm(payload) {
@@ -2097,6 +2253,7 @@ function fillAiDraftForm(payload) {
   };
   state.aiTemplateDecision = templateDecision;
   state.aiTemplateStrategy = templateDecision.need_new_template ? "new" : "reuse";
+  state.aiSelectedTemplateId = "";
 
   aiParsedTitleInput.value = safeText(parsed.title, "");
   aiParsedTagInput.value = safeText(parsed.tag, "");
@@ -2288,6 +2445,7 @@ async function handleAiConfirmCreate() {
     } else {
       await loadState();
     }
+    resetAiDraftUi();
     refreshBoard();
     closeAllDrawers();
     switchView("plans");
@@ -2629,6 +2787,15 @@ function wireEvents() {
     });
   }
 
+  if (calendarDrawerSortInput) {
+    calendarDrawerSortInput.addEventListener("change", () => {
+      state.calendarDrawerSort = calendarDrawerSortInput.value || "time-asc";
+      saveState();
+      renderCalendarDrawer();
+      flashStatus("已更新当日任务排序");
+    });
+  }
+
   if (statsExportRangeInput) {
     statsExportRangeInput.addEventListener("change", () => {
       syncExportInputVisibility();
@@ -2690,7 +2857,7 @@ function wireEvents() {
 
   if (planAiCreateBtn) {
     planAiCreateBtn.addEventListener("click", () => {
-      openAiDrawer();
+      openAiDrawer(true);
     });
   }
 
@@ -3098,6 +3265,9 @@ function initializeThemeAndUserMenu() {
     state.lineChart?.resize();
     state.completionPieChart?.resize();
     state.tagPieChart?.resize();
+  });
+  window.addEventListener("beforeunload", () => {
+    closeTaskAiSocket();
   });
 }
 

@@ -3726,10 +3726,28 @@ body.tasks-page-body {
 
 .tasks-ai-radio-group label {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   color: var(--muted-soft);
   font-size: 13px;
+}
+
+.tasks-ai-strategy-option {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--line) 84%, transparent);
+  background: color-mix(in srgb, var(--surface-container-low) 88%, transparent);
+}
+
+.tasks-ai-strategy-copy {
+  display: grid;
+  gap: 2px;
+}
+
+.tasks-ai-strategy-copy strong {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .tasks-ai-actions {
@@ -3750,6 +3768,11 @@ body.tasks-page-body {
   border-radius: 12px;
   border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
   background: color-mix(in srgb, var(--surface-container-low) 86%, transparent);
+}
+
+.tasks-ai-candidate-card.is-selected {
+  border-color: color-mix(in srgb, var(--primary-bg) 62%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary-bg) 28%, transparent);
 }
 
 .tasks-ai-candidate-card input[type="radio"] {

@@ -369,6 +369,14 @@
       </header>
       <div class="tasks-side-drawer-body">
         <p id="tasks-calendar-drawer-summary" class="tasks-muted-line">-</p>
+        <div class="tasks-today-toolbar">
+          <select id="tasks-calendar-drawer-sort" class="tasks-inline-select" aria-label="当日任务排序">
+            <option value="time-asc">按时间（早到晚）</option>
+            <option value="time-desc">按时间（晚到早）</option>
+            <option value="priority-desc">按优先级（高到低）</option>
+            <option value="priority-asc">按优先级（低到高）</option>
+          </select>
+        </div>
         <div id="tasks-calendar-day-list" class="tasks-list"></div>
       </div>
     </aside>
@@ -590,11 +598,14 @@
             <p id="tasks-ai-template-match" class="tasks-muted-line">未找到合适模板，将新建模板。</p>
             <div id="tasks-ai-template-candidates" class="tasks-ai-candidate-list"></div>
             <div id="tasks-ai-template-strategy-wrap" class="tasks-ai-radio-group" hidden>
-              <label>
+              <label class="tasks-ai-strategy-option">
                 <input id="tasks-ai-template-strategy-reuse" type="radio" name="tasks-ai-template-strategy" value="reuse" />
-                <span>复用已有模板（<strong id="tasks-ai-matched-template-name">-</strong>）</span>
+                <span class="tasks-ai-strategy-copy">
+                  <span>复用已有模板</span>
+                  <strong id="tasks-ai-matched-template-name">-</strong>
+                </span>
               </label>
-              <label>
+              <label class="tasks-ai-strategy-option">
                 <input id="tasks-ai-template-strategy-new" type="radio" name="tasks-ai-template-strategy" value="new" />
                 <span>新建模板</span>
               </label>

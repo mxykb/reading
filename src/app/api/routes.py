@@ -205,6 +205,7 @@ def _normalize_task_center_state(raw_state: Any) -> dict[str, Any]:
     allowed_top_level = {
         "view",
         "todaySort",
+        "calendarDrawerSort",
         "selectedDate",
         "calendarYear",
         "calendarMonth",

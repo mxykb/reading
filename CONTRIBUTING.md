@@ -62,6 +62,15 @@
 
 ## 处理记录
 
+### 2026-05-15 - 修复一句话创建二次失败、日历仅一次缺失与当日抽屉排序
+
+- 分支：`main`（实现） / `codex/windows-local-deployment`（验证）
+- 请求：修复“一句话创建”首次成功后第二次进入 WebSocket 失败、模板复用/新建选择显示不清晰、`once` 任务在计划里存在但日历看不到、日历右侧抽屉任务列表需要支持按时间/优先级排序。
+- 背景：任务 AI 流程此前前端每个阶段都会新建并关闭一次 WebSocket；日历日期匹配使用 `new Date(startAt)` 直接解析，遇到不完整或时区敏感时间串会导致当日判定偏移；日历抽屉无独立排序控件；模板候选区无明显选中态。
+- 改动：在 `src/app/web/assets/tasks.js` 将任务 AI 通信改为“抽屉会话级单连接 + 分阶段请求复用”，新增 `ensureTaskAiSocket/closeTaskAiSocket` 与 pending 请求管理，降低重复握手导致的连接失败概率；在每次点击“一句话创建”时强制重置草稿状态并生成新线程上下文，确认写入后立即清空本轮草稿；增强模板候选渲染选中态并优化“复用/新建”文案展示；新增本地时间安全解析 `parsePlanStartAtLocal`，统一用于 `planOccursOnDate` 与排序，修复仅一次任务在日历漏显示；新增日历抽屉排序字段与控件（`tasks-calendar-drawer-sort`）并接入状态持久化。同步修改 `src/app/web/tasks.html`、`src/app/web/assets/styles.css`、`src/app/api/routes.py`（允许 `calendarDrawerSort` 透传）和 `src/app/persistence/chat_repository.py`（UI 状态键与排序字段规范化）。
+- 验证：运行 `node --check src/app/web/assets/tasks.js`；运行 `python -m py_compile src/app/api/routes.py src/app/persistence/chat_repository.py`；运行 `uv run --no-sync pytest -q tests/test_frontend.py tests/test_api.py`，结果 `8 passed`（warnings 为仓库既有 LangGraph typing warning）；新增 `tests/test_api.py::test_tasks_ai_websocket_supports_reopen_after_first_confirm` 覆盖“首次确认后重新连接再次生成”场景；更新前端静态契约测试覆盖新排序控件与 AI socket 连接函数。
+- 后续：本轮已把连接管理从“每步新连”改为“抽屉会话复用”并在确认后重置草稿，但在线上代理层若存在空闲连接超时，仍建议在生产环境观察 WebSocket close code 与重连日志，以便按网关策略进一步调优超时阈值。
+
 ### 2026-05-14 - 一句话创建改为 WebSocket 三阶段并接入模板决策大模型
 
 - 分支：`codex/task-ai-natural-create`

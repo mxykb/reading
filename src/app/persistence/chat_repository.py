@@ -253,6 +253,7 @@ _TASK_STATUS_VALUES = {"todo", "in_progress", "done"}
 _TASK_CENTER_UI_STATE_KEYS = (
     "view",
     "todaySort",
+    "calendarDrawerSort",
     "selectedDate",
     "calendarYear",
     "calendarMonth",
@@ -389,6 +390,9 @@ def _normalize_task_center_payload(
             ui_state[key] = [str(item) for item in values] if isinstance(values, list) else []
         elif key == "planSelectionMode":
             ui_state[key] = bool(payload.get(key))
+        elif key in {"todaySort", "calendarDrawerSort"}:
+            sort_value = _safe_text(payload.get(key), "time-asc")
+            ui_state[key] = sort_value if sort_value in {"time-asc", "time-desc", "priority-desc", "priority-asc"} else "time-asc"
         elif key in {"calendarYear", "calendarMonth"}:
             ui_state[key] = _safe_int(payload.get(key), 0)
         else:
@@ -1813,6 +1817,10 @@ class MySQLChatRepository(ChatRepository):
             ui_state["selectedPlanIds"] = [str(item) for item in selected_plan_ids]
         if "planSelectionMode" in ui_state:
             ui_state["planSelectionMode"] = bool(ui_state["planSelectionMode"])
+        if "todaySort" in ui_state and ui_state["todaySort"] not in {"time-asc", "time-desc", "priority-desc", "priority-asc"}:
+            ui_state["todaySort"] = "time-asc"
+        if "calendarDrawerSort" in ui_state and ui_state["calendarDrawerSort"] not in {"time-asc", "time-desc", "priority-desc", "priority-asc"}:
+            ui_state["calendarDrawerSort"] = "time-asc"
         if "calendarYear" in ui_state:
             ui_state["calendarYear"] = _safe_int(ui_state["calendarYear"], 0)
         if "calendarMonth" in ui_state:
