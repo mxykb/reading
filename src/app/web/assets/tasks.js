@@ -1,12 +1,14 @@
 const HELP_MANUAL_ENDPOINT = "/help/user-manual";
 const TASKS_STATE_ENDPOINT = "/tasks/state";
 const TASK_TAG_OPTIONS_ENDPOINT = "/tasks/tag-options";
+const TASK_AI_WEBSOCKET_ENDPOINT = "/ws/tasks/ai-create";
 const STATUS_RESET_MS = 2200;
 const MAX_CALENDAR_DOTS = 4;
 const RECENT_STATS_DAYS = 14;
 const PDF_CJK_FONT_NAME = "NotoSansSC";
 const PDF_CJK_FONT_FILE = "NotoSansSC-wght.ttf";
 const PDF_CJK_FONT_URL = "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf";
+const TASK_AI_LOADING_STEPS = ["正在理解你的任务描述...", "正在匹配模板...", "正在生成计划草稿..."];
 
 const requestStatus = document.getElementById("tasks-request-status");
 const themeToggleBtn = document.getElementById("tasks-theme-toggle-btn");
@@ -52,6 +54,7 @@ const calendarTodayBtn = document.getElementById("tasks-calendar-today-btn");
 const templateCreateBtn = document.getElementById("tasks-template-create-btn");
 const templateList = document.getElementById("tasks-template-list");
 const planCreateBtn = document.getElementById("tasks-plan-create-btn");
+const planAiCreateBtn = document.getElementById("tasks-plan-ai-create-btn");
 const planList = document.getElementById("tasks-plan-list");
 const planSelectionBtn = document.getElementById("tasks-plan-selection-btn");
 const planBatchDeleteBtn = document.getElementById("tasks-plan-batch-delete-btn");
@@ -118,6 +121,46 @@ const planIconInput = document.getElementById("tasks-plan-icon");
 const planTagSelectInput = document.getElementById("tasks-plan-tag-select");
 const planNoteInput = document.getElementById("tasks-plan-note");
 const planDeleteBtn = document.getElementById("tasks-plan-delete-btn");
+
+const aiDrawer = document.getElementById("tasks-ai-drawer");
+const aiDrawerClose = document.getElementById("tasks-ai-drawer-close");
+const aiInput = document.getElementById("tasks-ai-input");
+const aiGenerateBtn = document.getElementById("tasks-ai-generate-btn");
+const aiLoading = document.getElementById("tasks-ai-loading");
+const aiLoadingText = document.getElementById("tasks-ai-loading-text");
+const aiResult = document.getElementById("tasks-ai-result");
+const aiParsedTitleInput = document.getElementById("tasks-ai-parsed-title");
+const aiParsedTagInput = document.getElementById("tasks-ai-parsed-tag");
+const aiParsedCycleInput = document.getElementById("tasks-ai-parsed-cycle");
+const aiParsedTimeInput = document.getElementById("tasks-ai-parsed-time");
+const aiParsedDurationInput = document.getElementById("tasks-ai-parsed-duration");
+const aiParsedPriorityInput = document.getElementById("tasks-ai-parsed-priority");
+const aiMissingHint = document.getElementById("tasks-ai-missing-hint");
+const aiWarningHint = document.getElementById("tasks-ai-warning-hint");
+const aiTemplateMatch = document.getElementById("tasks-ai-template-match");
+const aiTemplateCandidates = document.getElementById("tasks-ai-template-candidates");
+const aiTemplateStrategyWrap = document.getElementById("tasks-ai-template-strategy-wrap");
+const aiTemplateStrategyReuse = document.getElementById("tasks-ai-template-strategy-reuse");
+const aiTemplateStrategyNew = document.getElementById("tasks-ai-template-strategy-new");
+const aiMatchedTemplateName = document.getElementById("tasks-ai-matched-template-name");
+const aiTemplateTitleInput = document.getElementById("tasks-ai-template-title");
+const aiTemplateTagInput = document.getElementById("tasks-ai-template-tag");
+const aiTemplateDurationInput = document.getElementById("tasks-ai-template-duration");
+const aiTemplatePriorityInput = document.getElementById("tasks-ai-template-priority");
+const aiTemplateIconInput = document.getElementById("tasks-ai-template-icon");
+const aiTemplateNoteInput = document.getElementById("tasks-ai-template-note");
+const aiPlanTitleInput = document.getElementById("tasks-ai-plan-title");
+const aiPlanStartDateInput = document.getElementById("tasks-ai-plan-start-date");
+const aiPlanTimeInput = document.getElementById("tasks-ai-plan-time");
+const aiPlanCycleInput = document.getElementById("tasks-ai-plan-cycle");
+const aiPlanDurationInput = document.getElementById("tasks-ai-plan-duration");
+const aiPlanPriorityInput = document.getElementById("tasks-ai-plan-priority");
+const aiPlanTagInput = document.getElementById("tasks-ai-plan-tag");
+const aiPlanNoteInput = document.getElementById("tasks-ai-plan-note");
+const aiTaskList = document.getElementById("tasks-ai-task-list");
+const aiRegenerateBtn = document.getElementById("tasks-ai-regenerate-btn");
+const aiContinueBtn = document.getElementById("tasks-ai-continue-btn");
+const aiConfirmBtn = document.getElementById("tasks-ai-confirm-btn");
 
 const ICON_LIBRARY = [
   {
@@ -235,6 +278,14 @@ const state = {
   lineChart: null,
   completionPieChart: null,
   tagPieChart: null,
+  aiDraft: null,
+  aiThreadId: "",
+  aiTemplateDecision: null,
+  aiGeneratedTasks: [],
+  aiSelectedTemplateId: "",
+  aiTemplateStrategy: "new",
+  aiLoadingTimer: null,
+  aiLoadingStepIndex: 0,
 };
 
 let pdfCjkFontBase64 = "";
@@ -722,9 +773,10 @@ function switchView(view) {
 function closeAllDrawers() {
   state.activeDrawer = "";
   drawerBackdrop.hidden = true;
-  [calendarDrawer, templateDrawer, planDrawer, detailDrawer].forEach((drawer) => {
+  [calendarDrawer, templateDrawer, planDrawer, detailDrawer, aiDrawer].forEach((drawer) => {
     drawer.hidden = true;
   });
+  stopAiLoadingAnimation();
 }
 
 function openDrawer(name) {
@@ -738,6 +790,8 @@ function openDrawer(name) {
     planDrawer.hidden = false;
   } else if (name === "detail") {
     detailDrawer.hidden = false;
+  } else if (name === "ai") {
+    aiDrawer.hidden = false;
   }
   state.activeDrawer = name;
   drawerBackdrop.hidden = !showBackdrop;
@@ -1578,6 +1632,685 @@ function renderTemplateIconPicker(selectedIcon = "menu_book") {
   });
 }
 
+function renderAiTemplateIconOptions(selectedIcon = "menu_book") {
+  if (!aiTemplateIconInput) {
+    return;
+  }
+  const seen = new Set();
+  aiTemplateIconInput.innerHTML = "";
+  ICON_LIBRARY.forEach((group) => {
+    group.icons.forEach((iconName) => {
+      if (seen.has(iconName)) {
+        return;
+      }
+      seen.add(iconName);
+      const option = document.createElement("option");
+      option.value = iconName;
+      option.textContent = `${group.group} · ${iconName}`;
+      aiTemplateIconInput.appendChild(option);
+    });
+  });
+  if (aiTemplateIconInput.options.length === 0) {
+    const fallbackOption = document.createElement("option");
+    fallbackOption.value = "menu_book";
+    fallbackOption.textContent = "阅读 · menu_book";
+    aiTemplateIconInput.appendChild(fallbackOption);
+  }
+  aiTemplateIconInput.value = seen.has(selectedIcon) ? selectedIcon : "menu_book";
+}
+
+function stopAiLoadingAnimation() {
+  if (state.aiLoadingTimer) {
+    window.clearInterval(state.aiLoadingTimer);
+    state.aiLoadingTimer = null;
+  }
+}
+
+function startAiLoadingAnimation() {
+  stopAiLoadingAnimation();
+  state.aiLoadingStepIndex = 0;
+  if (aiLoadingText) {
+    aiLoadingText.textContent = TASK_AI_LOADING_STEPS[0];
+  }
+  if (aiLoading) {
+    aiLoading.hidden = false;
+  }
+  state.aiLoadingTimer = window.setInterval(() => {
+    state.aiLoadingStepIndex = (state.aiLoadingStepIndex + 1) % TASK_AI_LOADING_STEPS.length;
+    if (aiLoadingText) {
+      aiLoadingText.textContent = TASK_AI_LOADING_STEPS[state.aiLoadingStepIndex];
+    }
+  }, 760);
+}
+
+function normalizeAiPriority(value, fallback = "medium") {
+  return ["high", "medium", "low"].includes(value) ? value : fallback;
+}
+
+function normalizeAiCycle(value, fallback = "once") {
+  return ["once", "daily", "weekly", "monthly"].includes(value) ? value : fallback;
+}
+
+function normalizeAiDuration(value, fallback = 30) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return fallback;
+  }
+  return Math.max(5, Math.round(parsed));
+}
+
+function aiMissingFieldLabels(missingFields) {
+  const labels = {
+    title: "任务标题",
+    time: "时间",
+    duration: "时长",
+  };
+  return missingFields.map((field) => labels[field] || field);
+}
+
+function collectAiMissingFields() {
+  const fields = [];
+  if (!safeText(aiParsedTitleInput?.value, "")) {
+    fields.push("title");
+  }
+  if (!safeText(aiParsedTimeInput?.value, "")) {
+    fields.push("time");
+  }
+  if (normalizeAiDuration(aiParsedDurationInput?.value, 0) <= 0) {
+    fields.push("duration");
+  }
+  return fields;
+}
+
+function renderAiMissingHint(missingFields, warnings) {
+  if (aiMissingHint) {
+    if (missingFields.length === 0) {
+      aiMissingHint.textContent = "字段已补全，可确认创建。";
+    } else {
+      aiMissingHint.textContent = `待确认：${aiMissingFieldLabels(missingFields).join("、")}`;
+    }
+  }
+  if (aiWarningHint) {
+    if (warnings.length > 0) {
+      aiWarningHint.hidden = false;
+      aiWarningHint.textContent = warnings.join("；");
+    } else {
+      aiWarningHint.hidden = true;
+      aiWarningHint.textContent = "";
+    }
+  }
+}
+
+function currentAiTemplateStrategy() {
+  const hasCandidates = Array.isArray(state.aiTemplateDecision?.candidates) && state.aiTemplateDecision.candidates.length > 0;
+  if (!hasCandidates) {
+    return "new";
+  }
+  if (aiTemplateStrategyReuse?.checked) {
+    return "reuse";
+  }
+  if (aiTemplateStrategyNew?.checked) {
+    return "new";
+  }
+  return state.aiTemplateStrategy || "reuse";
+}
+
+function updateAiTemplateStrategyUi() {
+  const hasCandidates = Array.isArray(state.aiTemplateDecision?.candidates) && state.aiTemplateDecision.candidates.length > 0;
+  if (aiTemplateStrategyWrap) {
+    aiTemplateStrategyWrap.hidden = !hasCandidates;
+  }
+  if (aiTemplateStrategyReuse) {
+    aiTemplateStrategyReuse.checked = hasCandidates && currentAiTemplateStrategy() === "reuse";
+  }
+  if (aiTemplateStrategyNew) {
+    aiTemplateStrategyNew.checked = !hasCandidates || currentAiTemplateStrategy() === "new";
+  }
+
+  const disabled = hasCandidates && currentAiTemplateStrategy() === "reuse";
+  [
+    aiTemplateTitleInput,
+    aiTemplateTagInput,
+    aiTemplateDurationInput,
+    aiTemplatePriorityInput,
+    aiTemplateIconInput,
+    aiTemplateNoteInput,
+  ].forEach((node) => {
+    if (!node) {
+      return;
+    }
+    node.disabled = disabled;
+  });
+}
+
+function createAiThreadId() {
+  return `task-ai-${Date.now()}`;
+}
+
+function buildWebSocketUrl(path) {
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  return `${protocol}//${window.location.host}${path}`;
+}
+
+function setAiStageMessage(text) {
+  if (aiLoadingText) {
+    aiLoadingText.textContent = text;
+  }
+}
+
+function resetAiTaskList() {
+  state.aiGeneratedTasks = [];
+  if (aiTaskList) {
+    aiTaskList.innerHTML = '<p class="empty-text">尚未生成任务列表。</p>';
+  }
+}
+
+function renderAiTemplateCandidateList(candidates) {
+  if (!aiTemplateCandidates) {
+    return;
+  }
+  aiTemplateCandidates.innerHTML = "";
+  if (!Array.isArray(candidates) || candidates.length === 0) {
+    aiTemplateCandidates.innerHTML = '<p class="empty-text">当前没有可复用模板候选。</p>';
+    state.aiSelectedTemplateId = "";
+    return;
+  }
+  const fragment = document.createDocumentFragment();
+  candidates.forEach((item, index) => {
+    const card = document.createElement("label");
+    card.className = "tasks-ai-candidate-card";
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = "tasks-ai-template-candidate";
+    input.value = safeText(item.template_id, "");
+    input.checked = state.aiSelectedTemplateId ? state.aiSelectedTemplateId === input.value : index === 0;
+    input.addEventListener("change", () => {
+      state.aiSelectedTemplateId = input.value;
+      if (aiMatchedTemplateName) {
+        aiMatchedTemplateName.textContent = safeText(item.template_title, "未命名模板");
+      }
+      if (aiConfirmBtn) {
+        aiConfirmBtn.disabled = !canConfirmAiCreation();
+      }
+    });
+    const info = document.createElement("div");
+    info.className = "tasks-ai-candidate-info";
+    info.innerHTML = `
+      <strong>${safeText(item.template_title, "未命名模板")}</strong>
+      <p>匹配度：${Math.round(Number(item.match_score || 0) * 100)}%</p>
+      <p>${safeText(item.reason, "模型未返回详细原因")}</p>
+    `;
+    card.append(input, info);
+    fragment.appendChild(card);
+  });
+  aiTemplateCandidates.appendChild(fragment);
+  const firstSelected = aiTemplateCandidates.querySelector("input[name='tasks-ai-template-candidate']:checked");
+  state.aiSelectedTemplateId = firstSelected instanceof HTMLInputElement ? firstSelected.value : safeText(candidates[0].template_id, "");
+}
+
+function renderAiTaskList(tasks) {
+  if (!aiTaskList) {
+    return;
+  }
+  aiTaskList.innerHTML = "";
+  if (!Array.isArray(tasks) || tasks.length === 0) {
+    aiTaskList.innerHTML = '<p class="empty-text">尚未生成任务列表。</p>';
+    return;
+  }
+  const fragment = document.createDocumentFragment();
+  tasks.forEach((task, index) => {
+    const row = document.createElement("article");
+    row.className = "tasks-ai-task-card";
+    row.dataset.aiTaskIndex = String(index);
+    row.innerHTML = `
+      <label class="tasks-ai-task-select">
+        <input type="checkbox" data-ai-task-field="selected" ${task.selected ? "checked" : ""} />
+        <span>纳入创建</span>
+      </label>
+      <div class="tasks-form-grid">
+        <label><span>任务标题</span><input type="text" data-ai-task-field="title" value="${safeText(task.title, "")}" maxlength="80" /></label>
+        <label><span>开始日期</span><input type="date" data-ai-task-field="startDate" value="${safeText(task.startDate, "")}" /></label>
+        <label><span>执行时间</span><input type="time" data-ai-task-field="time" value="${safeText(task.time, "")}" /></label>
+        <label>
+          <span>周期</span>
+          <select data-ai-task-field="cycle">
+            <option value="once" ${task.cycle === "once" ? "selected" : ""}>仅一次</option>
+            <option value="daily" ${task.cycle === "daily" ? "selected" : ""}>每天</option>
+            <option value="weekly" ${task.cycle === "weekly" ? "selected" : ""}>每周</option>
+            <option value="monthly" ${task.cycle === "monthly" ? "selected" : ""}>每月</option>
+          </select>
+        </label>
+        <label><span>时长（分钟）</span><input type="number" min="5" step="5" data-ai-task-field="duration" value="${normalizeAiDuration(task.duration, 30)}" /></label>
+        <label>
+          <span>优先级</span>
+          <select data-ai-task-field="priority">
+            <option value="high" ${task.priority === "high" ? "selected" : ""}>高</option>
+            <option value="medium" ${task.priority === "medium" ? "selected" : ""}>中</option>
+            <option value="low" ${task.priority === "low" ? "selected" : ""}>低</option>
+          </select>
+        </label>
+      </div>
+    `;
+    fragment.appendChild(row);
+  });
+  aiTaskList.appendChild(fragment);
+}
+
+function collectAiTaskListFromUi() {
+  if (!aiTaskList) {
+    return [];
+  }
+  const cards = Array.from(aiTaskList.querySelectorAll("[data-ai-task-index]"));
+  return cards.map((card) => {
+    const read = (name) => {
+      const node = card.querySelector(`[data-ai-task-field='${name}']`);
+      if (node instanceof HTMLInputElement && node.type === "checkbox") {
+        return node.checked;
+      }
+      return node instanceof HTMLInputElement || node instanceof HTMLSelectElement ? node.value : "";
+    };
+    const index = Number(card.getAttribute("data-ai-task-index") || "0");
+    const base = state.aiGeneratedTasks[index] || {};
+    return {
+      ...base,
+      selected: Boolean(read("selected")),
+      title: safeText(read("title"), ""),
+      startDate: safeText(read("startDate"), ""),
+      time: safeText(read("time"), ""),
+      cycle: normalizeAiCycle(read("cycle"), "once"),
+      duration: normalizeAiDuration(read("duration"), 30),
+      priority: normalizeAiPriority(read("priority"), "medium"),
+    };
+  });
+}
+
+function canContinueAiCreation() {
+  return Boolean(state.aiDraft) && collectAiMissingFields().length === 0;
+}
+
+function canConfirmAiCreation() {
+  if (!Array.isArray(state.aiGeneratedTasks) || state.aiGeneratedTasks.length === 0) {
+    return false;
+  }
+  const rows = collectAiTaskListFromUi();
+  const selected = rows.filter((item) => item.selected);
+  if (selected.length === 0) {
+    return false;
+  }
+  if (selected.some((item) => !item.title || !item.startDate || !item.time || normalizeAiDuration(item.duration, 0) <= 0)) {
+    return false;
+  }
+  const strategy = currentAiTemplateStrategy();
+  if (strategy === "reuse") {
+    return Boolean(state.aiSelectedTemplateId);
+  }
+  return Boolean(safeText(aiTemplateTitleInput.value, "") && normalizeAiDuration(aiTemplateDurationInput.value, 0) > 0);
+}
+
+function sendTaskAiWebSocket(payload) {
+  return new Promise((resolve, reject) => {
+    const socket = new WebSocket(buildWebSocketUrl(TASK_AI_WEBSOCKET_ENDPOINT));
+    const stages = [];
+    let settled = false;
+    const timer = window.setTimeout(() => {
+      finishWithError(new Error("任务 AI 请求超时"));
+    }, 25000);
+
+    function cleanup() {
+      window.clearTimeout(timer);
+      socket.removeEventListener("open", handleOpen);
+      socket.removeEventListener("message", handleMessage);
+      socket.removeEventListener("error", handleError);
+      socket.removeEventListener("close", handleClose);
+    }
+
+    function finishWithError(error) {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      cleanup();
+      try {
+        socket.close();
+      } catch (_) {
+        // ignore
+      }
+      reject(error);
+    }
+
+    function finishWithData(data) {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      cleanup();
+      try {
+        socket.close();
+      } catch (_) {
+        // ignore
+      }
+      resolve({data, stages});
+    }
+
+    function handleOpen() {
+      socket.send(JSON.stringify(payload));
+    }
+
+    function handleMessage(event) {
+      let data;
+      try {
+        data = JSON.parse(event.data);
+      } catch (_) {
+        finishWithError(new Error("WebSocket 响应不是合法 JSON"));
+        return;
+      }
+      if (data.type === "accepted") {
+        return;
+      }
+      if (data.type === "status") {
+        stages.push(data);
+        setAiStageMessage(safeText(data.message, "处理中..."));
+        return;
+      }
+      if (data.type === "error") {
+        finishWithError(new Error(safeText(data.detail, "请求失败")));
+        return;
+      }
+      if (["generated", "created", "confirmed"].includes(safeText(data.type, ""))) {
+        finishWithData(data);
+        return;
+      }
+      finishWithError(new Error(`未知任务 AI 事件：${safeText(data.type, "unknown")}`));
+    }
+
+    function handleError() {
+      finishWithError(new Error("任务 AI WebSocket 连接失败"));
+    }
+
+    function handleClose() {
+      if (!settled) {
+        finishWithError(new Error("任务 AI WebSocket 已断开"));
+      }
+    }
+
+    socket.addEventListener("open", handleOpen);
+    socket.addEventListener("message", handleMessage);
+    socket.addEventListener("error", handleError);
+    socket.addEventListener("close", handleClose);
+  });
+}
+
+function resetAiDraftUi() {
+  stopAiLoadingAnimation();
+  state.aiThreadId = createAiThreadId();
+  state.aiDraft = null;
+  state.aiTemplateDecision = null;
+  state.aiTemplateStrategy = "new";
+  state.aiSelectedTemplateId = "";
+  if (aiLoading) {
+    aiLoading.hidden = true;
+  }
+  if (aiResult) {
+    aiResult.hidden = true;
+  }
+  if (aiTemplateMatch) {
+    aiTemplateMatch.textContent = "未找到合适模板，将新建模板。";
+  }
+  if (aiMatchedTemplateName) {
+    aiMatchedTemplateName.textContent = "-";
+  }
+  if (aiTemplateCandidates) {
+    aiTemplateCandidates.innerHTML = "";
+  }
+  renderAiMissingHint([], []);
+  updateAiTemplateStrategyUi();
+  resetAiTaskList();
+  if (aiContinueBtn) {
+    aiContinueBtn.disabled = true;
+  }
+  if (aiConfirmBtn) {
+    aiConfirmBtn.disabled = true;
+  }
+}
+
+function openAiDrawer() {
+  renderAiTemplateIconOptions(aiTemplateIconInput?.value || "menu_book");
+  if (!state.aiDraft) {
+    resetAiDraftUi();
+  } else {
+    updateAiTemplateStrategyUi();
+  }
+  openDrawer("ai");
+}
+
+function fillAiDraftForm(payload) {
+  const parsed = payload?.parsed && typeof payload.parsed === "object" ? payload.parsed : {};
+  const templateDecision =
+    payload?.template_decision && typeof payload.template_decision === "object"
+      ? payload.template_decision
+      : {need_new_template: true, decision_reason: "未返回模型判断", candidates: []};
+  const templateDraft = payload?.template_draft && typeof payload.template_draft === "object" ? payload.template_draft : {};
+
+  state.aiDraft = {
+    parsed,
+    templateDraft,
+  };
+  state.aiTemplateDecision = templateDecision;
+  state.aiTemplateStrategy = templateDecision.need_new_template ? "new" : "reuse";
+
+  aiParsedTitleInput.value = safeText(parsed.title, "");
+  aiParsedTagInput.value = safeText(parsed.tag, "");
+  aiParsedCycleInput.value = normalizeAiCycle(parsed.cycle, "once");
+  aiParsedTimeInput.value = safeText(parsed.time, "");
+  aiParsedDurationInput.value = parsed.duration ? String(parsed.duration) : "";
+  aiParsedPriorityInput.value = normalizeAiPriority(parsed.priority, "medium");
+
+  if (aiTemplateMatch) {
+    aiTemplateMatch.textContent = safeText(templateDecision.decision_reason, "模型未给出判断原因");
+  }
+  renderAiTemplateCandidateList(Array.isArray(templateDecision.candidates) ? templateDecision.candidates : []);
+  if (aiMatchedTemplateName) {
+    const candidate = Array.isArray(templateDecision.candidates) ? templateDecision.candidates[0] : null;
+    aiMatchedTemplateName.textContent = safeText(candidate?.template_title, "未命名模板");
+  }
+
+  aiTemplateTitleInput.value = safeText(templateDraft.title, safeText(parsed.title, ""));
+  aiTemplateTagInput.value = safeText(templateDraft.tag, safeText(parsed.tag, ""));
+  aiTemplateDurationInput.value = String(normalizeAiDuration(templateDraft.duration, normalizeAiDuration(parsed.duration, 30)));
+  aiTemplatePriorityInput.value = normalizeAiPriority(templateDraft.priority, normalizeAiPriority(parsed.priority, "medium"));
+  renderAiTemplateIconOptions(safeText(templateDraft.icon, "menu_book"));
+  aiTemplateNoteInput.value = safeText(templateDraft.note, "");
+
+  aiPlanTitleInput.value = safeText(parsed.title, "");
+  aiPlanStartDateInput.value = safeText(parsed.startDate, dateKey(new Date()));
+  aiPlanTimeInput.value = safeText(parsed.time, "");
+  aiPlanCycleInput.value = normalizeAiCycle(parsed.cycle, "once");
+  aiPlanDurationInput.value = String(normalizeAiDuration(parsed.duration, 30));
+  aiPlanPriorityInput.value = normalizeAiPriority(parsed.priority, "medium");
+  aiPlanTagInput.value = safeText(parsed.tag, "未分类");
+  aiPlanNoteInput.value = safeText(parsed.note, "");
+
+  updateAiTemplateStrategyUi();
+  renderAiMissingHint(collectAiMissingFields(), Array.isArray(parsed.warnings) ? parsed.warnings : []);
+  if (aiResult) {
+    aiResult.hidden = false;
+  }
+  resetAiTaskList();
+  if (aiContinueBtn) {
+    aiContinueBtn.disabled = !canContinueAiCreation();
+  }
+  if (aiConfirmBtn) {
+    aiConfirmBtn.disabled = true;
+  }
+}
+
+async function handleAiGenerate() {
+  const text = safeText(aiInput?.value, "");
+  if (!text) {
+    flashStatus("请先输入任务描述");
+    return;
+  }
+  if (!state.aiThreadId) {
+    state.aiThreadId = createAiThreadId();
+  }
+  if (aiResult) {
+    aiResult.hidden = true;
+  }
+  startAiLoadingAnimation();
+  if (aiGenerateBtn) {
+    aiGenerateBtn.disabled = true;
+  }
+  if (aiContinueBtn) {
+    aiContinueBtn.disabled = true;
+  }
+  if (aiConfirmBtn) {
+    aiConfirmBtn.disabled = true;
+  }
+  try {
+    const result = await sendTaskAiWebSocket({
+      action: "generate",
+      thread_id: state.aiThreadId,
+      text,
+    });
+    fillAiDraftForm(result.data);
+    flashStatus("已生成解析结果，请继续创建任务列表");
+  } catch (error) {
+    console.error("task ai generate failed:", error);
+    flashStatus(error instanceof Error ? error.message : "AI 解析失败，请稍后重试");
+  } finally {
+    stopAiLoadingAnimation();
+    if (aiLoading) {
+      aiLoading.hidden = true;
+    }
+    if (aiGenerateBtn) {
+      aiGenerateBtn.disabled = false;
+    }
+  }
+}
+
+function collectAiCreatePayload() {
+  return {
+    action: "create",
+    thread_id: state.aiThreadId || createAiThreadId(),
+    parsed: {
+      title: safeText(aiParsedTitleInput.value, ""),
+      tag: safeText(aiParsedTagInput.value, "未分类"),
+      cycle: normalizeAiCycle(aiParsedCycleInput.value, "once"),
+      time: safeText(aiParsedTimeInput.value, ""),
+      duration: normalizeAiDuration(aiParsedDurationInput.value, 30),
+      priority: normalizeAiPriority(aiParsedPriorityInput.value, "medium"),
+      startDate: safeText(aiPlanStartDateInput.value, dateKey(new Date())),
+      note: safeText(aiPlanNoteInput.value, ""),
+    },
+    template_strategy: currentAiTemplateStrategy(),
+    selected_template_id: state.aiSelectedTemplateId,
+    template_draft: {
+      title: safeText(aiTemplateTitleInput.value, ""),
+      tag: safeText(aiTemplateTagInput.value, "未分类"),
+      duration: normalizeAiDuration(aiTemplateDurationInput.value, 30),
+      priority: normalizeAiPriority(aiTemplatePriorityInput.value, "medium"),
+      icon: safeText(aiTemplateIconInput.value, "menu_book"),
+      note: safeText(aiTemplateNoteInput.value, ""),
+      color: safeColor(state.aiDraft?.templateDraft?.color, "#5f79d6"),
+    },
+  };
+}
+
+async function handleAiContinueCreate() {
+  if (!canContinueAiCreation()) {
+    flashStatus("请先补全解析字段后再继续创建");
+    return;
+  }
+  startAiLoadingAnimation();
+  setAiStageMessage("正在生成待确认任务列表...");
+  if (aiContinueBtn) {
+    aiContinueBtn.disabled = true;
+  }
+  if (aiConfirmBtn) {
+    aiConfirmBtn.disabled = true;
+  }
+  try {
+    const payload = collectAiCreatePayload();
+    state.aiThreadId = payload.thread_id;
+    const result = await sendTaskAiWebSocket(payload);
+    const taskList = Array.isArray(result.data?.task_list) ? result.data.task_list : [];
+    state.aiGeneratedTasks = taskList;
+    renderAiTaskList(taskList);
+    flashStatus("任务列表已生成，请确认后创建");
+    if (aiConfirmBtn) {
+      aiConfirmBtn.disabled = !canConfirmAiCreation();
+    }
+  } catch (error) {
+    console.error("task ai create failed:", error);
+    flashStatus(error instanceof Error ? error.message : "生成任务列表失败，请稍后重试");
+  } finally {
+    stopAiLoadingAnimation();
+    if (aiLoading) {
+      aiLoading.hidden = true;
+    }
+    if (aiContinueBtn) {
+      aiContinueBtn.disabled = !canContinueAiCreation();
+    }
+  }
+}
+
+async function handleAiConfirmCreate() {
+  const taskList = collectAiTaskListFromUi();
+  state.aiGeneratedTasks = taskList;
+  if (!canConfirmAiCreation()) {
+    flashStatus("请先确认并补全任务列表，再执行创建");
+    return;
+  }
+  startAiLoadingAnimation();
+  setAiStageMessage("正在确认并写入任务列表...");
+  if (aiConfirmBtn) {
+    aiConfirmBtn.disabled = true;
+  }
+  try {
+    const result = await sendTaskAiWebSocket({
+      action: "confirm",
+      thread_id: state.aiThreadId || createAiThreadId(),
+      template_strategy: currentAiTemplateStrategy(),
+      selected_template_id: state.aiSelectedTemplateId,
+      template_draft: {
+        title: safeText(aiTemplateTitleInput.value, ""),
+        tag: safeText(aiTemplateTagInput.value, "未分类"),
+        duration: normalizeAiDuration(aiTemplateDurationInput.value, 30),
+        priority: normalizeAiPriority(aiTemplatePriorityInput.value, "medium"),
+        icon: safeText(aiTemplateIconInput.value, "menu_book"),
+        note: safeText(aiTemplateNoteInput.value, ""),
+        color: safeColor(state.aiDraft?.templateDraft?.color, "#5f79d6"),
+      },
+      task_list: taskList,
+    });
+    if (result.data?.state && typeof result.data.state === "object") {
+      applyPersistedState(result.data.state);
+    } else {
+      await loadState();
+    }
+    refreshBoard();
+    closeAllDrawers();
+    switchView("plans");
+    const templateTitle = safeText(result.data?.template?.title, "模板");
+    if (result.data?.created_template) {
+      flashStatus(`已创建模板“${templateTitle}”，并写入任务列表`);
+    } else {
+      flashStatus(`已复用模板“${templateTitle}”，并写入任务列表`);
+    }
+  } catch (error) {
+    console.error("task ai confirm failed:", error);
+    flashStatus(error instanceof Error ? error.message : "确认任务列表失败，请稍后重试");
+  } finally {
+    stopAiLoadingAnimation();
+    if (aiLoading) {
+      aiLoading.hidden = true;
+    }
+    if (aiConfirmBtn) {
+      aiConfirmBtn.disabled = !canConfirmAiCreation();
+    }
+  }
+}
+
 function refreshBoard() {
   if (!state.planSelectionMode) {
     state.selectedPlanIds.clear();
@@ -1955,6 +2688,12 @@ function wireEvents() {
     openPlanDrawer();
   });
 
+  if (planAiCreateBtn) {
+    planAiCreateBtn.addEventListener("click", () => {
+      openAiDrawer();
+    });
+  }
+
   if (planSelectionBtn) {
     planSelectionBtn.addEventListener("click", () => {
       state.planSelectionMode = !state.planSelectionMode;
@@ -2166,10 +2905,153 @@ function wireEvents() {
     openPlanDrawer(state.detailTask.planId);
   });
 
+  if (aiGenerateBtn) {
+    aiGenerateBtn.addEventListener("click", () => {
+      void handleAiGenerate();
+    });
+  }
+
+  if (aiRegenerateBtn) {
+    aiRegenerateBtn.addEventListener("click", () => {
+      void handleAiGenerate();
+    });
+  }
+
+  if (aiContinueBtn) {
+    aiContinueBtn.addEventListener("click", () => {
+      void handleAiContinueCreate();
+    });
+  }
+
+  if (aiConfirmBtn) {
+    aiConfirmBtn.addEventListener("click", () => {
+      handleAiConfirmCreate();
+    });
+  }
+
+  if (aiTemplateStrategyReuse) {
+    aiTemplateStrategyReuse.addEventListener("change", () => {
+      state.aiTemplateStrategy = "reuse";
+      updateAiTemplateStrategyUi();
+      if (aiContinueBtn) {
+        aiContinueBtn.disabled = !canContinueAiCreation();
+      }
+      if (aiConfirmBtn) {
+        aiConfirmBtn.disabled = !canConfirmAiCreation();
+      }
+    });
+  }
+
+  if (aiTemplateStrategyNew) {
+    aiTemplateStrategyNew.addEventListener("change", () => {
+      state.aiTemplateStrategy = "new";
+      updateAiTemplateStrategyUi();
+      if (aiContinueBtn) {
+        aiContinueBtn.disabled = !canContinueAiCreation();
+      }
+      if (aiConfirmBtn) {
+        aiConfirmBtn.disabled = !canConfirmAiCreation();
+      }
+    });
+  }
+
+  const aiParsedSyncHandler = () => {
+    if (!state.aiDraft) {
+      return;
+    }
+    aiTemplateTitleInput.value = safeText(aiParsedTitleInput.value, aiTemplateTitleInput.value);
+    aiPlanTitleInput.value = safeText(aiParsedTitleInput.value, aiPlanTitleInput.value);
+    aiTemplateTagInput.value = safeText(aiParsedTagInput.value, aiTemplateTagInput.value);
+    aiPlanTagInput.value = safeText(aiParsedTagInput.value, aiPlanTagInput.value);
+    aiPlanCycleInput.value = normalizeAiCycle(aiParsedCycleInput.value, aiPlanCycleInput.value || "once");
+    aiPlanTimeInput.value = safeText(aiParsedTimeInput.value, aiPlanTimeInput.value);
+    const normalizedDuration = normalizeAiDuration(aiParsedDurationInput.value, normalizeAiDuration(aiPlanDurationInput.value, 30));
+    if (normalizedDuration > 0) {
+      aiTemplateDurationInput.value = String(normalizedDuration);
+      aiPlanDurationInput.value = String(normalizedDuration);
+    }
+    const normalizedPriority = normalizeAiPriority(aiParsedPriorityInput.value, aiPlanPriorityInput.value || "medium");
+    aiTemplatePriorityInput.value = normalizedPriority;
+    aiPlanPriorityInput.value = normalizedPriority;
+    const currentWarnings = Array.isArray(state.aiDraft?.parsed?.warnings) ? state.aiDraft.parsed.warnings : [];
+    renderAiMissingHint(collectAiMissingFields(), currentWarnings);
+    if (aiContinueBtn) {
+      aiContinueBtn.disabled = !canContinueAiCreation();
+    }
+    if (aiConfirmBtn) {
+      aiConfirmBtn.disabled = !canConfirmAiCreation();
+    }
+  };
+
+  [aiParsedTitleInput, aiParsedTagInput, aiParsedCycleInput, aiParsedTimeInput, aiParsedDurationInput, aiParsedPriorityInput].forEach(
+    (node) => {
+      if (!node) {
+        return;
+      }
+      node.addEventListener("input", aiParsedSyncHandler);
+      node.addEventListener("change", aiParsedSyncHandler);
+    },
+  );
+
+  [
+    aiTemplateTitleInput,
+    aiTemplateTagInput,
+    aiTemplateDurationInput,
+    aiTemplatePriorityInput,
+    aiTemplateIconInput,
+    aiTemplateNoteInput,
+    aiPlanTitleInput,
+    aiPlanStartDateInput,
+    aiPlanTimeInput,
+    aiPlanCycleInput,
+    aiPlanDurationInput,
+    aiPlanPriorityInput,
+    aiPlanTagInput,
+    aiPlanNoteInput,
+  ].forEach((node) => {
+    if (!node) {
+      return;
+    }
+    node.addEventListener("input", () => {
+      if (aiContinueBtn) {
+        aiContinueBtn.disabled = !canContinueAiCreation();
+      }
+      if (aiConfirmBtn) {
+        aiConfirmBtn.disabled = !canConfirmAiCreation();
+      }
+    });
+    node.addEventListener("change", () => {
+      if (aiContinueBtn) {
+        aiContinueBtn.disabled = !canContinueAiCreation();
+      }
+      if (aiConfirmBtn) {
+        aiConfirmBtn.disabled = !canConfirmAiCreation();
+      }
+    });
+  });
+
+  if (aiTaskList) {
+    aiTaskList.addEventListener("input", () => {
+      state.aiGeneratedTasks = collectAiTaskListFromUi();
+      if (aiConfirmBtn) {
+        aiConfirmBtn.disabled = !canConfirmAiCreation();
+      }
+    });
+    aiTaskList.addEventListener("change", () => {
+      state.aiGeneratedTasks = collectAiTaskListFromUi();
+      if (aiConfirmBtn) {
+        aiConfirmBtn.disabled = !canConfirmAiCreation();
+      }
+    });
+  }
+
   calendarDrawerClose.addEventListener("click", closeAllDrawers);
   detailDrawerClose.addEventListener("click", closeAllDrawers);
   templateDrawerClose.addEventListener("click", closeAllDrawers);
   planDrawerClose.addEventListener("click", closeAllDrawers);
+  if (aiDrawerClose) {
+    aiDrawerClose.addEventListener("click", closeAllDrawers);
+  }
   drawerBackdrop.addEventListener("click", closeAllDrawers);
 
   helpBtn.addEventListener("click", openHelpModal);
@@ -2235,6 +3117,7 @@ async function initialize() {
   }
   syncExportInputVisibility();
   renderTagSelectOptions();
+  resetAiDraftUi();
 
   bindDynamicEvents();
   wireEvents();

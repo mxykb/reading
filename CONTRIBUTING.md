@@ -62,6 +62,24 @@
 
 ## 处理记录
 
+### 2026-05-14 - 一句话创建改为 WebSocket 三阶段并接入模板决策大模型
+
+- 分支：`codex/task-ai-natural-create`
+- 请求：把“一句话创建任务”从 HTTP 草稿接口改成 WebSocket 三阶段流程，并让大模型判断是否需要新建模板、返回候选模板列表与原因，前端动态展示列表并在确认前保留会话记忆。
+- 背景：上一版 MVP 已有 `POST /tasks/ai-parse` 与抽屉草稿预览，但流程仍是单次请求；用户要求改为“点击生成 -> 继续创建任务列表 -> 最终确认写入”的分阶段体验，并要求候选模板列表可见、可选且有解释。
+- 改动：在 `src/app/services/task_ai_planner.py` 新增 `TaskAiConversationMemory` 会话记忆结构，增加 `build_task_plan_list` 列表草稿生成能力，新增 `decide_template_strategy_with_llm` 与 `build_template_decision_prompt`（输出 `need_new_template + decision_reason + candidates[]` 的严格 JSON 协议，失败回退规则匹配）；在 `src/app/api/schemas.py` 新增 WebSocket 请求/响应相关模型；在 `src/app/api/routes.py` 新增 `WebSocket /ws/tasks/ai-create`，实现 `generate/create/confirm` 三动作协议、内存会话态缓存与 TTL 清理，且仅在 `confirm` 阶段落库；在 `src/app/web/tasks.html` 增加候选模板区、任务列表区与“继续创建”按钮；在 `src/app/web/assets/tasks.js` 改为 WebSocket 驱动，新增候选模板列表渲染、任务列表动态编辑与选择、三阶段按钮状态控制；在 `src/app/web/assets/styles.css` 增加候选模板卡片和任务列表样式；更新 `tests/test_frontend.py` 与 `tests/test_api.py`（新增 WebSocket 端到端回归用例）。
+- 验证：运行 `node --check src/app/web/assets/tasks.js`；运行 `python -m py_compile src/app/api/routes.py src/app/api/schemas.py src/app/services/task_ai_planner.py`；运行 `uv run --no-sync pytest -q tests/test_frontend.py tests/test_api.py`，结果 `7 passed`（warnings 为仓库既有 LangGraph typing warning）。
+- 后续：当前任务列表生成仍以单任务为主（列表结构已就绪）；多任务拆分、追问补全与更复杂时间语义（如“每周一三五”拆分为多条）仍需后续增强。
+
+### 2026-05-14 - 任务计划新增“一句话创建”AI 草稿流程 MVP
+
+- 分支：`codex/task-ai-natural-create`
+- 请求：在任务中心“任务计划”里新增一句话创建能力，支持自然语言解析 -> 模板草稿/计划草稿预览 -> 用户确认后再写入现有模板与计划。
+- 背景：任务中心已具备 `/tasks/state` 持久化、模板/计划抽屉与右侧侧栏交互；计划与模板数据已拆分到关系表，前端仍通过同一状态契约保存。
+- 改动：在 `src/app/services/task_ai_planner.py` 新增轻量规则解析与模板匹配服务（提取标题/标签/周期/时间/时长/优先级，生成模板草稿与计划草稿，并标记缺失字段）；在 `src/app/api/schemas.py` 与 `src/app/api/routes.py` 新增 `POST /tasks/ai-parse` 契约与路由，接口只返回草稿不落库；在 `src/app/web/tasks.html` 新增“`一句话创建`”按钮（位于“批量选择”和“安排计划”之间）与 AI 抽屉结构；在 `src/app/web/assets/tasks.js` 新增 AI 抽屉状态、加载阶段提示、解析请求、可编辑草稿、复用模板/新建模板分支和“确认创建”接线，确认后复用现有 `saveState()`/`refreshBoard()` 刷新计划列表、今日任务与日历；在 `src/app/web/assets/styles.css` 补充 AI 抽屉样式；在 `tests/test_frontend.py`、`tests/test_api.py` 增加新入口/新接口静态契约与解析行为测试。
+- 验证：运行 `node --check src/app/web/assets/tasks.js`；运行 `python -m py_compile src/app/api/routes.py src/app/api/schemas.py src/app/services/task_ai_planner.py`；运行 `uv run --no-sync pytest -q tests/test_frontend.py tests/test_api.py`，结果 `6 passed`（warnings 为仓库既有 LangGraph typing warning）。
+- 后续：当前为 MVP 规则解析，未实现一句话多任务拆分和多轮追问；`每周一三五` 这类多星期几描述会给出风险提示，仍需用户在草稿阶段确认与调整。
+
 ### 2026-05-14 - 任务计划存储改为关系表并保留前端契约
 
 - 分支：`codex/task-plans-relational-storage`

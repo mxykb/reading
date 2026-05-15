@@ -164,6 +164,102 @@ class TaskTagOptionsResponse(BaseModel):
     tags: list[str]
 
 
+class TaskAiParseRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=500)
+
+
+class TaskAiParsedFieldsResponse(BaseModel):
+    title: str
+    tag: str
+    cycle: str
+    time: str | None = None
+    duration: int | None = None
+    priority: str
+    startDate: str
+    note: str = ""
+    missingFields: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+class TaskAiTemplateMatchResponse(BaseModel):
+    matched: bool
+    templateId: str = ""
+    templateTitle: str = ""
+    score: float = 0.0
+    reason: str = ""
+
+
+class TaskAiTemplateDraftResponse(BaseModel):
+    title: str
+    tag: str
+    duration: int
+    priority: str
+    icon: str
+    note: str = ""
+    color: str
+
+
+class TaskAiPlanDraftResponse(BaseModel):
+    title: str
+    startDate: str
+    time: str | None = None
+    cycle: str
+    duration: int
+    priority: str
+    tag: str
+    icon: str
+    color: str
+    note: str = ""
+    templateId: str = ""
+
+
+class TaskAiParseResponse(BaseModel):
+    parsed: TaskAiParsedFieldsResponse
+    template_match: TaskAiTemplateMatchResponse
+    template_draft: TaskAiTemplateDraftResponse
+    plan_draft: TaskAiPlanDraftResponse
+
+
+class TaskAiTemplateCandidateResponse(BaseModel):
+    template_id: str
+    template_title: str
+    match_score: float
+    reason: str
+
+
+class TaskAiTemplateDecisionResponse(BaseModel):
+    need_new_template: bool
+    decision_reason: str
+    candidates: list[TaskAiTemplateCandidateResponse] = Field(default_factory=list)
+
+
+class TaskAiTaskDraftResponse(BaseModel):
+    id: str
+    selected: bool = True
+    title: str
+    startDate: str
+    time: str | None = None
+    cycle: str
+    duration: int
+    priority: str
+    tag: str
+    icon: str
+    color: str
+    note: str = ""
+    templateId: str = ""
+
+
+class TaskAiWebsocketRequest(BaseModel):
+    action: str = Field(..., min_length=1)
+    thread_id: str = Field(..., min_length=1, max_length=80)
+    text: str | None = Field(default=None, max_length=500)
+    parsed: dict[str, Any] | None = None
+    template_strategy: str | None = None
+    selected_template_id: str | None = None
+    template_draft: dict[str, Any] | None = None
+    task_list: list[dict[str, Any]] | None = None
+
+
 class ThreadMemoryResponse(BaseModel):
     """`GET /threads/{thread_id}/memory` 响应体。"""
 

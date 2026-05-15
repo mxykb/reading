@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Callable
+from datetime import datetime, timezone
 from pathlib import Path
 from secrets import token_urlsafe
 from time import time
@@ -50,6 +51,9 @@ from app.api.schemas import (
     SendVerificationCodeRequest,
     TaskCenterStateResponse,
     TaskCenterStateUpdateRequest,
+    TaskAiParseRequest,
+    TaskAiParseResponse,
+    TaskAiWebsocketRequest,
     TaskTagOptionsResponse,
     ThreadCardsResponse,
     ThreadListResponse,
@@ -69,6 +73,12 @@ from app.services.email_sender import VerificationEmailSender
 from app.services.help_manual import render_user_manual_html, resolve_help_asset_path
 from app.services.library_service import LibraryBookNotFoundError, LibraryService
 from app.services.reading_service import ReadingService
+from app.services.task_ai_planner import (
+    TaskAiConversationMemory,
+    build_task_ai_draft,
+    build_task_plan_list,
+    decide_template_strategy_with_llm,
+)
 from app.services.user_auth_service import UserAuthService
 from app.services.user_settings_service import UserSettingsService
 from app.services.verification_codes import VerificationCodeError, VerificationRateLimitError
@@ -155,6 +165,8 @@ TASK_TAG_OPTIONS = [
     "自我成长",
     "情绪管理",
 ]
+TASK_AI_WS_ACTIONS = {"generate", "create", "confirm"}
+TASK_AI_MEMORY_TTL_SECONDS = 60 * 60 * 3
 
 
 def _request_id(request: Request) -> str:
@@ -212,6 +224,134 @@ def _normalize_task_center_state(raw_state: Any) -> dict[str, Any]:
     if not isinstance(selected_plan_ids, list):
         state["selectedPlanIds"] = []
     return state
+
+
+def _task_ai_memory_store(app) -> dict[str, TaskAiConversationMemory]:
+    store = getattr(app.state, "task_ai_memories", None)
+    if isinstance(store, dict):
+        return store
+    store = {}
+    app.state.task_ai_memories = store
+    return store
+
+
+def _task_ai_memory_key(*, user_id: str, thread_id: str) -> str:
+    return f"{user_id}::{thread_id}"
+
+
+def _cleanup_task_ai_memories(app) -> None:
+    store = _task_ai_memory_store(app)
+    now = datetime.now(timezone.utc)
+    expired_keys = []
+    for key, value in store.items():
+        if not isinstance(value, TaskAiConversationMemory):
+            expired_keys.append(key)
+            continue
+        age = (now - value.updated_at).total_seconds()
+        if age > TASK_AI_MEMORY_TTL_SECONDS:
+            expired_keys.append(key)
+    for key in expired_keys:
+        store.pop(key, None)
+
+
+def _normalize_template_candidates(decision: dict[str, Any]) -> list[dict[str, Any]]:
+    rows = decision.get("candidates") if isinstance(decision, dict) else []
+    if not isinstance(rows, list):
+        return []
+    normalized: list[dict[str, Any]] = []
+    for item in rows:
+        if not isinstance(item, dict):
+            continue
+        template_id = str(item.get("template_id") or "").strip()
+        title = str(item.get("template_title") or "").strip()
+        if not template_id or not title:
+            continue
+        try:
+            score = float(item.get("match_score"))
+        except (TypeError, ValueError):
+            score = 0.0
+        normalized.append(
+            {
+                "template_id": template_id,
+                "template_title": title,
+                "match_score": round(max(0.0, min(1.0, score)), 3),
+                "reason": str(item.get("reason") or ""),
+            }
+        )
+    return normalized[:5]
+
+
+def _normalize_ai_template_draft(raw: Any, *, fallback: dict[str, Any]) -> dict[str, Any]:
+    payload = raw if isinstance(raw, dict) else {}
+    title = str(payload.get("title") or fallback.get("title") or "待命名模板").strip()
+    tag = str(payload.get("tag") or fallback.get("tag") or "未分类").strip() or "未分类"
+    duration_raw = payload.get("duration", fallback.get("duration", 30))
+    try:
+        duration = max(5, int(duration_raw))
+    except (TypeError, ValueError):
+        duration = 30
+    priority = str(payload.get("priority") or fallback.get("priority") or "medium").strip().lower()
+    if priority not in {"high", "medium", "low"}:
+        priority = "medium"
+    icon = str(payload.get("icon") or fallback.get("icon") or "menu_book").strip() or "menu_book"
+    note = str(payload.get("note") or fallback.get("note") or "").strip()
+    color = str(payload.get("color") or fallback.get("color") or "#5f79d6").strip() or "#5f79d6"
+    return {
+        "title": title,
+        "tag": tag,
+        "duration": duration,
+        "priority": priority,
+        "icon": icon,
+        "note": note,
+        "color": color,
+    }
+
+
+def _normalize_ai_task_list(raw: Any) -> list[dict[str, Any]]:
+    rows = raw if isinstance(raw, list) else []
+    normalized: list[dict[str, Any]] = []
+    for idx, item in enumerate(rows):
+        if not isinstance(item, dict):
+            continue
+        selected = bool(item.get("selected", True))
+        title = str(item.get("title") or "").strip()
+        start_date = str(item.get("startDate") or "").strip()
+        start_time = str(item.get("time") or "").strip()
+        cycle = str(item.get("cycle") or "once").strip().lower()
+        if cycle not in {"once", "daily", "weekly", "monthly"}:
+            cycle = "once"
+        priority = str(item.get("priority") or "medium").strip().lower()
+        if priority not in {"high", "medium", "low"}:
+            priority = "medium"
+        tag = str(item.get("tag") or "未分类").strip() or "未分类"
+        icon = str(item.get("icon") or "menu_book").strip() or "menu_book"
+        color = str(item.get("color") or "#5f79d6").strip() or "#5f79d6"
+        note = str(item.get("note") or "").strip()
+        template_id = str(item.get("templateId") or "").strip()
+        try:
+            duration = max(5, int(item.get("duration")))
+        except (TypeError, ValueError):
+            duration = 30
+        if not title or not start_date or not start_time:
+            continue
+        normalized.append(
+            {
+                "id": str(item.get("id") or f"draft-{idx + 1}"),
+                "selected": selected,
+                "title": title,
+                "startDate": start_date,
+                "time": start_time,
+                "cycle": cycle,
+                "duration": duration,
+                "priority": priority,
+                "tag": tag,
+                "icon": icon,
+                "color": color,
+                "note": note,
+                "templateId": template_id,
+            }
+        )
+    return normalized
 
 
 def _session_response(session) -> ChatSessionResponse:
@@ -735,6 +875,41 @@ def task_tag_options(
 ) -> TaskTagOptionsResponse:
     logger.info("返回任务标签候选列表：请求ID：%s", _request_id(request))
     return TaskTagOptionsResponse(tags=TASK_TAG_OPTIONS)
+
+
+@router.post("/tasks/ai-parse", response_model=TaskAiParseResponse)
+def task_ai_parse(
+    payload: TaskAiParseRequest,
+    request: Request,
+    service: ReadingService = Depends(get_service),
+    user: UserRecord = Depends(require_current_user),
+) -> TaskAiParseResponse:
+    text = (payload.text or "").strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="任务描述不能为空")
+
+    state_record = service.chat_repository.get_task_center_state(user_id=user.id)
+    templates: list[dict[str, Any]] = []
+    if state_record and isinstance(state_record.state, dict):
+        loaded_templates = state_record.state.get("templates")
+        if isinstance(loaded_templates, list):
+            templates = [item for item in loaded_templates if isinstance(item, dict)]
+
+    # 这里只生成“模板草稿 + 计划草稿”，不触发任何落库动作，真正保存必须由前端确认后走 /tasks/state。
+    draft = build_task_ai_draft(text=text, templates=templates)
+    template_match_payload = {key: value for key, value in draft.template_match.items() if key != "template"}
+    logger.info(
+        "任务中心一句话创建完成草稿解析：请求ID：%s 用户：%s 匹配模板：%s",
+        _request_id(request),
+        user.id,
+        bool(template_match_payload.get("matched")),
+    )
+    return TaskAiParseResponse(
+        parsed=draft.parsed,
+        template_match=template_match_payload,
+        template_draft=draft.template_draft,
+        plan_draft=draft.plan_draft,
+    )
 
 
 @router.get("/tasks/state", response_model=TaskCenterStateResponse)
@@ -1565,6 +1740,287 @@ async def chat_websocket(websocket: WebSocket) -> None:
                 exc,
             )
             await _send_websocket_error(websocket, status_code=500, detail=f"chat failed: {exc}")
+
+
+@router.websocket("/ws/tasks/ai-create")
+async def tasks_ai_websocket(websocket: WebSocket) -> None:
+    request_id = websocket.headers.get("x-request-id", "") or uuid4().hex[:12]
+    await websocket.accept()
+    logger.info(
+        "任务 AI WebSocket 连接已建立：请求ID：%s 路径：%s 客户端：%s",
+        request_id,
+        websocket.url.path,
+        _websocket_client_host(websocket),
+    )
+
+    auth: AuthSettings | None = getattr(websocket.app.state, "auth_settings", None)
+    if auth is None:
+        await _send_websocket_error(websocket, status_code=500, detail="Auth settings not initialized")
+        await websocket.close(code=1011)
+        return
+    if auth.enabled and not _session_is_authenticated(websocket.session):
+        await _send_websocket_error(websocket, status_code=401, detail="Unauthorized")
+        await websocket.close(code=1008)
+        return
+
+    service: ReadingService | None = getattr(websocket.app.state, "reading_service", None)
+    if service is None:
+        await _send_websocket_error(websocket, status_code=500, detail="ReadingService not initialized")
+        await websocket.close(code=1011)
+        return
+
+    auth_service: UserAuthService | None = getattr(websocket.app.state, "user_auth_service", None)
+    if auth_service is None:
+        await _send_websocket_error(websocket, status_code=500, detail="User auth service not initialized")
+        await websocket.close(code=1011)
+        return
+
+    current_user = _resolve_authenticated_user(
+        session=websocket.session,
+        auth=auth,
+        auth_service=auth_service,
+        fallback_user=service.get_current_user,
+    )
+    if current_user is None:
+        await _send_websocket_error(websocket, status_code=401, detail="Unauthorized")
+        await websocket.close(code=1008)
+        return
+
+    while True:
+        try:
+            raw_payload = await websocket.receive_json()
+        except WebSocketDisconnect:
+            logger.info("任务 AI WebSocket 客户端断开：请求ID：%s", request_id)
+            return
+        except Exception:
+            await _send_websocket_error(websocket, status_code=400, detail="Invalid JSON payload")
+            continue
+
+        try:
+            payload = TaskAiWebsocketRequest.model_validate(raw_payload)
+        except ValidationError:
+            await _send_websocket_error(websocket, status_code=422, detail="Invalid task ai payload")
+            continue
+
+        action = (payload.action or "").strip().lower()
+        if action not in TASK_AI_WS_ACTIONS:
+            await _send_websocket_error(websocket, status_code=400, detail="Unsupported action")
+            continue
+
+        await websocket.send_json({"type": "accepted", "action": action, "thread_id": payload.thread_id})
+        _cleanup_task_ai_memories(websocket.app)
+        memory_store = _task_ai_memory_store(websocket.app)
+        memory_key = _task_ai_memory_key(user_id=current_user.id, thread_id=payload.thread_id)
+        memory = memory_store.get(memory_key)
+        if not isinstance(memory, TaskAiConversationMemory):
+            memory = TaskAiConversationMemory.create(user_id=current_user.id, thread_id=payload.thread_id)
+            memory_store[memory_key] = memory
+
+        try:
+            record = service.chat_repository.get_task_center_state(user_id=current_user.id)
+            state_payload = record.state if record and isinstance(record.state, dict) else {}
+            templates = state_payload.get("templates")
+            template_list = [item for item in templates if isinstance(item, dict)] if isinstance(templates, list) else []
+
+            if action == "generate":
+                text = (payload.text or "").strip()
+                if not text:
+                    await _send_websocket_error(websocket, status_code=400, detail="任务描述不能为空")
+                    continue
+                await websocket.send_json({"type": "status", "step": "parse", "message": "正在理解你的任务描述..."})
+                draft = build_task_ai_draft(text=text, templates=template_list)
+                memory.parsed = draft.parsed
+                await websocket.send_json({"type": "status", "step": "match", "message": "正在让模型判断模板复用策略..."})
+                llm = (
+                    service.user_settings_service.resolve_llm_for_user(user_id=current_user.id, fallback_llm=service.llm)
+                    if service.user_settings_service
+                    else service.llm
+                )
+                decision = decide_template_strategy_with_llm(
+                    llm=llm,
+                    text=text,
+                    parsed=draft.parsed,
+                    templates=template_list,
+                    memory=memory,
+                )
+                normalized_candidates = _normalize_template_candidates(decision)
+                template_draft = _normalize_ai_template_draft(draft.template_draft, fallback=draft.template_draft)
+                memory.template_decision = {
+                    "need_new_template": bool(decision.get("need_new_template")),
+                    "decision_reason": str(decision.get("decision_reason") or ""),
+                    "candidates": normalized_candidates,
+                }
+                memory.template_draft = template_draft
+                memory.task_list = []
+                memory.append_event(
+                    "generate",
+                    {
+                        "text": text,
+                        "parsed": memory.parsed,
+                        "template_decision": memory.template_decision,
+                    },
+                )
+                await websocket.send_json(
+                    {
+                        "type": "generated",
+                        "thread_id": payload.thread_id,
+                        "parsed": memory.parsed,
+                        "template_decision": memory.template_decision,
+                        "template_draft": template_draft,
+                        "memory": {"history_size": len(memory.history)},
+                    }
+                )
+                continue
+
+            if action == "create":
+                parsed = payload.parsed if isinstance(payload.parsed, dict) else memory.parsed
+                if not isinstance(parsed, dict) or not parsed:
+                    await _send_websocket_error(websocket, status_code=400, detail="请先执行生成步骤")
+                    continue
+                selected_template_id = (payload.selected_template_id or "").strip()
+                strategy = (payload.template_strategy or "").strip().lower()
+                if strategy not in {"reuse", "new"}:
+                    strategy = "new" if bool(memory.template_decision.get("need_new_template", True)) else "reuse"
+
+                template_draft = _normalize_ai_template_draft(
+                    payload.template_draft,
+                    fallback=memory.template_draft or {},
+                )
+                if strategy == "reuse" and not selected_template_id:
+                    candidates = memory.template_decision.get("candidates") if isinstance(memory.template_decision, dict) else []
+                    if isinstance(candidates, list) and candidates:
+                        selected_template_id = str(candidates[0].get("template_id") or "")
+                task_list = build_task_plan_list(
+                    parsed=parsed,
+                    template_draft=template_draft,
+                    template_id=selected_template_id if strategy == "reuse" else "",
+                )
+                memory.parsed = parsed
+                memory.template_draft = template_draft
+                memory.task_list = task_list
+                memory.append_event(
+                    "create",
+                    {
+                        "template_strategy": strategy,
+                        "selected_template_id": selected_template_id,
+                        "task_count": len(task_list),
+                    },
+                )
+                await websocket.send_json(
+                    {
+                        "type": "created",
+                        "thread_id": payload.thread_id,
+                        "template_strategy": strategy,
+                        "selected_template_id": selected_template_id,
+                        "task_list": task_list,
+                        "memory": {"history_size": len(memory.history)},
+                    }
+                )
+                continue
+
+            # action == "confirm"
+            strategy = (payload.template_strategy or "").strip().lower()
+            if strategy not in {"reuse", "new"}:
+                strategy = "new" if bool(memory.template_decision.get("need_new_template", True)) else "reuse"
+            selected_template_id = (payload.selected_template_id or "").strip()
+            task_rows = _normalize_ai_task_list(payload.task_list if payload.task_list is not None else memory.task_list)
+            selected_tasks = [item for item in task_rows if item.get("selected")]
+            if not selected_tasks:
+                await _send_websocket_error(websocket, status_code=400, detail="请至少选择一条任务计划")
+                continue
+
+            templates_state = state_payload.get("templates")
+            plans_state = state_payload.get("plans")
+            templates_rows = [item for item in templates_state if isinstance(item, dict)] if isinstance(templates_state, list) else []
+            plans_rows = [item for item in plans_state if isinstance(item, dict)] if isinstance(plans_state, list) else []
+            now_iso = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+            template_obj: dict[str, Any] | None = None
+            created_template = False
+            if strategy == "reuse":
+                if not selected_template_id:
+                    candidates = memory.template_decision.get("candidates") if isinstance(memory.template_decision, dict) else []
+                    if isinstance(candidates, list) and candidates:
+                        selected_template_id = str(candidates[0].get("template_id") or "")
+                template_obj = next((item for item in templates_rows if str(item.get("id") or "") == selected_template_id), None)
+                if template_obj is None:
+                    await _send_websocket_error(websocket, status_code=400, detail="复用模板不存在，请重新生成")
+                    continue
+            else:
+                template_draft = _normalize_ai_template_draft(payload.template_draft, fallback=memory.template_draft)
+                template_obj = {
+                    "id": f"tpl-{uuid4().hex[:10]}",
+                    "title": template_draft["title"],
+                    "priority": template_draft["priority"],
+                    "duration": int(template_draft["duration"]),
+                    "tag": template_draft["tag"],
+                    "color": template_draft["color"],
+                    "icon": template_draft["icon"],
+                    "note": template_draft["note"],
+                    "createdAt": now_iso,
+                    "updatedAt": now_iso,
+                }
+                templates_rows.append(template_obj)
+                created_template = True
+
+            created_plan_ids: list[str] = []
+            for row in selected_tasks:
+                plan_id = f"plan-{uuid4().hex[:10]}"
+                created_plan_ids.append(plan_id)
+                plans_rows.append(
+                    {
+                        "id": plan_id,
+                        "templateId": str(template_obj.get("id") or ""),
+                        "title": row["title"],
+                        "startAt": f'{row["startDate"]}T{row["time"]}',
+                        "cycle": row["cycle"],
+                        "priority": row["priority"],
+                        "duration": int(row["duration"]),
+                        "color": row["color"],
+                        "icon": row["icon"],
+                        "note": row["note"],
+                        "tag": row["tag"],
+                        "progressByDate": {},
+                        "isDeleted": False,
+                        "deletedAt": None,
+                        "createdAt": now_iso,
+                        "updatedAt": now_iso,
+                    }
+                )
+
+            next_state = dict(state_payload)
+            next_state["templates"] = templates_rows
+            next_state["plans"] = plans_rows
+            saved = service.chat_repository.upsert_task_center_state(
+                user_id=current_user.id,
+                state=_normalize_task_center_state(next_state),
+            )
+            memory.task_list = task_rows
+            memory.append_event(
+                "confirm",
+                {
+                    "template_strategy": strategy,
+                    "created_template": created_template,
+                    "created_plan_ids": created_plan_ids,
+                },
+            )
+            await websocket.send_json(
+                {
+                    "type": "confirmed",
+                    "thread_id": payload.thread_id,
+                    "created_template": created_template,
+                    "template": {
+                        "id": str(template_obj.get("id") or ""),
+                        "title": str(template_obj.get("title") or ""),
+                    },
+                    "created_plan_ids": created_plan_ids,
+                    "state": saved.state,
+                    "memory": {"history_size": len(memory.history)},
+                }
+            )
+        except Exception as exc:
+            logger.exception("任务 AI WebSocket 处理失败：请求ID：%s 动作：%s 错误：%s", request_id, action, exc)
+            await _send_websocket_error(websocket, status_code=500, detail=f"task ai failed: {exc}")
 
 
 @router.post("/threads/{thread_id}/cards/generate", response_model=GenerateCardResponse)

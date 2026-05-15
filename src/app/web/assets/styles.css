@@ -3678,6 +3678,125 @@ body.tasks-page-body {
   background: color-mix(in srgb, var(--overlay-panel) 98%, transparent);
 }
 
+#tasks-ai-drawer {
+  width: min(520px, calc(100vw - 24px));
+  background: color-mix(in srgb, var(--overlay-panel) 98%, transparent);
+}
+
+.tasks-ai-drawer-body {
+  gap: 16px;
+}
+
+.tasks-ai-block {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+  background: color-mix(in srgb, var(--surface-container-low) 88%, transparent);
+}
+
+.tasks-ai-block h4 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.tasks-ai-loading p {
+  margin: 0;
+}
+
+.tasks-ai-result {
+  display: grid;
+  gap: 14px;
+}
+
+.tasks-ai-warning {
+  margin: 0;
+  color: color-mix(in srgb, var(--danger) 82%, #000000);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.tasks-ai-radio-group {
+  display: grid;
+  gap: 8px;
+}
+
+.tasks-ai-radio-group label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted-soft);
+  font-size: 13px;
+}
+
+.tasks-ai-actions {
+  padding-top: 4px;
+}
+
+.tasks-ai-candidate-list {
+  display: grid;
+  gap: 8px;
+}
+
+.tasks-ai-candidate-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+  background: color-mix(in srgb, var(--surface-container-low) 86%, transparent);
+}
+
+.tasks-ai-candidate-card input[type="radio"] {
+  margin-top: 2px;
+}
+
+.tasks-ai-candidate-info {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.tasks-ai-candidate-info strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.tasks-ai-candidate-info p {
+  margin: 0;
+  color: var(--muted-soft);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.tasks-ai-task-list {
+  display: grid;
+  gap: 10px;
+}
+
+.tasks-ai-task-card {
+  display: grid;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+  background: color-mix(in srgb, var(--surface-container-low) 88%, transparent);
+}
+
+.tasks-ai-task-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted-soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 @media (max-width: 1240px) {
   .tasks-template-grid,
   .tasks-stats-visual-grid,
@@ -3712,6 +3831,10 @@ body.tasks-page-body {
 
   #tasks-detail-open-plan {
     grid-column: auto;
+  }
+
+  #tasks-ai-drawer {
+    width: min(100vw, 520px);
   }
 }
 

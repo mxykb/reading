@@ -258,6 +258,7 @@
                   <h4>当前排期</h4>
                   <div class="tasks-plan-toolbar">
                     <button id="tasks-plan-selection-btn" type="button" class="secondary-action">批量选择</button>
+                    <button id="tasks-plan-ai-create-btn" type="button" class="secondary-action">一句话创建</button>
                     <button id="tasks-plan-batch-delete-btn" type="button" class="danger-action" hidden>删除选中</button>
                     <button id="tasks-plan-create-btn" type="button" class="primary-action">安排计划</button>
                   </div>
@@ -515,6 +516,181 @@
           <button type="submit" class="primary-action">确认计划</button>
         </div>
       </form>
+    </aside>
+
+    <aside id="tasks-ai-drawer" class="tasks-side-drawer" hidden aria-label="一句话创建任务">
+      <header class="tasks-side-drawer-head">
+        <div>
+          <p class="eyebrow">任务计划</p>
+          <h3>一句话创建任务</h3>
+          <p class="tasks-muted-line">输入你的习惯、安排或目标，我会帮你生成模板和计划。</p>
+        </div>
+        <button id="tasks-ai-drawer-close" type="button" class="quiet-button">关闭</button>
+      </header>
+      <div class="tasks-side-drawer-body tasks-form tasks-ai-drawer-body">
+        <section class="tasks-ai-block">
+          <h4>自然语言输入</h4>
+          <textarea
+            id="tasks-ai-input"
+            rows="4"
+            placeholder="我每天下午三点都要打球半小时&#10;每周一三五晚上八点读书一小时&#10;这个月我想每周安排两次写作复盘"
+          ></textarea>
+          <button id="tasks-ai-generate-btn" type="button" class="primary-action">开始生成</button>
+        </section>
+
+        <section id="tasks-ai-loading" class="tasks-ai-block tasks-ai-loading" hidden>
+          <p class="eyebrow">AI 处理中</p>
+          <p id="tasks-ai-loading-text">正在理解你的任务描述...</p>
+        </section>
+
+        <section id="tasks-ai-result" class="tasks-ai-result" hidden>
+          <section class="tasks-ai-block">
+            <h4>AI 解析结果</h4>
+            <div class="tasks-form-grid">
+              <label>
+                <span>任务标题</span>
+                <input id="tasks-ai-parsed-title" type="text" maxlength="80" />
+              </label>
+              <label>
+                <span>标签</span>
+                <input id="tasks-ai-parsed-tag" type="text" maxlength="32" />
+              </label>
+              <label>
+                <span>周期</span>
+                <select id="tasks-ai-parsed-cycle">
+                  <option value="once">仅一次</option>
+                  <option value="daily">每天</option>
+                  <option value="weekly">每周</option>
+                  <option value="monthly">每月</option>
+                </select>
+              </label>
+              <label>
+                <span>时间</span>
+                <input id="tasks-ai-parsed-time" type="time" />
+              </label>
+              <label>
+                <span>时长（分钟）</span>
+                <input id="tasks-ai-parsed-duration" type="number" min="5" step="5" />
+              </label>
+              <label>
+                <span>优先级</span>
+                <select id="tasks-ai-parsed-priority">
+                  <option value="high">高</option>
+                  <option value="medium">中</option>
+                  <option value="low">低</option>
+                </select>
+              </label>
+            </div>
+            <p id="tasks-ai-missing-hint" class="tasks-muted-line"></p>
+            <p id="tasks-ai-warning-hint" class="tasks-ai-warning" hidden></p>
+          </section>
+
+          <section class="tasks-ai-block">
+            <h4>模板处理</h4>
+            <p id="tasks-ai-template-match" class="tasks-muted-line">未找到合适模板，将新建模板。</p>
+            <div id="tasks-ai-template-candidates" class="tasks-ai-candidate-list"></div>
+            <div id="tasks-ai-template-strategy-wrap" class="tasks-ai-radio-group" hidden>
+              <label>
+                <input id="tasks-ai-template-strategy-reuse" type="radio" name="tasks-ai-template-strategy" value="reuse" />
+                <span>复用已有模板（<strong id="tasks-ai-matched-template-name">-</strong>）</span>
+              </label>
+              <label>
+                <input id="tasks-ai-template-strategy-new" type="radio" name="tasks-ai-template-strategy" value="new" />
+                <span>新建模板</span>
+              </label>
+            </div>
+            <div class="tasks-form-grid">
+              <label>
+                <span>模板标题</span>
+                <input id="tasks-ai-template-title" type="text" maxlength="64" />
+              </label>
+              <label>
+                <span>标签</span>
+                <input id="tasks-ai-template-tag" type="text" maxlength="32" />
+              </label>
+              <label>
+                <span>默认时长（分钟）</span>
+                <input id="tasks-ai-template-duration" type="number" min="5" step="5" />
+              </label>
+              <label>
+                <span>默认优先级</span>
+                <select id="tasks-ai-template-priority">
+                  <option value="high">高</option>
+                  <option value="medium">中</option>
+                  <option value="low">低</option>
+                </select>
+              </label>
+              <label>
+                <span>图标</span>
+                <select id="tasks-ai-template-icon"></select>
+              </label>
+              <label>
+                <span>备注</span>
+                <input id="tasks-ai-template-note" type="text" maxlength="120" />
+              </label>
+            </div>
+          </section>
+
+          <section class="tasks-ai-block">
+            <h4>计划预览</h4>
+            <div class="tasks-form-grid">
+              <label>
+                <span>计划标题</span>
+                <input id="tasks-ai-plan-title" type="text" maxlength="80" />
+              </label>
+              <label>
+                <span>开始日期</span>
+                <input id="tasks-ai-plan-start-date" type="date" />
+              </label>
+              <label>
+                <span>执行时间</span>
+                <input id="tasks-ai-plan-time" type="time" />
+              </label>
+              <label>
+                <span>执行周期</span>
+                <select id="tasks-ai-plan-cycle">
+                  <option value="once">仅一次</option>
+                  <option value="daily">每天</option>
+                  <option value="weekly">每周</option>
+                  <option value="monthly">每月</option>
+                </select>
+              </label>
+              <label>
+                <span>持续时间（分钟）</span>
+                <input id="tasks-ai-plan-duration" type="number" min="5" step="5" />
+              </label>
+              <label>
+                <span>优先级</span>
+                <select id="tasks-ai-plan-priority">
+                  <option value="high">高</option>
+                  <option value="medium">中</option>
+                  <option value="low">低</option>
+                </select>
+              </label>
+              <label>
+                <span>标签</span>
+                <input id="tasks-ai-plan-tag" type="text" maxlength="32" />
+              </label>
+              <label>
+                <span>备注</span>
+                <input id="tasks-ai-plan-note" type="text" maxlength="120" />
+              </label>
+            </div>
+          </section>
+
+          <section class="tasks-ai-block">
+            <h4>待确认任务列表</h4>
+            <p class="tasks-muted-line">点击“继续创建”后会生成任务列表，确认后才会真正写入任务计划。</p>
+            <div id="tasks-ai-task-list" class="tasks-ai-task-list"></div>
+          </section>
+
+          <div class="tasks-form-actions tasks-ai-actions">
+            <button id="tasks-ai-regenerate-btn" type="button" class="secondary-action">重新识别</button>
+            <button id="tasks-ai-continue-btn" type="button" class="secondary-action">继续创建</button>
+            <button id="tasks-ai-confirm-btn" type="button" class="primary-action">确认任务列表</button>
+          </div>
+        </section>
+      </div>
     </aside>
 
     <div id="tasks-help-modal" class="help-modal" hidden>

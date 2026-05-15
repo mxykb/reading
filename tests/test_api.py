@@ -216,3 +216,164 @@ def test_tasks_state_roundtrip_keeps_contract_and_splits_plan_storage() -> None:
     assert loaded["view"] == "plans"
     assert loaded["selectedPlanIds"] == ["plan-1"]
     assert loaded["plans"][0]["progressByDate"]["2026-05-14"] == "done"
+
+
+def test_tasks_ai_parse_returns_editable_drafts_without_persistence() -> None:
+    chat_repo = InMemoryChatRepository()
+    app = create_app(
+        service=ReadingService(
+            llm=MockReadingCoachLLM(),
+            chat_repository=chat_repo,
+            default_user_id="default-user",
+        ),
+        auth_enabled=False,
+    )
+    client = TestClient(app)
+
+    save_resp = client.put(
+        "/tasks/state",
+        json={
+            "state": {
+                "templates": [
+                    {
+                        "id": "tpl-reading",
+                        "title": "深度阅读",
+                        "priority": "high",
+                        "duration": 45,
+                        "tag": "读书",
+                        "color": "#5f79d6",
+                        "icon": "menu_book",
+                        "note": "每天读一章",
+                        "createdAt": "2026-05-14T00:00:00.000Z",
+                        "updatedAt": "2026-05-14T00:00:00.000Z",
+                    }
+                ],
+                "plans": [],
+            }
+        },
+    )
+    assert save_resp.status_code == 200
+
+    parse_resp = client.post(
+        "/tasks/ai-parse",
+        json={"text": "我每天下午三点都要打球半小时"},
+    )
+    assert parse_resp.status_code == 200
+    payload = parse_resp.json()
+    assert payload["parsed"]["title"] == "打球"
+    assert payload["parsed"]["tag"] == "运动"
+    assert payload["parsed"]["cycle"] == "daily"
+    assert payload["parsed"]["time"] == "15:00"
+    assert payload["parsed"]["duration"] == 30
+    assert payload["parsed"]["priority"] == "medium"
+    assert payload["template_match"]["matched"] is False
+    assert payload["template_draft"]["title"] == "打球"
+    assert payload["plan_draft"]["cycle"] == "daily"
+    assert payload["plan_draft"]["time"] == "15:00"
+    assert payload["plan_draft"]["duration"] == 30
+    assert payload["plan_draft"]["startDate"]
+
+    # /tasks/ai-parse 只返回草稿，不应直接写入模板/计划关系表。
+    assert chat_repo._task_plans.get("default-user", {}) == {}
+
+    match_resp = client.post(
+        "/tasks/ai-parse",
+        json={"text": "我每天晚上八点都要深度阅读45分钟"},
+    )
+    assert match_resp.status_code == 200
+    matched_payload = match_resp.json()
+    assert matched_payload["template_match"]["matched"] is True
+    assert matched_payload["template_match"]["templateId"] == "tpl-reading"
+    assert matched_payload["plan_draft"]["templateId"] == "tpl-reading"
+
+
+def test_tasks_ai_websocket_generate_create_confirm_roundtrip() -> None:
+    chat_repo = InMemoryChatRepository()
+    app = create_app(
+        service=ReadingService(
+            llm=MockReadingCoachLLM(),
+            chat_repository=chat_repo,
+            default_user_id="default-user",
+        ),
+        auth_enabled=False,
+    )
+    client = TestClient(app)
+
+    client.put(
+        "/tasks/state",
+        json={
+            "state": {
+                "templates": [
+                    {
+                        "id": "tpl-existing",
+                        "title": "深度阅读",
+                        "priority": "medium",
+                        "duration": 40,
+                        "tag": "读书",
+                        "color": "#5f79d6",
+                        "icon": "menu_book",
+                        "note": "已有模板",
+                        "createdAt": "2026-05-14T00:00:00.000Z",
+                        "updatedAt": "2026-05-14T00:00:00.000Z",
+                    }
+                ],
+                "plans": [],
+            }
+        },
+    )
+
+    with client.websocket_connect("/ws/tasks/ai-create") as ws:
+        ws.send_json({"action": "generate", "thread_id": "task-ai-thread-1", "text": "我每天下午三点都要打球半小时"})
+        accepted = ws.receive_json()
+        assert accepted["type"] == "accepted"
+        # generate 阶段会先返回若干 status，再返回 generated。
+        generated = None
+        for _ in range(6):
+            event = ws.receive_json()
+            if event.get("type") == "generated":
+                generated = event
+                break
+        assert generated is not None
+        assert generated["parsed"]["title"] == "打球"
+        assert generated["parsed"]["cycle"] == "daily"
+        assert generated["parsed"]["time"] == "15:00"
+        assert "template_decision" in generated
+        assert isinstance(generated["template_decision"].get("candidates"), list)
+
+        ws.send_json(
+            {
+                "action": "create",
+                "thread_id": "task-ai-thread-1",
+                "parsed": generated["parsed"],
+                "template_strategy": "new",
+                "template_draft": generated["template_draft"],
+            }
+        )
+        accepted_create = ws.receive_json()
+        assert accepted_create["type"] == "accepted"
+        created = ws.receive_json()
+        assert created["type"] == "created"
+        assert isinstance(created["task_list"], list)
+        assert len(created["task_list"]) >= 1
+
+        task_list = created["task_list"]
+        task_list[0]["selected"] = True
+        ws.send_json(
+            {
+                "action": "confirm",
+                "thread_id": "task-ai-thread-1",
+                "template_strategy": "new",
+                "template_draft": generated["template_draft"],
+                "task_list": task_list,
+            }
+        )
+        accepted_confirm = ws.receive_json()
+        assert accepted_confirm["type"] == "accepted"
+        confirmed = ws.receive_json()
+        assert confirmed["type"] == "confirmed"
+        assert confirmed["created_template"] is True
+        assert len(confirmed["created_plan_ids"]) >= 1
+
+    saved = client.get("/tasks/state").json()["state"]
+    assert len(saved["templates"]) >= 2
+    assert len(saved["plans"]) >= 1

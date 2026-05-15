@@ -253,6 +253,14 @@ def test_frontend_login_page_and_assets() -> None:
     assert 'id="tasks-detail-drawer"' in tasks_page.text
     assert 'id="tasks-template-drawer"' in tasks_page.text
     assert 'id="tasks-plan-drawer"' in tasks_page.text
+    assert 'id="tasks-plan-ai-create-btn"' in tasks_page.text
+    assert 'id="tasks-ai-drawer"' in tasks_page.text
+    assert 'id="tasks-ai-input"' in tasks_page.text
+    assert 'id="tasks-ai-generate-btn"' in tasks_page.text
+    assert 'id="tasks-ai-continue-btn"' in tasks_page.text
+    assert 'id="tasks-ai-confirm-btn"' in tasks_page.text
+    assert 'id="tasks-ai-template-candidates"' in tasks_page.text
+    assert 'id="tasks-ai-task-list"' in tasks_page.text
     assert 'id="tasks-template-icon-picker"' in tasks_page.text
     assert 'id="tasks-plan-batch-delete-btn"' in tasks_page.text
     assert 'id="tasks-help-modal"' in tasks_page.text
@@ -343,11 +351,17 @@ def test_frontend_login_page_and_assets() -> None:
     assert 'const HELP_MANUAL_ENDPOINT = "/help/user-manual"' in tasks_script.text
     assert 'const TASKS_STATE_ENDPOINT = "/tasks/state"' in tasks_script.text
     assert 'const TASK_TAG_OPTIONS_ENDPOINT = "/tasks/tag-options"' in tasks_script.text
+    assert 'const TASK_AI_WEBSOCKET_ENDPOINT = "/ws/tasks/ai-create"' in tasks_script.text
     assert "function switchView(view)" in tasks_script.text
     assert 'openDrawer("calendar")' in tasks_script.text
     assert "function renderCalendar()" in tasks_script.text
     assert "function openTemplateDrawer(templateId = \"\")" in tasks_script.text
     assert "function openPlanDrawer(planId = \"\")" in tasks_script.text
+    assert "function openAiDrawer()" in tasks_script.text
+    assert "function handleAiGenerate()" in tasks_script.text
+    assert "function handleAiContinueCreate()" in tasks_script.text
+    assert "function handleAiConfirmCreate()" in tasks_script.text
+    assert "sendTaskAiWebSocket" in tasks_script.text
     assert "function openTaskDetail(planId, dayKey)" in tasks_script.text
     assert "function renderStats()" in tasks_script.text
     assert "function exportStatsPdf()" in tasks_script.text
@@ -410,6 +424,10 @@ def test_frontend_login_page_and_assets() -> None:
     assert ".tasks-calendar-grid {" in styles_text
     assert ".tasks-side-drawer {" in styles_text
     assert ".tasks-form-actions {" in styles_text
+    assert "#tasks-ai-drawer {" in styles_text
+    assert ".tasks-ai-block {" in styles_text
+    assert ".tasks-ai-task-list {" in styles_text
+    assert ".tasks-ai-candidate-list {" in styles_text
     assert ".archive-shell {" not in styles_text
     assert ".archive-side-rail {" not in styles_text
     assert ".archive-topbar {" not in styles_text
