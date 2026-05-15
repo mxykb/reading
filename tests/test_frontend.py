@@ -401,6 +401,9 @@ def test_frontend_login_page_and_assets() -> None:
     assert "text/html" in help_html.headers["content-type"]
     assert "<h1>读书成长助手用户手册</h1>" in help_html.text
     assert "/help/assets/images/user-manual/login.png" in help_html.text
+    assert "/help/assets/images/user-manual/manual-flow-overview.png" in help_html.text
+    assert "/help/assets/images/user-manual/tasks-today.png" in help_html.text
+    assert "```mermaid" not in help_html.text
     assert "图书馆" in help_html.text
 
     help_image = client.get("/help/assets/images/user-manual/login.png")
