@@ -1,5 +1,6 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -167,6 +168,8 @@ TASK_TAG_OPTIONS = [
 ]
 TASK_AI_WS_ACTIONS = {"generate", "create", "confirm"}
 TASK_AI_MEMORY_TTL_SECONDS = 60 * 60 * 3
+TASK_AI_TEMPLATE_DECISION_TIMEOUT_SECONDS = 75
+TASK_AI_TEMPLATE_DECISION_PROGRESS_INTERVAL_SECONDS = 8
 
 
 def _request_id(request: Request) -> str:
@@ -1837,13 +1840,58 @@ async def tasks_ai_websocket(websocket: WebSocket) -> None:
                     if service.user_settings_service
                     else service.llm
                 )
-                decision = decide_template_strategy_with_llm(
-                    llm=llm,
-                    text=text,
-                    parsed=draft.parsed,
-                    templates=template_list,
-                    memory=memory,
-                )
+                decision_kwargs = {
+                    "llm": llm,
+                    "text": text,
+                    "parsed": draft.parsed,
+                    "templates": template_list,
+                    "memory": memory,
+                }
+                elapsed_seconds = 0
+                # 模型决策放到线程执行，主事件循环持续发送进度心跳，避免长耗时时 WebSocket 因空闲断开。
+                decision_task = asyncio.create_task(asyncio.to_thread(decide_template_strategy_with_llm, **decision_kwargs))
+                try:
+                    while True:
+                        done, _ = await asyncio.wait(
+                            {decision_task},
+                            timeout=TASK_AI_TEMPLATE_DECISION_PROGRESS_INTERVAL_SECONDS,
+                            return_when=asyncio.FIRST_COMPLETED,
+                        )
+                        if decision_task in done:
+                            decision = decision_task.result()
+                            break
+
+                        elapsed_seconds += TASK_AI_TEMPLATE_DECISION_PROGRESS_INTERVAL_SECONDS
+                        await websocket.send_json(
+                            {
+                                "type": "status",
+                                "step": "match",
+                                "message": f"正在让模型判断模板复用策略...（已等待 {elapsed_seconds} 秒）",
+                            }
+                        )
+                        if elapsed_seconds >= TASK_AI_TEMPLATE_DECISION_TIMEOUT_SECONDS:
+                            decision_task.cancel()
+                            raise TimeoutError("template decision timeout")
+                except TimeoutError:
+                    logger.warning(
+                        "任务 AI 模板策略判断超时，降级为规则匹配：请求ID：%s 线程：%s",
+                        request_id,
+                        payload.thread_id,
+                    )
+                    await websocket.send_json(
+                        {
+                            "type": "status",
+                            "step": "fallback",
+                            "message": "模型判断耗时较长，已自动切换到规则匹配继续生成。",
+                        }
+                    )
+                    decision = decide_template_strategy_with_llm(
+                        llm=None,
+                        text=text,
+                        parsed=draft.parsed,
+                        templates=template_list,
+                        memory=memory,
+                    )
                 normalized_candidates = _normalize_template_candidates(decision)
                 template_draft = _normalize_ai_template_draft(draft.template_draft, fallback=draft.template_draft)
                 memory.template_decision = {

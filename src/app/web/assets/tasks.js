@@ -10,6 +10,9 @@ const PDF_CJK_FONT_FILE = "NotoSansSC-wght.ttf";
 const PDF_CJK_FONT_URL = "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf";
 const TASK_AI_LOADING_STEPS = ["正在理解你的任务描述...", "正在匹配模板...", "正在生成计划草稿..."];
 
+const TASK_AI_ACTION_TIMEOUT_MS = {generate: 150000, create: 45000, confirm: 45000};
+const TASK_AI_DEFAULT_TIMEOUT_MS = 45000;
+
 const requestStatus = document.getElementById("tasks-request-status");
 const themeToggleBtn = document.getElementById("tasks-theme-toggle-btn");
 const userMenuBtn = document.getElementById("tasks-user-menu-btn");
@@ -2053,6 +2056,27 @@ function clearAiSocketPending() {
   return pending;
 }
 
+function resolveTaskAiTimeoutMs(action) {
+  const key = safeText(action, "").toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(TASK_AI_ACTION_TIMEOUT_MS, key)) {
+    return TASK_AI_ACTION_TIMEOUT_MS[key];
+  }
+  return TASK_AI_DEFAULT_TIMEOUT_MS;
+}
+
+function refreshAiSocketPendingTimer() {
+  if (!state.aiSocketPending) {
+    return;
+  }
+  const timeoutMs = resolveTaskAiTimeoutMs(state.aiSocketPending.action);
+  window.clearTimeout(state.aiSocketPending.timer);
+  state.aiSocketPending.timer = window.setTimeout(() => {
+    const actionLabel = safeText(state.aiSocketPending?.action, "request");
+    rejectAiSocketPending(`任务 AI ${actionLabel} 请求超时，请重试`);
+    closeTaskAiSocket();
+  }, timeoutMs);
+}
+
 function rejectAiSocketPending(message) {
   const pending = clearAiSocketPending();
   if (!pending) {
@@ -2101,6 +2125,7 @@ function handleTaskAiSocketMessage(event) {
   if (data.type === "status") {
     state.aiSocketPending.stages.push(data);
     setAiStageMessage(safeText(data.message, "处理中..."));
+    refreshAiSocketPendingTimer();
     return;
   }
   if (data.type === "error") {
@@ -2173,17 +2198,17 @@ async function sendTaskAiWebSocket(payload) {
     throw new Error("上一条任务 AI 请求还在处理中，请稍候");
   }
   const socket = await ensureTaskAiSocket();
+  const action = safeText(payload?.action, "request").toLowerCase();
   return new Promise((resolve, reject) => {
     const pending = {
       resolve,
       reject,
       stages: [],
-      timer: window.setTimeout(() => {
-        rejectAiSocketPending("任务 AI 请求超时，请重试");
-        closeTaskAiSocket();
-      }, 25000),
+      action,
+      timer: 0,
     };
     state.aiSocketPending = pending;
+    refreshAiSocketPendingTimer();
     try {
       socket.send(JSON.stringify(payload));
     } catch (_) {

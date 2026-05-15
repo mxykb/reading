@@ -1,4 +1,5 @@
 from pathlib import Path
+from time import sleep
 
 from fastapi.testclient import TestClient
 
@@ -452,3 +453,50 @@ def test_tasks_ai_websocket_supports_reopen_after_first_confirm() -> None:
                 break
         assert regenerated is not None
         assert regenerated["parsed"]["title"]
+
+
+class _SlowTemplateDecisionModel:
+    def invoke(self, _prompt: str) -> str:
+        sleep(2)
+        return '{"need_new_template": false, "decision_reason": "slow llm", "candidates": []}'
+
+
+class _SlowTemplateDecisionLLM:
+    def __init__(self) -> None:
+        self.model = _SlowTemplateDecisionModel()
+
+
+def test_tasks_ai_websocket_generate_falls_back_when_template_decision_times_out(monkeypatch) -> None:
+    from app.api import routes as api_routes
+
+    monkeypatch.setattr(api_routes, "TASK_AI_TEMPLATE_DECISION_TIMEOUT_SECONDS", 1)
+    monkeypatch.setattr(api_routes, "TASK_AI_TEMPLATE_DECISION_PROGRESS_INTERVAL_SECONDS", 1)
+
+    app = create_app(
+        service=ReadingService(
+            llm=_SlowTemplateDecisionLLM(),
+            chat_repository=InMemoryChatRepository(),
+            default_user_id="default-user",
+        ),
+        auth_enabled=False,
+    )
+    client = TestClient(app)
+
+    with client.websocket_connect("/ws/tasks/ai-create") as ws:
+        ws.send_json({"action": "generate", "thread_id": "task-ai-timeout", "text": "我每天下午三点打球半小时"})
+        assert ws.receive_json()["type"] == "accepted"
+
+        fallback_status = None
+        generated = None
+        for _ in range(12):
+            event = ws.receive_json()
+            if event.get("type") == "status" and event.get("step") == "fallback":
+                fallback_status = event
+            if event.get("type") == "generated":
+                generated = event
+                break
+
+    assert fallback_status is not None
+    assert "自动切换到规则匹配" in fallback_status.get("message", "")
+    assert generated is not None
+    assert isinstance(generated.get("template_decision", {}).get("candidates"), list)

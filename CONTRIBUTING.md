@@ -62,6 +62,14 @@
 
 ## 处理记录
 
+### 2026-05-15 - 修复一句话创建长耗时导致 WebSocket 断连与二次失败
+
+- 分支：main（实现） / codex/windows-local-deployment（同步验证）
+- 请求：修复“一句话创建任务”首次成功后第二次使用容易失败的问题，日志显示模型调用耗时后连接被客户端断开。
+- 背景：/ws/tasks/ai-create 的 generate 阶段此前同步等待模板决策大模型，等待期间 WebSocket 无持续消息；前端请求超时固定 25 秒，长耗时时会提前关闭连接并导致后续消息无法发送。
+- 改动：在 src/app/api/routes.py 为模板决策增加线程化执行、进度心跳（每 8 秒状态消息）与 75 秒超时降级（自动回退规则匹配，不阻塞生成）；在 src/app/web/assets/tasks.js 增加按动作区分超时（generate=150s，create/confirm=45s）并在收到 status 时刷新计时器，避免长处理链路被误判超时；在 tests/test_api.py 新增超时降级回归用例，覆盖 fallback 状态与最终 generated 返回。
+- 验证：运行 node --check src/app/web/assets/tasks.js；运行 python -m py_compile src/app/api/routes.py src/app/services/task_ai_planner.py tests/test_api.py；运行 uv run --no-sync pytest -q tests/test_api.py tests/test_frontend.py，结果 9 passed（其余为既有 LangGraph warning）。
+- 后续：如线上代理存在更严格的空闲超时，可继续下调后端模板决策超时或提升心跳频率；本轮已保证超时场景可回退并可继续下一次创建。
 ### 2026-05-15 - 修复一句话创建二次失败、日历仅一次缺失与当日抽屉排序
 
 - 分支：`main`（实现） / `codex/windows-local-deployment`（验证）
