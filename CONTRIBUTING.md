@@ -62,6 +62,15 @@
 
 ## 处理记录
 
+### 2026-05-16 - 修复一句话创建确认后开始时间显示错位
+
+- 分支：`codex/fix-ai-confirm-start-time`
+- 请求：修复“一句话创建”在确认任务列表后，计划开始时间与待确认列表中所选时间不一致的问题。
+- 背景：任务计划 `startAt` 历史数据中存在带 `Z` 的时间串；任务中心部分展示与编辑逻辑直接使用 `new Date(startAt)`，会触发时区换算，导致确认后看到的时间偏移。
+- 改动：在 `src/app/web/assets/tasks.js` 将时间展示与关键入口统一改为本地日历时间解析：`formatDateTime` 改用 `parsePlanStartAtLocal`，计划列表排序改为 `planStartTimestamp`，计划编辑抽屉打开时改用 `parsePlanStartAtLocal(current.startAt)` 回填日期和时间；补充注释说明此路径用于兼容带 `Z` 的历史数据并保持用户确认的墙上时间一致。同步更新 `tests/test_frontend.py` 静态契约断言；在 `tests/test_api.py` 回归用例中新增“confirm 采用待确认列表中手动修改的时间”断言。
+- 验证：运行 `node --check src/app/web/assets/tasks.js`；运行 `uv run --no-sync pytest -q tests/test_api.py::test_tasks_ai_websocket_generate_create_confirm_roundtrip tests/test_frontend.py::test_frontend_login_page_and_assets`，结果 `2 passed`（warnings 为仓库既有 LangGraph typing warning）。
+- 后续：本轮优先修复用户可见错位；如后续需要彻底统一跨时区语义，可再评估在后端持久化层区分“本地墙上时间字段”和“UTC 时间戳字段”的演进方案。
+
 ### 2026-05-15 - 修复一句话创建长耗时导致 WebSocket 断连与二次失败
 
 - 分支：main（实现） / codex/windows-local-deployment（同步验证）

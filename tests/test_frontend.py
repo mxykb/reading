@@ -364,6 +364,9 @@ def test_frontend_login_page_and_assets() -> None:
     assert "function handleAiConfirmCreate()" in tasks_script.text
     assert "sendTaskAiWebSocket" in tasks_script.text
     assert "ensureTaskAiSocket" in tasks_script.text
+    assert "const date = parsePlanStartAtLocal(isoText);" in tasks_script.text
+    assert "planStartTimestamp(left) - planStartTimestamp(right)" in tasks_script.text
+    assert "const date = parsePlanStartAtLocal(current.startAt) || new Date();" in tasks_script.text
     assert "function openTaskDetail(planId, dayKey)" in tasks_script.text
     assert "function renderStats()" in tasks_script.text
     assert "function exportStatsPdf()" in tasks_script.text

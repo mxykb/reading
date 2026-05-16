@@ -340,8 +340,10 @@ function formatDateLabel(key) {
 }
 
 function formatDateTime(isoText) {
-  const date = new Date(isoText);
-  if (Number.isNaN(date.getTime())) {
+  // Parse task plan start time as local wall-clock to keep displayed time aligned
+  // with the user's confirmed value, even when legacy payloads carry a trailing "Z".
+  const date = parsePlanStartAtLocal(isoText);
+  if (!date || Number.isNaN(date.getTime())) {
     return "-";
   }
   return new Intl.DateTimeFormat("zh-CN", {
@@ -1113,7 +1115,7 @@ function renderPlanList() {
     renderPlanSelectionControls();
     return;
   }
-  const sorted = [...listVisiblePlans()].sort((left, right) => new Date(left.startAt).getTime() - new Date(right.startAt).getTime());
+  const sorted = [...listVisiblePlans()].sort((left, right) => planStartTimestamp(left) - planStartTimestamp(right));
   const fragment = document.createDocumentFragment();
   const todayKey = dateKey(new Date());
   sorted.forEach((plan) => {
@@ -2571,7 +2573,7 @@ function openPlanDrawer(planId = "") {
     planDrawerTitle.textContent = "编辑计划";
     planTemplateInput.value = current.templateId;
     planTitleInput.value = current.title;
-    const date = new Date(current.startAt);
+    const date = parsePlanStartAtLocal(current.startAt) || new Date();
     planDateInput.value = toLocalDateInputValue(date);
     planTimeInput.value = toTimeInputValue(date);
     planCycleInput.value = current.cycle;

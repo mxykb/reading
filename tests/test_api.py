@@ -361,6 +361,10 @@ def test_tasks_ai_websocket_generate_create_confirm_roundtrip() -> None:
 
         task_list = created["task_list"]
         task_list[0]["selected"] = True
+        custom_start_date = "2026-12-25"
+        custom_time = "21:35"
+        task_list[0]["startDate"] = custom_start_date
+        task_list[0]["time"] = custom_time
         ws.send_json(
             {
                 "action": "confirm",
@@ -376,10 +380,14 @@ def test_tasks_ai_websocket_generate_create_confirm_roundtrip() -> None:
         assert confirmed["type"] == "confirmed"
         assert confirmed["created_template"] is True
         assert len(confirmed["created_plan_ids"]) >= 1
+        created_plan_id = confirmed["created_plan_ids"][0]
 
     saved = client.get("/tasks/state").json()["state"]
     assert len(saved["templates"]) >= 2
     assert len(saved["plans"]) >= 1
+    created_plan = next((item for item in saved["plans"] if item["id"] == created_plan_id), None)
+    assert created_plan is not None
+    assert created_plan["startAt"].startswith(f"{custom_start_date}T{custom_time}")
 
 
 def test_tasks_ai_websocket_supports_reopen_after_first_confirm() -> None:
