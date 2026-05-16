@@ -62,6 +62,15 @@
 
 ## 处理记录
 
+### 2026-05-16 - 修复一句话创建确认后最终时间被 UTC 偏移
+
+- 分支：`codex/fix-ai-confirm-start-time`
+- 请求：用户反馈“一句话创建（今天晚上9点吃饭）”在待确认列表时间正确，但确认后最终计划时间不正确。
+- 背景：排查真实 MySQL 数据发现 `user_task_plans.start_at` 已是正确墙上时间（如 `2026-05-16 21:00:00`），但任务状态读取链路会把 `startAt` 序列化为带 `Z` 的 UTC 字符串（如 `2026-05-16T21:00:00Z`）；旧前端路径和部分日期逻辑在解析该值时会触发时区换算，导致最终展示/回填偏移。
+- 改动：在 `src/app/persistence/chat_repository.py` 新增任务开始时间专用格式化与归一化逻辑（`_format_local_wall_time`、`_ensure_task_start_at`、`MySQLChatRepository._task_start_from_db_datetime`），将计划 `startAt` 统一为不带时区的本地墙上时间字符串（`YYYY-MM-DDTHH:MM:SS`）；保留 `createdAt/updatedAt` 等元信息继续使用 UTC `Z` 格式。同步更新 `tests/test_api.py`，新增断言校验任务 `startAt` 回包不再以 `Z` 结尾，且保留用户确认时间。
+- 验证：运行 `python -m py_compile src/app/persistence/chat_repository.py tests/test_api.py`；运行 `uv run --no-sync pytest -q tests/test_api.py::test_tasks_state_roundtrip_keeps_contract_and_splits_plan_storage tests/test_api.py::test_tasks_ai_websocket_generate_create_confirm_roundtrip tests/test_frontend.py::test_frontend_login_page_and_assets`，结果 `3 passed`（warnings 为仓库既有 LangGraph typing warning）；并用项目仓储读取 `default-user` 实际任务状态，确认 `startAt` 已返回 `2026-05-16T21:00:00`（无 `Z`）。
+- 后续：若后续引入跨时区用户能力，建议把“墙上时间字段（用于计划）”与“绝对时间戳字段（用于审计）”在契约层继续显式分离，避免再次混用。
+
 ### 2026-05-16 - 修复一句话创建确认后开始时间显示错位
 
 - 分支：`codex/fix-ai-confirm-start-time`

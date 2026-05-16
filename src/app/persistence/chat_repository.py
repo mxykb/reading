@@ -284,6 +284,14 @@ def _format_iso_utc(value: datetime) -> str:
     return aware.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+def _format_local_wall_time(value: datetime) -> str:
+    """Format datetime as timezone-free wall-clock text for task plan start times."""
+    aware = value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    # Persist and return task startAt as a local wall-clock string to avoid frontend timezone shifts.
+    normalized = aware.astimezone(timezone.utc)
+    return normalized.strftime("%Y-%m-%dT%H:%M:%S")
+
+
 def _safe_text(value: Any, default: str) -> str:
     if isinstance(value, str):
         text = value.strip()
@@ -305,6 +313,13 @@ def _ensure_iso_timestamp(value: Any, fallback: datetime) -> str:
     if parsed is None:
         return _format_iso_utc(fallback)
     return _format_iso_utc(parsed)
+
+
+def _ensure_task_start_at(value: Any, fallback: datetime) -> str:
+    parsed = _parse_iso_datetime(value)
+    if parsed is None:
+        return _format_local_wall_time(fallback)
+    return _format_local_wall_time(parsed)
 
 
 def _normalize_task_template_payload(raw: Any, *, fallback_now: datetime) -> dict[str, Any] | None:
@@ -360,7 +375,7 @@ def _normalize_task_plan_payload(raw: Any, *, fallback_now: datetime) -> tuple[d
         "id": plan_id,
         "templateId": _safe_text(raw.get("templateId"), ""),
         "title": _safe_text(raw.get("title"), "未命名计划"),
-        "startAt": _ensure_iso_timestamp(raw.get("startAt"), fallback_now),
+        "startAt": _ensure_task_start_at(raw.get("startAt"), fallback_now),
         "cycle": cycle,
         "priority": priority,
         "duration": max(5, _safe_int(raw.get("duration"), 30)),
@@ -1197,6 +1212,11 @@ class MySQLChatRepository(ChatRepository):
         aware = MySQLChatRepository._as_aware(value) or fallback
         return _format_iso_utc(aware)
 
+    @staticmethod
+    def _task_start_from_db_datetime(value: datetime | None, fallback: datetime) -> str:
+        aware = MySQLChatRepository._as_aware(value) or fallback
+        return _format_local_wall_time(aware)
+
     def get_default_user(self) -> UserRecord:
         self._initialize()
         return self.default_user
@@ -1863,7 +1883,7 @@ class MySQLChatRepository(ChatRepository):
                     "id": plan_id,
                     "templateId": _safe_text(row.get("template_id"), ""),
                     "title": _safe_text(row.get("title"), "未命名计划"),
-                    "startAt": self._iso_from_db_datetime(row.get("start_at"), now),
+                    "startAt": self._task_start_from_db_datetime(row.get("start_at"), now),
                     "cycle": _safe_text(row.get("cycle"), "once"),
                     "priority": _safe_text(row.get("priority"), "medium"),
                     "duration": max(5, _safe_int(row.get("duration"), 30)),

@@ -219,6 +219,8 @@ def test_tasks_state_roundtrip_keeps_contract_and_splits_plan_storage() -> None:
     assert loaded["selectedPlanIds"] == ["plan-1"]
     assert loaded["calendarDrawerSort"] == "priority-asc"
     assert loaded["plans"][0]["progressByDate"]["2026-05-14"] == "done"
+    assert loaded["plans"][0]["startAt"].startswith("2026-05-14T12:00:00")
+    assert not loaded["plans"][0]["startAt"].endswith("Z")
 
 
 def test_tasks_ai_parse_returns_editable_drafts_without_persistence() -> None:
@@ -388,6 +390,7 @@ def test_tasks_ai_websocket_generate_create_confirm_roundtrip() -> None:
     created_plan = next((item for item in saved["plans"] if item["id"] == created_plan_id), None)
     assert created_plan is not None
     assert created_plan["startAt"].startswith(f"{custom_start_date}T{custom_time}")
+    assert not created_plan["startAt"].endswith("Z")
 
 
 def test_tasks_ai_websocket_supports_reopen_after_first_confirm() -> None:
