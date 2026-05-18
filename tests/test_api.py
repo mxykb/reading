@@ -223,6 +223,58 @@ def test_tasks_state_roundtrip_keeps_contract_and_splits_plan_storage() -> None:
     assert not loaded["plans"][0]["startAt"].endswith("Z")
 
 
+def test_tasks_goal_plan_normalizes_to_zero_duration_and_two_state_progress() -> None:
+    app = create_app(
+        service=ReadingService(
+            llm=MockReadingCoachLLM(),
+            chat_repository=InMemoryChatRepository(),
+            default_user_id="default-user",
+        ),
+        auth_enabled=False,
+    )
+    client = TestClient(app)
+
+    payload = {
+        "view": "plans",
+        "planKindFilter": "goal",
+        "plans": [
+            {
+                "id": "goal-1",
+                "templateId": "",
+                "title": "检查本周阅读目标",
+                "startAt": "2026-05-20T21:00:00",
+                "kind": "goal",
+                "cycle": "once",
+                "priority": "medium",
+                "duration": 45,
+                "color": "#5f79d6",
+                "icon": "task_alt",
+                "note": "只需要标记完成即可",
+                "tag": "目标",
+                "progressByDate": {"2026-05-20": "in_progress"},
+                "createdAt": "2026-05-18T00:00:00.000Z",
+                "updatedAt": "2026-05-18T00:00:00.000Z",
+                "isDeleted": False,
+                "deletedAt": None,
+            }
+        ],
+    }
+
+    save_resp = client.put("/tasks/state", json={"state": payload})
+    assert save_resp.status_code == 200
+    state = save_resp.json()["state"]
+    plan = state["plans"][0]
+    assert plan["kind"] == "goal"
+    assert plan["duration"] == 0
+    assert plan["progressByDate"]["2026-05-20"] == "todo"
+    assert state["planKindFilter"] == "goal"
+
+    loaded = client.get("/tasks/state").json()["state"]["plans"][0]
+    assert loaded["kind"] == "goal"
+    assert loaded["duration"] == 0
+    assert loaded["progressByDate"]["2026-05-20"] == "todo"
+
+
 def test_tasks_ai_parse_returns_editable_drafts_without_persistence() -> None:
     chat_repo = InMemoryChatRepository()
     app = create_app(

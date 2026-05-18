@@ -62,6 +62,15 @@
 
 ## 处理记录
 
+### 2026-05-18 - 图书阅读进度持久化与目标任务类型
+
+- 分支：`codex/library-position-and-goal-tasks`
+- 请求：实现图书阅读位置（受字号影响）持久化并在下次打开时自动回到位置；新增“目标”任务类型（无持续时长、仅新建/完成、超时自动未完成），并在任务中心中栏可切换且在今日/日历/计划中展示。
+- 背景：图书馆前端已传 `current_page/font_scale` 并尝试从书籍元数据恢复，但后端 `LibraryBook` 与元数据落库未保存阅读状态；任务中心此前仅有普通任务（默认有时长、支持 `in_progress`），计划模型与持久化层缺少类型字段。
+- 改动：在 `src/app/domain/models.py` 为 `LibraryBook` 新增 `current_page/font_scale`；在 `src/app/services/library_service.py` 新增阅读状态回写逻辑，`/library/books/{id}/pages` 每次取页后会持久化页码、字号和总页数。任务侧在 `src/app/persistence/chat_repository.py` 增加 `kind=task|goal` 归一化、目标任务时长归零与状态约束（目标不保留 `in_progress`）；MySQL `user_task_plans` 新增 `kind` 字段（含建表与增量补列）；在 `src/app/api/routes.py` 扩展 `planKindFilter` 与 AI 任务列表 `kind` 归一化；在 `src/app/services/task_ai_planner.py` 增加目标关键词识别并让目标草稿走无时长规则。前端在 `src/app/web/tasks.html` 与 `src/app/web/assets/tasks.js` 新增“任务/目标”中栏切换、计划抽屉类型字段、目标模式下模板/时长联动、目标超时 `MISSED` 展示及详情按钮联动；`src/app/web/assets/styles.css` 补充目标超时样式。
+- 验证：运行 `python -m py_compile src/app/domain/models.py src/app/services/library_service.py src/app/services/task_ai_planner.py src/app/api/routes.py src/app/api/schemas.py src/app/persistence/chat_repository.py tests/test_api.py tests/test_library_api.py tests/test_frontend.py`；运行 `node --check src/app/web/assets/tasks.js`；运行 `uv run --no-sync pytest -q tests/test_library_api.py`（6 passed）；运行 `uv run --no-sync pytest -q tests/test_api.py::test_tasks_state_roundtrip_keeps_contract_and_splits_plan_storage tests/test_api.py::test_tasks_goal_plan_normalizes_to_zero_duration_and_two_state_progress tests/test_api.py::test_tasks_ai_parse_returns_editable_drafts_without_persistence tests/test_api.py::test_tasks_ai_websocket_generate_create_confirm_roundtrip`（4 passed）；运行 `uv run --no-sync pytest -q tests/test_frontend.py::test_frontend_login_page_and_assets`（1 passed）。warnings 均为仓库既有 LangGraph typing warning。
+- 后续：当前“一句话创建”未在抽屉中提供显式“任务/目标”可视切换，仅支持后端对“目标”关键词的自动识别；如需更强控制，可在 AI 抽屉补充可编辑类型字段。
+
 ### 2026-05-16 - 修复一句话创建确认后最终时间被 UTC 偏移
 
 - 分支：`codex/fix-ai-confirm-start-time`

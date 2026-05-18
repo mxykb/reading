@@ -250,10 +250,12 @@ def utcnow() -> datetime:
 _TASK_PRIORITY_VALUES = {"high", "medium", "low"}
 _TASK_CYCLE_VALUES = {"once", "daily", "weekly", "monthly"}
 _TASK_STATUS_VALUES = {"todo", "in_progress", "done"}
+_TASK_KIND_VALUES = {"task", "goal"}
 _TASK_CENTER_UI_STATE_KEYS = (
     "view",
     "todaySort",
     "calendarDrawerSort",
+    "planKindFilter",
     "selectedDate",
     "calendarYear",
     "calendarMonth",
@@ -308,6 +310,27 @@ def _safe_int(value: Any, default: int) -> int:
         return default
 
 
+def _normalize_task_kind(value: Any) -> str:
+    kind = _safe_text(value, "task").lower()
+    return kind if kind in _TASK_KIND_VALUES else "task"
+
+
+def _normalize_task_status(value: Any, *, kind: str) -> str:
+    status = _safe_text(value, "todo")
+    if status not in _TASK_STATUS_VALUES:
+        status = "todo"
+    # 目标任务只允许“新建/完成”，不保留进行中状态。
+    if kind == "goal" and status == "in_progress":
+        return "todo"
+    return status
+
+
+def _normalize_task_duration(value: Any, *, kind: str, default: int = 30) -> int:
+    if kind == "goal":
+        return 0
+    return max(5, _safe_int(value, default))
+
+
 def _ensure_iso_timestamp(value: Any, fallback: datetime) -> str:
     parsed = _parse_iso_datetime(value)
     if parsed is None:
@@ -354,6 +377,7 @@ def _normalize_task_plan_payload(raw: Any, *, fallback_now: datetime) -> tuple[d
     cycle = _safe_text(raw.get("cycle"), "once")
     if cycle not in _TASK_CYCLE_VALUES:
         cycle = "once"
+    kind = _normalize_task_kind(raw.get("kind"))
     priority = _safe_text(raw.get("priority"), "medium")
     if priority not in _TASK_PRIORITY_VALUES:
         priority = "medium"
@@ -367,18 +391,17 @@ def _normalize_task_plan_payload(raw: Any, *, fallback_now: datetime) -> tuple[d
             day_key = _safe_text(day_key_raw, "")
             if not day_key:
                 continue
-            status = _safe_text(status_raw, "todo")
-            if status not in _TASK_STATUS_VALUES:
-                status = "todo"
+            status = _normalize_task_status(status_raw, kind=kind)
             progress_map[day_key] = status
     plan = {
         "id": plan_id,
         "templateId": _safe_text(raw.get("templateId"), ""),
         "title": _safe_text(raw.get("title"), "未命名计划"),
         "startAt": _ensure_task_start_at(raw.get("startAt"), fallback_now),
+        "kind": kind,
         "cycle": cycle,
         "priority": priority,
-        "duration": max(5, _safe_int(raw.get("duration"), 30)),
+        "duration": _normalize_task_duration(raw.get("duration"), kind=kind),
         "color": _safe_text(raw.get("color"), "#5f79d6"),
         "icon": _safe_text(raw.get("icon"), "menu_book"),
         "note": _safe_text(raw.get("note"), ""),
@@ -405,6 +428,8 @@ def _normalize_task_center_payload(
             ui_state[key] = [str(item) for item in values] if isinstance(values, list) else []
         elif key == "planSelectionMode":
             ui_state[key] = bool(payload.get(key))
+        elif key == "planKindFilter":
+            ui_state[key] = _normalize_task_kind(payload.get(key))
         elif key in {"todaySort", "calendarDrawerSort"}:
             sort_value = _safe_text(payload.get(key), "time-asc")
             ui_state[key] = sort_value if sort_value in {"time-asc", "time-desc", "priority-desc", "priority-asc"} else "time-asc"
@@ -1067,6 +1092,7 @@ class MySQLChatRepository(ChatRepository):
                               id VARCHAR(64) NOT NULL,
                               template_id VARCHAR(64) NULL,
                               title VARCHAR(255) NOT NULL,
+                              kind VARCHAR(16) NOT NULL DEFAULT 'task',
                               start_at DATETIME(6) NOT NULL,
                               cycle VARCHAR(16) NOT NULL,
                               priority VARCHAR(16) NOT NULL,
@@ -1105,6 +1131,7 @@ class MySQLChatRepository(ChatRepository):
                 self._ensure_chat_message_columns()
                 self._ensure_chat_session_columns()
                 self._ensure_user_columns()
+                self._ensure_task_plan_columns()
             self._initialized = True
         self._ensure_default_user()
 
@@ -1146,6 +1173,25 @@ class MySQLChatRepository(ChatRepository):
                 for column, definition in columns.items():
                     if column not in existing:
                         cursor.execute(f"ALTER TABLE chat_sessions ADD COLUMN {column} {definition}")
+
+    def _ensure_task_plan_columns(self) -> None:
+        columns = {
+            "kind": "VARCHAR(16) NOT NULL DEFAULT 'task'",
+        }
+        with self._connect(database=self.database) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT COLUMN_NAME
+                    FROM INFORMATION_SCHEMA.COLUMNS
+                    WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'user_task_plans'
+                    """,
+                    (self.database,),
+                )
+                existing = {row["COLUMN_NAME"] for row in cursor.fetchall()}
+                for column, definition in columns.items():
+                    if column not in existing:
+                        cursor.execute(f"ALTER TABLE user_task_plans ADD COLUMN {column} {definition}")
 
     def _ensure_chat_message_columns(self) -> None:
         columns = {
@@ -1791,6 +1837,7 @@ class MySQLChatRepository(ChatRepository):
                       id,
                       template_id,
                       title,
+                      kind,
                       start_at,
                       cycle,
                       priority,
@@ -1837,6 +1884,8 @@ class MySQLChatRepository(ChatRepository):
             ui_state["selectedPlanIds"] = [str(item) for item in selected_plan_ids]
         if "planSelectionMode" in ui_state:
             ui_state["planSelectionMode"] = bool(ui_state["planSelectionMode"])
+        if "planKindFilter" in ui_state:
+            ui_state["planKindFilter"] = _normalize_task_kind(ui_state["planKindFilter"])
         if "todaySort" in ui_state and ui_state["todaySort"] not in {"time-asc", "time-desc", "priority-desc", "priority-asc"}:
             ui_state["todaySort"] = "time-asc"
         if "calendarDrawerSort" in ui_state and ui_state["calendarDrawerSort"] not in {"time-asc", "time-desc", "priority-desc", "priority-asc"}:
@@ -1853,8 +1902,6 @@ class MySQLChatRepository(ChatRepository):
             if not plan_id or not day_key:
                 continue
             status = _safe_text(row.get("status"), "todo")
-            if status not in _TASK_STATUS_VALUES:
-                status = "todo"
             progress_by_plan.setdefault(plan_id, {})[day_key] = status
 
         templates: list[dict[str, Any]] = []
@@ -1878,20 +1925,24 @@ class MySQLChatRepository(ChatRepository):
         for row in plan_rows:
             plan_id = str(row["id"])
             deleted_at = row.get("deleted_at")
+            kind = _normalize_task_kind(row.get("kind"))
+            raw_progress = progress_by_plan.get(plan_id, {})
+            normalized_progress = {day: _normalize_task_status(status, kind=kind) for day, status in raw_progress.items()}
             plans.append(
                 {
                     "id": plan_id,
                     "templateId": _safe_text(row.get("template_id"), ""),
                     "title": _safe_text(row.get("title"), "未命名计划"),
                     "startAt": self._task_start_from_db_datetime(row.get("start_at"), now),
+                    "kind": kind,
                     "cycle": _safe_text(row.get("cycle"), "once"),
                     "priority": _safe_text(row.get("priority"), "medium"),
-                    "duration": max(5, _safe_int(row.get("duration"), 30)),
+                    "duration": _normalize_task_duration(row.get("duration"), kind=kind),
                     "color": _safe_text(row.get("color"), "#5f79d6"),
                     "icon": _safe_text(row.get("icon"), "menu_book"),
                     "note": _safe_text(row.get("note"), ""),
                     "tag": _safe_text(row.get("tag"), "未分类"),
-                    "progressByDate": progress_by_plan.get(plan_id, {}),
+                    "progressByDate": normalized_progress,
                     "createdAt": self._iso_from_db_datetime(row.get("created_at"), now),
                     "updatedAt": self._iso_from_db_datetime(row.get("updated_at"), now),
                     "isDeleted": bool(row.get("is_deleted")),
@@ -2019,6 +2070,7 @@ class MySQLChatRepository(ChatRepository):
                           id,
                           template_id,
                           title,
+                          kind,
                           start_at,
                           cycle,
                           priority,
@@ -2031,17 +2083,18 @@ class MySQLChatRepository(ChatRepository):
                           deleted_at,
                           created_at,
                           updated_at
-                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                         """,
                         (
                             user_id,
                             plan["id"],
                             plan["templateId"] or None,
                             plan["title"],
+                            _normalize_task_kind(plan.get("kind")),
                             start_at,
                             plan["cycle"],
                             plan["priority"],
-                            max(5, _safe_int(plan.get("duration"), 30)),
+                            _normalize_task_duration(plan.get("duration"), kind=_normalize_task_kind(plan.get("kind"))),
                             plan["color"],
                             plan["icon"],
                             plan["note"],
@@ -2068,7 +2121,7 @@ class MySQLChatRepository(ChatRepository):
                                 user_id,
                                 plan["id"],
                                 day_key,
-                                status,
+                                _normalize_task_status(status, kind=_normalize_task_kind(plan.get("kind"))),
                                 now,
                                 now,
                             ),

@@ -209,6 +209,7 @@ def _normalize_task_center_state(raw_state: Any) -> dict[str, Any]:
         "view",
         "todaySort",
         "calendarDrawerSort",
+        "planKindFilter",
         "selectedDate",
         "calendarYear",
         "calendarMonth",
@@ -321,6 +322,9 @@ def _normalize_ai_task_list(raw: Any) -> list[dict[str, Any]]:
         title = str(item.get("title") or "").strip()
         start_date = str(item.get("startDate") or "").strip()
         start_time = str(item.get("time") or "").strip()
+        kind = str(item.get("kind") or "task").strip().lower()
+        if kind not in {"task", "goal"}:
+            kind = "task"
         cycle = str(item.get("cycle") or "once").strip().lower()
         if cycle not in {"once", "daily", "weekly", "monthly"}:
             cycle = "once"
@@ -332,10 +336,13 @@ def _normalize_ai_task_list(raw: Any) -> list[dict[str, Any]]:
         color = str(item.get("color") or "#5f79d6").strip() or "#5f79d6"
         note = str(item.get("note") or "").strip()
         template_id = str(item.get("templateId") or "").strip()
-        try:
-            duration = max(5, int(item.get("duration")))
-        except (TypeError, ValueError):
-            duration = 30
+        if kind == "goal":
+            duration = 0
+        else:
+            try:
+                duration = max(5, int(item.get("duration")))
+            except (TypeError, ValueError):
+                duration = 30
         if not title or not start_date or not start_time:
             continue
         normalized.append(
@@ -345,6 +352,7 @@ def _normalize_ai_task_list(raw: Any) -> list[dict[str, Any]]:
                 "title": title,
                 "startDate": start_date,
                 "time": start_time,
+                "kind": kind,
                 "cycle": cycle,
                 "duration": duration,
                 "priority": priority,
@@ -2022,6 +2030,7 @@ async def tasks_ai_websocket(websocket: WebSocket) -> None:
                         "templateId": str(template_obj.get("id") or ""),
                         "title": row["title"],
                         "startAt": f'{row["startDate"]}T{row["time"]}',
+                        "kind": row["kind"],
                         "cycle": row["cycle"],
                         "priority": row["priority"],
                         "duration": int(row["duration"]),

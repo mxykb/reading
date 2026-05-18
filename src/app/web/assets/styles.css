@@ -2542,6 +2542,12 @@ body.tasks-page-body {
   background: color-mix(in srgb, #26753d 16%, transparent);
 }
 
+.tasks-status-badge.is-missed {
+  border-color: color-mix(in srgb, var(--danger) 54%, transparent);
+  color: color-mix(in srgb, var(--danger) 84%, #000000);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+
 .tasks-status-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2980,6 +2986,19 @@ body.tasks-page-body {
   gap: 8px;
 }
 
+.tasks-plan-kind-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 4px;
+}
+
+.tasks-plan-kind-toggle .tasks-view-switch {
+  min-height: 34px;
+  min-width: 86px;
+  padding: 0 10px;
+}
+
 .tasks-list {
   gap: 14px;
 }
@@ -3033,6 +3052,11 @@ body.tasks-page-body {
   background: color-mix(in srgb, var(--surface-container-low) 82%, transparent);
   border-color: color-mix(in srgb, var(--line) 66%, transparent);
   opacity: 0.78;
+}
+
+.tasks-task-card.is-missed {
+  background: color-mix(in srgb, var(--danger) 8%, var(--surface) 92%);
+  border-color: color-mix(in srgb, var(--danger) 24%, transparent);
 }
 
 .tasks-task-leading {
@@ -3195,6 +3219,12 @@ body.tasks-page-body {
   border-color: color-mix(in srgb, #2f8d46 42%, transparent);
   background: color-mix(in srgb, #2f8d46 16%, transparent);
   color: color-mix(in srgb, #2f8d46 84%, #000000);
+}
+
+.tasks-status-word.is-missed {
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: color-mix(in srgb, var(--danger) 86%, #000000);
 }
 
 .tasks-calendar-nav .secondary-action {

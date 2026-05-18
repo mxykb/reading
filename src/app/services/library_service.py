@@ -126,16 +126,48 @@ class LibraryService:
         font_scale: float | None,
     ) -> tuple[LibraryBook, BookPageWindow]:
         book = self.get_book(user_id=user_id, book_id=book_id)
+        scale = normalize_font_scale(font_scale)
         if book.format == "pdf":
             parsed_pdf = self._get_or_load_pdf(book=book)
             window = build_pdf_page_window(book=parsed_pdf, current_page=current_page, window_size=window_size)
-            return book.model_copy(update={"total_pages": window.total_pages}), window
+            updated = self._persist_reading_state(
+                book=book,
+                current_page=window.current_page,
+                font_scale=scale,
+                total_pages=window.total_pages,
+            )
+            return updated, window
 
-        scale = normalize_font_scale(font_scale)
         parsed_epub = self._get_or_load_epub(book=book)
         pages = self._get_or_build_epub_pages(book_id=book.id, parsed_book=parsed_epub, font_scale=scale)
         window = self._build_epub_window_from_pages(pages=pages, current_page=current_page, window_size=window_size)
-        return book.model_copy(update={"total_pages": window.total_pages}), window
+        updated = self._persist_reading_state(
+            book=book,
+            current_page=window.current_page,
+            font_scale=scale,
+            total_pages=window.total_pages,
+        )
+        return updated, window
+
+    def _persist_reading_state(
+        self,
+        *,
+        book: LibraryBook,
+        current_page: int,
+        font_scale: float,
+        total_pages: int,
+    ) -> LibraryBook:
+        # 每次取页都把“页码 + 字号 + 总页数”回写，保证下次打开时落点稳定可复现。
+        updated = book.model_copy(
+            update={
+                "current_page": max(1, int(current_page)),
+                "font_scale": normalize_font_scale(font_scale),
+                "total_pages": max(1, int(total_pages)),
+                "updated_at": datetime.now(timezone.utc),
+            }
+        )
+        self._save_metadata(updated)
+        return updated
 
     def _get_or_load_pdf(self, *, book: LibraryBook) -> ParsedPdfBook:
         with self._lock:

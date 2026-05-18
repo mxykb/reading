@@ -171,6 +171,7 @@ class TaskAiParseRequest(BaseModel):
 class TaskAiParsedFieldsResponse(BaseModel):
     title: str
     tag: str
+    kind: str = "task"
     cycle: str
     time: str | None = None
     duration: int | None = None
@@ -203,6 +204,7 @@ class TaskAiPlanDraftResponse(BaseModel):
     title: str
     startDate: str
     time: str | None = None
+    kind: str = "task"
     cycle: str
     duration: int
     priority: str
@@ -239,6 +241,7 @@ class TaskAiTaskDraftResponse(BaseModel):
     title: str
     startDate: str
     time: str | None = None
+    kind: str = "task"
     cycle: str
     duration: int
     priority: str

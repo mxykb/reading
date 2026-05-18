@@ -257,6 +257,19 @@
                 <div class="tasks-panel-head">
                   <h4>当前排期</h4>
                   <div class="tasks-plan-toolbar">
+                    <div class="tasks-plan-kind-toggle" role="tablist" aria-label="计划类型切换">
+                      <button
+                        id="tasks-plan-kind-task-btn"
+                        type="button"
+                        class="tasks-view-switch is-active"
+                        data-plan-kind="task"
+                      >
+                        <span>任务</span>
+                      </button>
+                      <button id="tasks-plan-kind-goal-btn" type="button" class="tasks-view-switch" data-plan-kind="goal">
+                        <span>目标</span>
+                      </button>
+                    </div>
                     <button id="tasks-plan-selection-btn" type="button" class="secondary-action">批量选择</button>
                     <button id="tasks-plan-ai-create-btn" type="button" class="secondary-action">一句话创建</button>
                     <button id="tasks-plan-batch-delete-btn" type="button" class="danger-action" hidden>删除选中</button>
@@ -465,6 +478,13 @@
       </header>
       <form id="tasks-plan-form" class="tasks-side-drawer-body tasks-form">
         <label>
+          <span>计划类型</span>
+          <select id="tasks-plan-kind">
+            <option value="task">任务（有时长）</option>
+            <option value="goal">目标（无时长）</option>
+          </select>
+        </label>
+        <label id="tasks-plan-template-row">
           <span>选择模板</span>
           <select id="tasks-plan-template"></select>
         </label>
@@ -499,7 +519,7 @@
             <option value="low">低</option>
           </select>
         </label>
-        <label>
+        <label id="tasks-plan-duration-row">
           <span>持续时间（分钟）</span>
           <input id="tasks-plan-duration" type="number" min="5" step="5" required />
         </label>

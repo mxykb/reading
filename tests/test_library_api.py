@@ -163,6 +163,8 @@ def test_library_upload_list_detail_and_delete_flow(tmp_path: Path) -> None:
     assert pdf_book["format"] == "pdf"
     assert pdf_book["supports_font_resize"] is False
     assert pdf_book["total_pages"] == 3
+    assert pdf_book["current_page"] == 1
+    assert pdf_book["font_scale"] == 1.0
     assert "reading-growth" in pdf_book["object_name"]
     assert "library-books" in pdf_book["object_name"]
     assert pdf_book["url"].startswith("/storage/object/")
@@ -179,6 +181,8 @@ def test_library_upload_list_detail_and_delete_flow(tmp_path: Path) -> None:
     assert epub_book["format"] == "epub"
     assert epub_book["supports_font_resize"] is True
     assert epub_book["total_pages"] >= 2
+    assert epub_book["current_page"] == 1
+    assert epub_book["font_scale"] == 1.0
     assert "library-books" in epub_book["object_name"]
     assert epub_book["url"].startswith("/storage/object/")
 
@@ -255,6 +259,8 @@ def test_library_pdf_pages_endpoint_returns_windowed_pages(tmp_path: Path) -> No
     assert payload["book"]["supports_font_resize"] is False
     assert payload["current_page"] == 2
     assert payload["total_pages"] == 4
+    assert payload["book"]["current_page"] == 2
+    assert payload["book"]["font_scale"] == 1.8
     assert payload["start_page"] == 1
     assert payload["end_page"] == 3
     assert [page["page_number"] for page in payload["pages"]] == [1, 2, 3]
@@ -295,6 +301,44 @@ def test_library_epub_font_scale_changes_pagination(tmp_path: Path) -> None:
     larger_payload = larger_font_window.json()
     assert larger_payload["total_pages"] > default_payload["total_pages"]
     assert larger_payload["pages"][0]["content"] != default_payload["pages"][0]["content"]
+    assert larger_payload["book"]["current_page"] == 1
+    assert larger_payload["book"]["font_scale"] == 1.8
+
+    detail = client.get(f"/library/books/{book['id']}")
+    assert detail.status_code == 200, detail.text
+    detail_payload = detail.json()
+    assert detail_payload["current_page"] == 1
+    assert detail_payload["font_scale"] == 1.8
+
+
+def test_library_persists_reading_progress_across_requests(tmp_path: Path) -> None:
+    client = _build_client(tmp_path)
+    epub_bytes = _build_epub_bytes(
+        title="Progress EPUB",
+        author="Tester",
+        chapters=["Persistent reading progress. " * 280, "Second chapter for pagination. " * 280],
+    )
+    upload = client.post(
+        "/library/books/upload",
+        files={"file": ("progress.epub", epub_bytes, "application/epub+zip")},
+    )
+    assert upload.status_code == 200, upload.text
+    book = upload.json()
+
+    pages = client.get(
+        f"/library/books/{book['id']}/pages",
+        params={"current_page": 2, "window_size": 1, "font_scale": 1.4},
+    )
+    assert pages.status_code == 200, pages.text
+    payload = pages.json()
+    assert payload["book"]["current_page"] == 2
+    assert payload["book"]["font_scale"] == 1.4
+
+    detail = client.get(f"/library/books/{book['id']}")
+    assert detail.status_code == 200, detail.text
+    detail_payload = detail.json()
+    assert detail_payload["current_page"] == 2
+    assert detail_payload["font_scale"] == 1.4
 
 
 def test_library_rejects_unsupported_format_and_invalid_page(tmp_path: Path) -> None:

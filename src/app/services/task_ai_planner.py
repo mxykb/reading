@@ -8,6 +8,7 @@ from typing import Any
 
 _PRIORITY_VALUES = {"high", "medium", "low"}
 _CYCLE_VALUES = {"once", "daily", "weekly", "monthly"}
+_TASK_KIND_VALUES = {"task", "goal"}
 _TASK_ICON_DEFAULT = "menu_book"
 _TASK_COLOR_DEFAULT = "#5f79d6"
 _MISSING_FIELD_TIME = "time"
@@ -80,6 +81,7 @@ _TITLE_STOPWORDS = (
     "一下",
     "完成",
 )
+_GOAL_KEYWORDS = ("目标", "里程碑", "goal")
 
 
 @dataclass(frozen=True)
@@ -154,17 +156,24 @@ def build_task_plan_list(
     template_draft: dict[str, Any],
     template_id: str = "",
 ) -> list[dict[str, Any]]:
+    kind = str(parsed.get("kind") or "task").strip().lower()
+    if kind not in _TASK_KIND_VALUES:
+        kind = "task"
     cycle = str(parsed.get("cycle") or "once")
     if cycle not in _CYCLE_VALUES:
         cycle = "once"
     duration = parsed.get("duration")
-    duration_value = duration if isinstance(duration, int) and duration > 0 else int(template_draft.get("duration") or 30)
+    if kind == "goal":
+        duration_value = 0
+    else:
+        duration_value = duration if isinstance(duration, int) and duration > 0 else int(template_draft.get("duration") or 30)
     task = {
         "id": f"draft-{datetime.now(timezone.utc).strftime('%H%M%S%f')}",
         "selected": True,
         "title": str(parsed.get("title") or template_draft.get("title") or "待命名任务"),
         "startDate": str(parsed.get("startDate") or date.today().isoformat()),
         "time": parsed.get("time"),
+        "kind": kind,
         "cycle": cycle,
         "duration": duration_value,
         "priority": str(parsed.get("priority") or template_draft.get("priority") or "medium"),
@@ -275,8 +284,11 @@ def _parse_task_text(text: str, today: date) -> dict[str, Any]:
 
     start_date = _extract_start_date(text=text, today=today)
     parsed_time = _extract_time(text)
-    duration = _extract_duration_minutes(text)
     title = _extract_title(text)
+    kind = _infer_task_kind(text=text, title=title)
+    duration = _extract_duration_minutes(text)
+    if kind == "goal":
+        duration = 0
     tag = _infer_tag(text=text, title=title)
     priority = _infer_priority(text)
     note = f"来自一句话创建：{text}" if text else "来自一句话创建"
@@ -286,12 +298,13 @@ def _parse_task_text(text: str, today: date) -> dict[str, Any]:
         missing_fields.append(_MISSING_FIELD_TITLE)
     if not parsed_time:
         missing_fields.append(_MISSING_FIELD_TIME)
-    if not duration:
+    if kind != "goal" and not duration:
         missing_fields.append(_MISSING_FIELD_DURATION)
 
     return {
         "title": title or "待命名任务",
         "tag": tag,
+        "kind": kind,
         "cycle": cycle,
         "time": parsed_time,
         "duration": duration,
@@ -439,6 +452,13 @@ def _infer_tag(*, text: str, title: str) -> str:
     return "未分类"
 
 
+def _infer_task_kind(*, text: str, title: str) -> str:
+    corpus = f"{text} {title}".lower()
+    if any(keyword in corpus for keyword in _GOAL_KEYWORDS):
+        return "goal"
+    return "task"
+
+
 def _infer_priority(text: str) -> str:
     if any(word in text for word in ("必须", "务必", "紧急", "马上", "一定要", "优先")):
         return "high"
@@ -465,7 +485,7 @@ def _match_template(*, parsed: dict[str, Any], templates: list[dict[str, Any]]) 
             score += 0.14
         parsed_duration = parsed.get("duration")
         template_duration = template.get("duration")
-        if isinstance(parsed_duration, int) and isinstance(template_duration, int):
+        if parsed.get("kind") != "goal" and isinstance(parsed_duration, int) and isinstance(template_duration, int):
             if abs(parsed_duration - template_duration) <= 10:
                 score += 0.06
         if score > best_score:
@@ -494,8 +514,12 @@ def _build_template_draft(*, parsed: dict[str, Any], template_match: dict[str, A
     matched_template = template_match.get("template") if isinstance(template_match, dict) else None
     title = str(parsed.get("title") or "待命名任务")
     tag = str(parsed.get("tag") or "未分类")
+    kind = str(parsed.get("kind") or "task")
     duration = parsed.get("duration")
-    duration_value = duration if isinstance(duration, int) and duration > 0 else 30
+    if kind == "goal":
+        duration_value = 0
+    else:
+        duration_value = duration if isinstance(duration, int) and duration > 0 else 30
     priority = str(parsed.get("priority") or "medium")
     if priority not in _PRIORITY_VALUES:
         priority = "medium"
@@ -529,8 +553,14 @@ def _build_plan_draft(
     template_match: dict[str, Any],
     template_draft: dict[str, Any],
 ) -> dict[str, Any]:
+    kind = str(parsed.get("kind") or "task").strip().lower()
+    if kind not in _TASK_KIND_VALUES:
+        kind = "task"
     duration = parsed.get("duration")
-    duration_value = duration if isinstance(duration, int) and duration > 0 else int(template_draft.get("duration") or 30)
+    if kind == "goal":
+        duration_value = 0
+    else:
+        duration_value = duration if isinstance(duration, int) and duration > 0 else int(template_draft.get("duration") or 30)
     priority = str(parsed.get("priority") or template_draft.get("priority") or "medium")
     if priority not in _PRIORITY_VALUES:
         priority = "medium"
@@ -541,6 +571,7 @@ def _build_plan_draft(
         "title": str(parsed.get("title") or template_draft.get("title") or "待命名任务"),
         "startDate": str(parsed.get("startDate") or date.today().isoformat()),
         "time": parsed.get("time"),
+        "kind": kind,
         "cycle": cycle,
         "duration": duration_value,
         "priority": priority,
@@ -568,7 +599,7 @@ def _fallback_template_decision(*, parsed: dict[str, Any], templates: list[dict[
             score += 0.14
         duration_left = parsed.get("duration")
         duration_right = item.get("duration")
-        if isinstance(duration_left, int) and isinstance(duration_right, int):
+        if parsed.get("kind") != "goal" and isinstance(duration_left, int) and isinstance(duration_right, int):
             if abs(duration_left - duration_right) <= 10:
                 score += 0.06
         scored.append(

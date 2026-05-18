@@ -59,6 +59,8 @@ const templateList = document.getElementById("tasks-template-list");
 const planCreateBtn = document.getElementById("tasks-plan-create-btn");
 const planAiCreateBtn = document.getElementById("tasks-plan-ai-create-btn");
 const planList = document.getElementById("tasks-plan-list");
+const planKindTaskBtn = document.getElementById("tasks-plan-kind-task-btn");
+const planKindGoalBtn = document.getElementById("tasks-plan-kind-goal-btn");
 const planSelectionBtn = document.getElementById("tasks-plan-selection-btn");
 const planBatchDeleteBtn = document.getElementById("tasks-plan-batch-delete-btn");
 
@@ -113,12 +115,15 @@ const planDrawer = document.getElementById("tasks-plan-drawer");
 const planDrawerTitle = document.getElementById("tasks-plan-drawer-title");
 const planDrawerClose = document.getElementById("tasks-plan-drawer-close");
 const planForm = document.getElementById("tasks-plan-form");
+const planKindInput = document.getElementById("tasks-plan-kind");
+const planTemplateRow = document.getElementById("tasks-plan-template-row");
 const planTemplateInput = document.getElementById("tasks-plan-template");
 const planTitleInput = document.getElementById("tasks-plan-title");
 const planDateInput = document.getElementById("tasks-plan-date");
 const planTimeInput = document.getElementById("tasks-plan-time");
 const planCycleInput = document.getElementById("tasks-plan-cycle");
 const planPriorityInput = document.getElementById("tasks-plan-priority");
+const planDurationRow = document.getElementById("tasks-plan-duration-row");
 const planDurationInput = document.getElementById("tasks-plan-duration");
 const planColorInput = document.getElementById("tasks-plan-color");
 const planIconInput = document.getElementById("tasks-plan-icon");
@@ -262,6 +267,7 @@ const state = {
   view: "today",
   todaySort: "time-asc",
   calendarDrawerSort: "time-asc",
+  planKindFilter: "task",
   selectedDate: dateKey(new Date()),
   calendarYear: new Date().getFullYear(),
   calendarMonth: new Date().getMonth(),
@@ -395,23 +401,58 @@ function normalizeTemplateRecord(rawTemplate) {
   };
 }
 
+function normalizePlanKind(value, fallback = "task") {
+  const kind = safeText(value, fallback).toLowerCase();
+  return ["task", "goal"].includes(kind) ? kind : fallback;
+}
+
+function normalizeTaskProgressStatus(status, kind = "task") {
+  const normalized = safeText(status, "todo");
+  if (kind === "goal") {
+    return normalized === "done" ? "done" : "todo";
+  }
+  if (["todo", "in_progress", "done"].includes(normalized)) {
+    return normalized;
+  }
+  return "todo";
+}
+
+function normalizePlanDuration(value, kind, fallback = 30) {
+  if (kind === "goal") {
+    return 0;
+  }
+  return Math.max(5, toNumberOr(value, fallback));
+}
+
 function normalizePlanRecord(rawPlan) {
   const plan = rawPlan && typeof rawPlan === "object" ? rawPlan : {};
   const now = new Date().toISOString();
   const startAt = safeText(plan.startAt, now);
+  const kind = normalizePlanKind(plan.kind, "task");
+  const normalizedProgressByDate = {};
+  if (plan.progressByDate && typeof plan.progressByDate === "object") {
+    Object.entries(plan.progressByDate).forEach(([dayKey, status]) => {
+      const day = safeText(dayKey, "");
+      if (!day) {
+        return;
+      }
+      normalizedProgressByDate[day] = normalizeTaskProgressStatus(status, kind);
+    });
+  }
   return {
     id: safeText(plan.id, uid("plan")),
     templateId: safeText(plan.templateId, ""),
     title: safeText(plan.title, "未命名任务"),
     startAt,
+    kind,
     cycle: ["once", "daily", "weekly", "monthly"].includes(plan.cycle) ? plan.cycle : "once",
     priority: ["high", "medium", "low"].includes(plan.priority) ? plan.priority : "medium",
-    duration: Math.max(5, toNumberOr(plan.duration, 30)),
+    duration: normalizePlanDuration(plan.duration, kind, 30),
     color: safeColor(plan.color, "#5f79d6"),
     icon: safeText(plan.icon, "menu_book"),
     note: safeText(plan.note, ""),
     tag: safeText(plan.tag, "未分类"),
-    progressByDate: plan.progressByDate && typeof plan.progressByDate === "object" ? plan.progressByDate : {},
+    progressByDate: normalizedProgressByDate,
     createdAt: safeText(plan.createdAt, now),
     updatedAt: safeText(plan.updatedAt, now),
     isDeleted: Boolean(plan.isDeleted),
@@ -433,12 +474,14 @@ function priorityDisplay(priority) {
 
 function statusLabel(status) {
   if (status === "done") return "DONE";
+  if (status === "missed") return "MISSED";
   if (status === "in_progress") return "ACTIVE";
   return "TODO";
 }
 
 function statusDisplay(status) {
   if (status === "done") return "已完成";
+  if (status === "missed") return "已超时未完成";
   if (status === "in_progress") return "进行中";
   return "未开始";
 }
@@ -451,8 +494,13 @@ function priorityClass(priority) {
 
 function statusClass(status) {
   if (status === "done") return "is-done";
+  if (status === "missed") return "is-missed";
   if (status === "in_progress") return "is-progress";
   return "is-todo";
+}
+
+function kindLabel(kind) {
+  return kind === "goal" ? "目标" : "任务";
 }
 
 function cycleLabel(cycle) {
@@ -503,10 +551,11 @@ function listVisiblePlans() {
 }
 
 function getTaskStatus(plan, dayKey) {
+  const kind = normalizePlanKind(plan?.kind, "task");
   if (!plan.progressByDate) {
-    return "todo";
+    return normalizeTaskProgressStatus("todo", kind);
   }
-  return plan.progressByDate[dayKey] || "todo";
+  return normalizeTaskProgressStatus(plan.progressByDate[dayKey] || "todo", kind);
 }
 
 function setTaskStatus(planId, dayKey, status) {
@@ -517,7 +566,7 @@ function setTaskStatus(planId, dayKey, status) {
   if (!plan.progressByDate) {
     plan.progressByDate = {};
   }
-  plan.progressByDate[dayKey] = status;
+  plan.progressByDate[dayKey] = normalizeTaskProgressStatus(status, normalizePlanKind(plan.kind, "task"));
   plan.updatedAt = new Date().toISOString();
   saveState();
   refreshBoard();
@@ -578,6 +627,51 @@ function planStartTimestamp(plan) {
   return start.getTime();
 }
 
+function buildOccurrenceDateTime(plan, dayKey) {
+  const targetDay = parseDateKey(dayKey);
+  const baseStart = parsePlanStartAtLocal(plan?.startAt);
+  if (!baseStart || Number.isNaN(baseStart.getTime()) || Number.isNaN(targetDay.getTime())) {
+    return null;
+  }
+  return new Date(
+    targetDay.getFullYear(),
+    targetDay.getMonth(),
+    targetDay.getDate(),
+    baseStart.getHours(),
+    baseStart.getMinutes(),
+    0,
+    0,
+  );
+}
+
+function isGoalOverdue(plan, dayKey, currentStatus) {
+  if (normalizePlanKind(plan?.kind, "task") !== "goal" || currentStatus === "done") {
+    return false;
+  }
+  const occurrence = buildOccurrenceDateTime(plan, dayKey);
+  if (!occurrence) {
+    return false;
+  }
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+  const occurrenceDayStart = new Date(occurrence.getFullYear(), occurrence.getMonth(), occurrence.getDate(), 0, 0, 0, 0);
+  if (occurrenceDayStart < todayStart) {
+    return true;
+  }
+  if (occurrenceDayStart > todayStart) {
+    return false;
+  }
+  return now.getTime() >= occurrence.getTime();
+}
+
+function getTaskDisplayStatus(plan, dayKey) {
+  const status = getTaskStatus(plan, dayKey);
+  if (isGoalOverdue(plan, dayKey, status)) {
+    return "missed";
+  }
+  return status;
+}
+
 function planOccursOnDate(plan, dayKey) {
   const target = parseDateKey(dayKey);
   const start = parsePlanStartAtLocal(plan.startAt);
@@ -613,12 +707,13 @@ function getTasksByDate(dayKey) {
     .filter((plan) => planOccursOnDate(plan, dayKey))
     .map((plan) => {
       const template = getTemplateById(plan.templateId);
+      const status = getTaskDisplayStatus(plan, dayKey);
       return {
         ...plan,
         tag: safeText(plan.tag, template?.tag || "未分类"),
         color: safeColor(plan.color, template?.color || "#7c7b80"),
         icon: safeText(plan.icon, template?.icon || "menu_book"),
-        status: getTaskStatus(plan, dayKey),
+        status,
       };
     })
     .sort((left, right) => planStartTimestamp(left) - planStartTimestamp(right));
@@ -700,6 +795,7 @@ function toPersistedState() {
     view: state.view,
     todaySort: state.todaySort,
     calendarDrawerSort: state.calendarDrawerSort,
+    planKindFilter: state.planKindFilter,
     selectedDate: state.selectedDate,
     calendarYear: state.calendarYear,
     calendarMonth: state.calendarMonth,
@@ -720,6 +816,7 @@ function applyPersistedState(parsed) {
   state.view = safeText(payload.view, "today");
   state.todaySort = safeText(payload.todaySort, "time-asc");
   state.calendarDrawerSort = safeText(payload.calendarDrawerSort, "time-asc");
+  state.planKindFilter = normalizePlanKind(payload.planKindFilter, "task");
   state.planSelectionMode = Boolean(payload.planSelectionMode);
   if (!Number.isInteger(state.calendarMonth) || state.calendarMonth < 0 || state.calendarMonth > 11) {
     state.calendarMonth = parseDateKey(state.selectedDate).getMonth();
@@ -926,6 +1023,7 @@ function renderTodayView() {
         <button type="button" class="tasks-task-check" data-task-open="${task.id}" data-task-day="${today}">
           ${task.status === "done" ? '<span class="material-symbols-outlined">check</span>' : ""}
           ${task.status === "in_progress" ? '<span class="tasks-task-pulse"></span>' : ""}
+          ${task.status === "missed" ? '<span class="material-symbols-outlined">schedule</span>' : ""}
         </button>
       </div>
       <div class="tasks-task-main">
@@ -937,7 +1035,9 @@ function renderTodayView() {
           ${iconMarkup(task.icon)}
           <span>${safeText(task.title)}</span>
         </h5>
-        <p class="tasks-item-meta">${task.duration} 分钟 · ${formatDateTime(task.startAt)}</p>
+        <p class="tasks-item-meta">${
+          normalizePlanKind(task.kind, "task") === "goal" ? "无时长" : `${task.duration} 分钟`
+        } · ${kindLabel(normalizePlanKind(task.kind, "task"))} · ${formatDateTime(task.startAt)}</p>
       </div>
       <div class="tasks-task-side">
         <span class="tasks-status-word ${statusClass(task.status)}">${statusLabel(task.status)}</span>
@@ -1006,7 +1106,9 @@ function renderCalendarDrawer() {
       <button type="button" class="tasks-mini-open" data-task-open="${task.id}" data-task-day="${state.selectedDate}">
         <div class="tasks-mini-copy">
           <h5>${iconMarkup(task.icon)} <span>${safeText(task.title)}</span></h5>
-          <p>${formatDateTime(task.startAt)} · ${task.duration} 分钟 · ${priorityLabel(task.priority)}</p>
+          <p>${formatDateTime(task.startAt)} · ${
+            normalizePlanKind(task.kind, "task") === "goal" ? "无时长" : `${task.duration} 分钟`
+          } · ${kindLabel(normalizePlanKind(task.kind, "task"))} · ${priorityLabel(task.priority)}</p>
         </div>
         <span class="tasks-status-word ${statusClass(task.status)}">${statusLabel(task.status)}</span>
       </button>
@@ -1094,6 +1196,26 @@ function renderPlanIconOptions() {
   planIconInput.value = seen.has(current) ? current : "menu_book";
 }
 
+function listPlansByKindFilter() {
+  return listVisiblePlans().filter((plan) => normalizePlanKind(plan.kind, "task") === state.planKindFilter);
+}
+
+function renderPlanKindSwitch() {
+  const taskCount = listVisiblePlans().filter((plan) => normalizePlanKind(plan.kind, "task") === "task").length;
+  const goalCount = listVisiblePlans().filter((plan) => normalizePlanKind(plan.kind, "task") === "goal").length;
+  if (planKindTaskBtn) {
+    planKindTaskBtn.classList.toggle("is-active", state.planKindFilter === "task");
+    planKindTaskBtn.innerHTML = `<span>任务</span><strong>${taskCount}</strong>`;
+  }
+  if (planKindGoalBtn) {
+    planKindGoalBtn.classList.toggle("is-active", state.planKindFilter === "goal");
+    planKindGoalBtn.innerHTML = `<span>目标</span><strong>${goalCount}</strong>`;
+  }
+  if (planCreateBtn) {
+    planCreateBtn.textContent = state.planKindFilter === "goal" ? "新建目标" : "安排计划";
+  }
+}
+
 function renderPlanSelectionControls() {
   if (!planSelectionBtn || !planBatchDeleteBtn) {
     return;
@@ -1107,20 +1229,24 @@ function renderPlanSelectionControls() {
 }
 
 function renderPlanList() {
-  const visibleIdSet = new Set(listVisiblePlans().map((plan) => plan.id));
+  const visibleIdSet = new Set(listPlansByKindFilter().map((plan) => plan.id));
   state.selectedPlanIds = new Set(Array.from(state.selectedPlanIds).filter((planId) => visibleIdSet.has(planId)));
   planList.innerHTML = "";
-  if (listVisiblePlans().length === 0) {
-    planList.innerHTML = '<p class="empty-text">还没有任务计划，先为自己安排一次深度投入。</p>';
+  const filteredPlans = listPlansByKindFilter();
+  if (filteredPlans.length === 0) {
+    planList.innerHTML =
+      state.planKindFilter === "goal"
+        ? '<p class="empty-text">还没有目标计划，先写下一个想达成的目标。</p>'
+        : '<p class="empty-text">还没有任务计划，先为自己安排一次深度投入。</p>';
     renderPlanSelectionControls();
     return;
   }
-  const sorted = [...listVisiblePlans()].sort((left, right) => planStartTimestamp(left) - planStartTimestamp(right));
+  const sorted = [...filteredPlans].sort((left, right) => planStartTimestamp(left) - planStartTimestamp(right));
   const fragment = document.createDocumentFragment();
   const todayKey = dateKey(new Date());
   sorted.forEach((plan) => {
     const template = getTemplateById(plan.templateId);
-    const currentStatus = getTaskStatus(plan, todayKey);
+    const currentStatus = getTaskDisplayStatus(plan, todayKey);
     const isSelected = state.selectedPlanIds.has(plan.id);
     const item = document.createElement("article");
     item.className = `tasks-plan-card ${statusClass(currentStatus)} ${isSelected ? "is-selected" : ""}`;
@@ -1133,7 +1259,9 @@ function renderPlanList() {
         </div>
         <h5>${iconMarkup(safeText(plan.icon, template?.icon || "menu_book"))} <span>${safeText(plan.title)}</span></h5>
         <p class="tasks-item-meta">
-          ${formatDateTime(plan.startAt)} · ${cycleLabel(plan.cycle)} · ${plan.duration} 分钟 · ${safeText(plan.tag, template?.tag || "未分类")}
+          ${formatDateTime(plan.startAt)} · ${kindLabel(normalizePlanKind(plan.kind, "task"))} · ${cycleLabel(plan.cycle)} · ${
+            normalizePlanKind(plan.kind, "task") === "goal" ? "无时长" : `${plan.duration} 分钟`
+          } · ${safeText(plan.tag, template?.tag || "未分类")}
         </p>
       </button>
       <div class="tasks-plan-card-actions">
@@ -1797,6 +1925,7 @@ function aiMissingFieldLabels(missingFields) {
 }
 
 function collectAiMissingFields() {
+  const parsedKind = normalizePlanKind(state.aiDraft?.parsed?.kind, "task");
   const fields = [];
   if (!safeText(aiParsedTitleInput?.value, "")) {
     fields.push("title");
@@ -1804,7 +1933,7 @@ function collectAiMissingFields() {
   if (!safeText(aiParsedTimeInput?.value, "")) {
     fields.push("time");
   }
-  if (normalizeAiDuration(aiParsedDurationInput?.value, 0) <= 0) {
+  if (parsedKind !== "goal" && normalizeAiDuration(aiParsedDurationInput?.value, 0) <= 0) {
     fields.push("duration");
   }
   return fields;
@@ -1960,6 +2089,8 @@ function renderAiTaskList(tasks) {
   }
   const fragment = document.createDocumentFragment();
   tasks.forEach((task, index) => {
+    const taskKind = normalizePlanKind(task.kind, "task");
+    const durationValue = taskKind === "goal" ? 0 : normalizeAiDuration(task.duration, 30);
     const row = document.createElement("article");
     row.className = "tasks-ai-task-card";
     row.dataset.aiTaskIndex = String(index);
@@ -1981,7 +2112,7 @@ function renderAiTaskList(tasks) {
             <option value="monthly" ${task.cycle === "monthly" ? "selected" : ""}>每月</option>
           </select>
         </label>
-        <label><span>时长（分钟）</span><input type="number" min="5" step="5" data-ai-task-field="duration" value="${normalizeAiDuration(task.duration, 30)}" /></label>
+        <label><span>时长（分钟）</span><input type="number" min="0" step="5" data-ai-task-field="duration" value="${durationValue}" ${taskKind === "goal" ? "disabled" : ""} /></label>
         <label>
           <span>优先级</span>
           <select data-ai-task-field="priority">
@@ -2012,14 +2143,16 @@ function collectAiTaskListFromUi() {
     };
     const index = Number(card.getAttribute("data-ai-task-index") || "0");
     const base = state.aiGeneratedTasks[index] || {};
+    const kind = normalizePlanKind(base.kind, "task");
     return {
       ...base,
       selected: Boolean(read("selected")),
       title: safeText(read("title"), ""),
       startDate: safeText(read("startDate"), ""),
       time: safeText(read("time"), ""),
+      kind,
       cycle: normalizeAiCycle(read("cycle"), "once"),
-      duration: normalizeAiDuration(read("duration"), 30),
+      duration: kind === "goal" ? 0 : normalizeAiDuration(read("duration"), 30),
       priority: normalizeAiPriority(read("priority"), "medium"),
     };
   });
@@ -2038,12 +2171,24 @@ function canConfirmAiCreation() {
   if (selected.length === 0) {
     return false;
   }
-  if (selected.some((item) => !item.title || !item.startDate || !item.time || normalizeAiDuration(item.duration, 0) <= 0)) {
+  if (
+    selected.some(
+      (item) =>
+        !item.title ||
+        !item.startDate ||
+        !item.time ||
+        (normalizePlanKind(item.kind, "task") !== "goal" && normalizeAiDuration(item.duration, 0) <= 0),
+    )
+  ) {
     return false;
   }
   const strategy = currentAiTemplateStrategy();
   if (strategy === "reuse") {
     return Boolean(state.aiSelectedTemplateId);
+  }
+  const parsedKind = normalizePlanKind(state.aiDraft?.parsed?.kind, "task");
+  if (parsedKind === "goal") {
+    return Boolean(safeText(aiTemplateTitleInput.value, ""));
   }
   return Boolean(safeText(aiTemplateTitleInput.value, "") && normalizeAiDuration(aiTemplateDurationInput.value, 0) > 0);
 }
@@ -2268,6 +2413,7 @@ function openAiDrawer(forceReset = false) {
 
 function fillAiDraftForm(payload) {
   const parsed = payload?.parsed && typeof payload.parsed === "object" ? payload.parsed : {};
+  const parsedKind = normalizePlanKind(parsed.kind, "task");
   const templateDecision =
     payload?.template_decision && typeof payload.template_decision === "object"
       ? payload.template_decision
@@ -2286,7 +2432,7 @@ function fillAiDraftForm(payload) {
   aiParsedTagInput.value = safeText(parsed.tag, "");
   aiParsedCycleInput.value = normalizeAiCycle(parsed.cycle, "once");
   aiParsedTimeInput.value = safeText(parsed.time, "");
-  aiParsedDurationInput.value = parsed.duration ? String(parsed.duration) : "";
+  aiParsedDurationInput.value = parsedKind === "goal" ? "0" : parsed.duration ? String(parsed.duration) : "";
   aiParsedPriorityInput.value = normalizeAiPriority(parsed.priority, "medium");
 
   if (aiTemplateMatch) {
@@ -2300,7 +2446,9 @@ function fillAiDraftForm(payload) {
 
   aiTemplateTitleInput.value = safeText(templateDraft.title, safeText(parsed.title, ""));
   aiTemplateTagInput.value = safeText(templateDraft.tag, safeText(parsed.tag, ""));
-  aiTemplateDurationInput.value = String(normalizeAiDuration(templateDraft.duration, normalizeAiDuration(parsed.duration, 30)));
+  aiTemplateDurationInput.value = String(
+    parsedKind === "goal" ? 0 : normalizeAiDuration(templateDraft.duration, normalizeAiDuration(parsed.duration, 30)),
+  );
   aiTemplatePriorityInput.value = normalizeAiPriority(templateDraft.priority, normalizeAiPriority(parsed.priority, "medium"));
   renderAiTemplateIconOptions(safeText(templateDraft.icon, "menu_book"));
   aiTemplateNoteInput.value = safeText(templateDraft.note, "");
@@ -2309,7 +2457,7 @@ function fillAiDraftForm(payload) {
   aiPlanStartDateInput.value = safeText(parsed.startDate, dateKey(new Date()));
   aiPlanTimeInput.value = safeText(parsed.time, "");
   aiPlanCycleInput.value = normalizeAiCycle(parsed.cycle, "once");
-  aiPlanDurationInput.value = String(normalizeAiDuration(parsed.duration, 30));
+  aiPlanDurationInput.value = String(parsedKind === "goal" ? 0 : normalizeAiDuration(parsed.duration, 30));
   aiPlanPriorityInput.value = normalizeAiPriority(parsed.priority, "medium");
   aiPlanTagInput.value = safeText(parsed.tag, "未分类");
   aiPlanNoteInput.value = safeText(parsed.note, "");
@@ -2373,15 +2521,17 @@ async function handleAiGenerate() {
 }
 
 function collectAiCreatePayload() {
+  const parsedKind = normalizePlanKind(state.aiDraft?.parsed?.kind, "task");
   return {
     action: "create",
     thread_id: state.aiThreadId || createAiThreadId(),
     parsed: {
       title: safeText(aiParsedTitleInput.value, ""),
       tag: safeText(aiParsedTagInput.value, "未分类"),
+      kind: parsedKind,
       cycle: normalizeAiCycle(aiParsedCycleInput.value, "once"),
       time: safeText(aiParsedTimeInput.value, ""),
-      duration: normalizeAiDuration(aiParsedDurationInput.value, 30),
+      duration: parsedKind === "goal" ? 0 : normalizeAiDuration(aiParsedDurationInput.value, 30),
       priority: normalizeAiPriority(aiParsedPriorityInput.value, "medium"),
       startDate: safeText(aiPlanStartDateInput.value, dateKey(new Date())),
       note: safeText(aiPlanNoteInput.value, ""),
@@ -2391,7 +2541,7 @@ function collectAiCreatePayload() {
     template_draft: {
       title: safeText(aiTemplateTitleInput.value, ""),
       tag: safeText(aiTemplateTagInput.value, "未分类"),
-      duration: normalizeAiDuration(aiTemplateDurationInput.value, 30),
+      duration: parsedKind === "goal" ? 0 : normalizeAiDuration(aiTemplateDurationInput.value, 30),
       priority: normalizeAiPriority(aiTemplatePriorityInput.value, "medium"),
       icon: safeText(aiTemplateIconInput.value, "menu_book"),
       note: safeText(aiTemplateNoteInput.value, ""),
@@ -2459,7 +2609,10 @@ async function handleAiConfirmCreate() {
       template_draft: {
         title: safeText(aiTemplateTitleInput.value, ""),
         tag: safeText(aiTemplateTagInput.value, "未分类"),
-        duration: normalizeAiDuration(aiTemplateDurationInput.value, 30),
+        duration:
+          normalizePlanKind(state.aiDraft?.parsed?.kind, "task") === "goal"
+            ? 0
+            : normalizeAiDuration(aiTemplateDurationInput.value, 30),
         priority: normalizeAiPriority(aiTemplatePriorityInput.value, "medium"),
         icon: safeText(aiTemplateIconInput.value, "menu_book"),
         note: safeText(aiTemplateNoteInput.value, ""),
@@ -2507,6 +2660,7 @@ function refreshBoard() {
   renderTemplateList();
   renderTemplateSelectOptions();
   renderPlanIconOptions();
+  renderPlanKindSwitch();
   renderPlanList();
   renderStats();
 }
@@ -2545,6 +2699,9 @@ function openTemplateDrawer(templateId = "") {
 }
 
 function applyTemplateToPlanForm() {
+  if (normalizePlanKind(planKindInput?.value, "task") !== "task") {
+    return;
+  }
   const template = getTemplateById(planTemplateInput.value);
   if (!template) {
     return;
@@ -2566,11 +2723,48 @@ function applyTemplateToPlanForm() {
   }
 }
 
+function syncPlanDrawerByKind(kindValue) {
+  const kind = normalizePlanKind(kindValue, "task");
+  const isGoal = kind === "goal";
+  if (planKindInput) {
+    planKindInput.value = kind;
+  }
+  if (planTemplateRow) {
+    planTemplateRow.hidden = isGoal;
+  }
+  if (planDurationRow) {
+    planDurationRow.hidden = isGoal;
+  }
+  if (planTemplateInput) {
+    planTemplateInput.disabled = isGoal || state.templates.length === 0;
+  }
+  if (planDurationInput) {
+    planDurationInput.disabled = isGoal;
+    planDurationInput.required = !isGoal;
+    if (isGoal) {
+      planDurationInput.value = "0";
+    } else if (Number(planDurationInput.value || 0) <= 0) {
+      planDurationInput.value = "30";
+    }
+  }
+  if (isGoal) {
+    planDrawerTitle.textContent = state.editingPlanId ? "编辑目标" : "新建目标";
+  } else if (state.editingPlanId) {
+    planDrawerTitle.textContent = "编辑计划";
+  } else {
+    planDrawerTitle.textContent = "安排计划";
+  }
+}
+
 function openPlanDrawer(planId = "") {
   state.editingPlanId = planId;
   const current = getPlanById(planId);
   if (current) {
-    planDrawerTitle.textContent = "编辑计划";
+    const currentKind = normalizePlanKind(current.kind, "task");
+    planDrawerTitle.textContent = currentKind === "goal" ? "编辑目标" : "编辑计划";
+    if (planKindInput) {
+      planKindInput.value = currentKind;
+    }
     planTemplateInput.value = current.templateId;
     planTitleInput.value = current.title;
     const date = parsePlanStartAtLocal(current.startAt) || new Date();
@@ -2578,7 +2772,7 @@ function openPlanDrawer(planId = "") {
     planTimeInput.value = toTimeInputValue(date);
     planCycleInput.value = current.cycle;
     planPriorityInput.value = current.priority;
-    planDurationInput.value = String(current.duration);
+    planDurationInput.value = String(normalizePlanDuration(current.duration, currentKind, 30));
     planColorInput.value = safeColor(current.color, "#5f79d6");
     planIconInput.value = safeText(current.icon, "menu_book");
     if (planTagSelectInput) {
@@ -2586,8 +2780,10 @@ function openPlanDrawer(planId = "") {
     }
     planNoteInput.value = safeText(current.note, "");
     planDeleteBtn.hidden = false;
+    syncPlanDrawerByKind(currentKind);
   } else {
-    planDrawerTitle.textContent = "安排计划";
+    const defaultKind = normalizePlanKind(state.planKindFilter, "task");
+    planDrawerTitle.textContent = defaultKind === "goal" ? "新建目标" : "安排计划";
     planForm.reset();
     if (state.templates.length > 0) {
       planTemplateInput.value = state.templates[0].id;
@@ -2600,11 +2796,17 @@ function openPlanDrawer(planId = "") {
     planDurationInput.value = "30";
     planColorInput.value = "#5f79d6";
     planIconInput.value = "menu_book";
+    if (planKindInput) {
+      planKindInput.value = defaultKind;
+    }
     if (planTagSelectInput) {
       planTagSelectInput.value = "";
     }
     planDeleteBtn.hidden = true;
-    applyTemplateToPlanForm();
+    syncPlanDrawerByKind(defaultKind);
+    if (defaultKind === "task") {
+      applyTemplateToPlanForm();
+    }
   }
   renderPlanIconOptions();
   openDrawer("plan");
@@ -2617,14 +2819,20 @@ function openTaskDetail(planId, dayKey) {
   }
   const template = getTemplateById(plan.templateId);
   const icon = safeText(plan.icon, template?.icon || "menu_book");
-  const status = getTaskStatus(plan, dayKey);
+  const status = getTaskDisplayStatus(plan, dayKey);
+  const isGoal = normalizePlanKind(plan.kind, "task") === "goal";
   state.detailTask = {planId, dayKey};
 
   detailTitle.innerHTML = `${iconMarkup(icon)} <span>${safeText(plan.title)}</span>`;
-  detailMeta.textContent = `${formatDateLabel(dayKey)} · ${formatDateTime(plan.startAt)} · ${cycleLabel(plan.cycle)} · ${plan.duration} 分钟 · ${priorityDisplay(plan.priority)}`;
+  detailMeta.textContent = `${formatDateLabel(dayKey)} · ${formatDateTime(plan.startAt)} · ${kindLabel(
+    normalizePlanKind(plan.kind, "task"),
+  )} · ${cycleLabel(plan.cycle)} · ${isGoal ? "无时长" : `${plan.duration} 分钟`} · ${priorityDisplay(plan.priority)}`;
   detailNote.textContent = safeText(plan.note, "把注意力放在下一步，成长自然发生。");
   detailStatusPill.className = `tasks-status-badge ${statusClass(status)}`;
   detailStatusPill.textContent = statusLabel(status);
+  detailSetProgressBtn.hidden = isGoal;
+  detailSetTodoBtn.textContent = isGoal ? "新建" : "未开始";
+  detailSetDoneBtn.textContent = isGoal ? "完成目标" : "已完成";
   openDrawer("detail");
 }
 
@@ -2874,12 +3082,30 @@ function wireEvents() {
   templateCreateBtn.addEventListener("click", () => openTemplateDrawer());
 
   planCreateBtn.addEventListener("click", () => {
-    if (state.templates.length === 0) {
+    if (state.planKindFilter === "task" && state.templates.length === 0) {
       switchView("templates");
       flashStatus("请先创建任务模板");
       return;
     }
     openPlanDrawer();
+  });
+
+  [planKindTaskBtn, planKindGoalBtn].forEach((button) => {
+    if (!button) {
+      return;
+    }
+    button.addEventListener("click", () => {
+      const nextKind = normalizePlanKind(button.dataset.planKind, "task");
+      if (state.planKindFilter === nextKind) {
+        return;
+      }
+      state.planKindFilter = nextKind;
+      state.selectedPlanIds.clear();
+      saveState();
+      renderPlanKindSwitch();
+      renderPlanList();
+      flashStatus(nextKind === "goal" ? "已切换到目标模式" : "已切换到任务模式");
+    });
   });
 
   if (planAiCreateBtn) {
@@ -3001,6 +3227,16 @@ function wireEvents() {
     applyTemplateToPlanForm();
   });
 
+  if (planKindInput) {
+    planKindInput.addEventListener("change", () => {
+      const kind = normalizePlanKind(planKindInput.value, "task");
+      syncPlanDrawerByKind(kind);
+      if (kind === "task") {
+        applyTemplateToPlanForm();
+      }
+    });
+  }
+
   if (planTagSelectInput) {
     planTagSelectInput.addEventListener("change", () => {
       if (!planTagSelectInput.value) {
@@ -3012,8 +3248,9 @@ function wireEvents() {
 
   planForm.addEventListener("submit", (event) => {
     event.preventDefault();
+    const kind = normalizePlanKind(planKindInput?.value, "task");
     const selectedTemplate = getTemplateById(planTemplateInput.value);
-    if (!selectedTemplate && state.templates.length > 0) {
+    if (kind === "task" && !selectedTemplate && state.templates.length > 0) {
       flashStatus("请选择可用模板");
       return;
     }
@@ -3026,18 +3263,19 @@ function wireEvents() {
     }
 
     const payload = {
-      templateId: planTemplateInput.value,
+      kind,
+      templateId: kind === "goal" ? "" : planTemplateInput.value,
       title: planTitleInput.value.trim(),
       startAt: `${day}T${time}`,
       cycle: planCycleInput.value,
       priority: planPriorityInput.value,
-      duration: Number(planDurationInput.value || 0),
+      duration: kind === "goal" ? 0 : Number(planDurationInput.value || 0),
       color: safeColor(planColorInput.value, selectedTemplate?.color || "#5f79d6"),
       icon: safeText(planIconInput.value, selectedTemplate?.icon || "menu_book"),
       note: planNoteInput.value.trim(),
-      tag: safeText(planTagSelectInput?.value || selectedTemplate?.tag, "未分类"),
+      tag: safeText(planTagSelectInput?.value || selectedTemplate?.tag, kind === "goal" ? "目标" : "未分类"),
     };
-    if (!payload.title || payload.duration <= 0) {
+    if (!payload.title || (kind !== "goal" && payload.duration <= 0)) {
       flashStatus("请填写完整计划信息");
       return;
     }
@@ -3159,10 +3397,19 @@ function wireEvents() {
     aiPlanTagInput.value = safeText(aiParsedTagInput.value, aiPlanTagInput.value);
     aiPlanCycleInput.value = normalizeAiCycle(aiParsedCycleInput.value, aiPlanCycleInput.value || "once");
     aiPlanTimeInput.value = safeText(aiParsedTimeInput.value, aiPlanTimeInput.value);
-    const normalizedDuration = normalizeAiDuration(aiParsedDurationInput.value, normalizeAiDuration(aiPlanDurationInput.value, 30));
-    if (normalizedDuration > 0) {
-      aiTemplateDurationInput.value = String(normalizedDuration);
-      aiPlanDurationInput.value = String(normalizedDuration);
+    const parsedKind = normalizePlanKind(state.aiDraft?.parsed?.kind, "task");
+    if (parsedKind === "goal") {
+      aiTemplateDurationInput.value = "0";
+      aiPlanDurationInput.value = "0";
+    } else {
+      const normalizedDuration = normalizeAiDuration(
+        aiParsedDurationInput.value,
+        normalizeAiDuration(aiPlanDurationInput.value, 30),
+      );
+      if (normalizedDuration > 0) {
+        aiTemplateDurationInput.value = String(normalizedDuration);
+        aiPlanDurationInput.value = String(normalizedDuration);
+      }
     }
     const normalizedPriority = normalizeAiPriority(aiParsedPriorityInput.value, aiPlanPriorityInput.value || "medium");
     aiTemplatePriorityInput.value = normalizedPriority;

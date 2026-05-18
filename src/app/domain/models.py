@@ -68,6 +68,10 @@ class LibraryBook(BaseModel):
     url: str | None = None
     total_pages: int = Field(ge=1)
     supports_font_resize: bool
+    # 记录最近一次阅读位置，打开图书时可直接回到对应页。
+    current_page: int = Field(default=1, ge=1)
+    # 记录阅读器字号缩放，EPUB 分页与该值相关，需与页码一起持久化。
+    font_scale: float = Field(default=1.0, ge=0.8, le=1.8)
     created_at: datetime
     updated_at: datetime
 
