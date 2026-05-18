@@ -2,7 +2,7 @@
   provider:
     - type: qwen
       base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
-      api_key: ${QWEN_API_KEY}
+      api_key: sk-d294499f4dca42f798022b05af7a3b03
       model: qwen3.5-flash
       temperature: 0.2
       max_tokens: 512
@@ -10,15 +10,15 @@
     
     - type: deepseek
       base_url: https://api.deepseek.com
-      api_key: ${DEEPSEEK_API_KEY}
+      api_key: sk-6f2627d7b9b8497abca84cc663efd4ad
       model: deepseek-chat
       temperature: 0.7
       max_tokens: 1024
       timeout: 60
 
     - type: crrc
-      base_url: https://example-llm-gateway.local/v1
-      api_key: ${CRRC_API_KEY}
+      base_url: https://172.30.121.70/dockerService/vllm-014600002008-ffe3d2c8-e19e-4961-870d-11cff6284788/v1
+      api_key: 0df570efa05046fdb59e61b8bd42dc29
       model: deepseek-chat
       temperature: 0.7
       max_tokens: 1024
@@ -26,9 +26,9 @@
 
 auth:
   enabled: true
-  # 示例哈希，仅用于兼容历史单密码流程；生产环境请替换为你自己的 PBKDF2 哈希。
-  password_hash: pbkdf2_sha256$390000$cmVwbGFjZS1zYWx0$cmVwbGFjZS1oYXNo
-  session_secret: replace-with-random-session-secret
+  # Legacy field kept for compatibility with older single-password flows.
+  password_hash: pbkdf2_sha256$390000$Xuk222I80CVzoZwOS_CU_w==$F0Pf1f0KxbzYFXApX3phRj6PiPmNidNfCByVS1Kamwg=
+  session_secret: change-this-session-secret-to-a-random-long-string
   registration:
     code_ttl_seconds: 300
     resend_cooldown_seconds: 60
@@ -36,8 +36,8 @@ auth:
 
 admin:
   enabled: true
-  # 示例哈希，部署前请替换为你自己的后台密码哈希。
-  password_hash: pbkdf2_sha256$390000$YWRtaW4tcmVwbGFjZS1zYWx0$YWRtaW4tcmVwbGFjZS1oYXNo
+  # Default hidden-admin password: Admin@Reading_2026#74! (please change in production)
+  password_hash: pbkdf2_sha256$390000$YWRtaW4tcmVhZGluZy0yNg==$yalBrBySiSGfFwDvu-86Y7IzDjFLUAwN6_Zj1RwTb1Y=
   session_key: admin_authenticated
 
 database:
@@ -46,8 +46,8 @@ database:
   mysql:
     host: mysql-latest
     port: 3306
-    username: replace-db-user
-    password: replace-db-password
+    username: root
+    password: Root_2026_Test!
     database: reading_growth
     charset: utf8mb4
     auto_create_database: true
@@ -63,8 +63,8 @@ storage:
   minio:
     endpoint: http://minio-latest:9000
     console_url: http://127.0.0.1:9101
-    access_key: replace-minio-access-key
-    secret_key: replace-minio-secret-key
+    access_key: minioadmin
+    secret_key: minioadmin123
     bucket: reading-documents
     secure: false
     public_base_url: http://127.0.0.1:9100
@@ -73,15 +73,15 @@ storage:
 email:
   # log | smtp
   backend: smtp
-  # 示例发信账号，部署时请改为自己的发信邮箱。
-  from_email: no-reply@example.com
+  # 推荐使用 163 免费邮箱；这里已填入当前发信账号。
+  from_email: grow_guide@163.com
   verification_subject: 读书成长助手验证码
   smtp:
     # 163 邮箱常用发信配置：smtp.163.com + SSL。
     host: smtp.163.com
     port: 465
-    username: no-reply@example.com
-    password: replace-smtp-password
+    username: grow_guide@163.com
+    password: BBZWZPBR8XHrxbkb
     use_tls: false
     use_ssl: true
     timeout_seconds: 15
