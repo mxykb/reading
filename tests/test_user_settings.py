@@ -184,7 +184,7 @@ def test_legacy_avatar_urls_are_rewritten_to_authenticated_storage_proxy(tmp_pat
                 "local_dir": str(storage_root),
                 "minio": {
                     "bucket": "reading-documents",
-                    "public_base_url": "http://101.43.92.199:9100",
+                    "public_base_url": "http://storage.example.com:9100",
                     "object_prefix": "reading-growth",
                 },
             }
@@ -212,7 +212,7 @@ def test_legacy_avatar_urls_are_rewritten_to_authenticated_storage_proxy(tmp_pat
         object_kind="avatars",
         owner_id=user_id,
     )
-    legacy_public_url = f"http://101.43.92.199:9100/reading-documents/{stored_avatar.object_name}"
+    legacy_public_url = f"http://storage.example.com:9100/reading-documents/{stored_avatar.object_name}"
     repo = client.app.state.reading_service.chat_repository
     repo.update_user_profile(
         user_id=user_id,

@@ -15,8 +15,8 @@ def test_project_config_contains_mysql_and_minio_connection_settings() -> None:
     assert database["mysql"]["host"]
     assert isinstance(database["mysql"]["port"], int)
     assert database["mysql"]["port"] > 0
-    assert database["mysql"]["username"] == "root"
-    assert database["mysql"]["password"] == "Root_2026_Test!"
+    assert database["mysql"]["username"] == "replace-db-user"
+    assert database["mysql"]["password"] == "replace-db-password"
 
     storage = config["storage"]
     assert storage["backend"] == "minio"
