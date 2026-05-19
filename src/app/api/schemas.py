@@ -167,6 +167,15 @@ class TaskCenterStateUpdateRequest(BaseModel):
     state: dict[str, Any]
 
 
+class DailyRecordStateResponse(BaseModel):
+    state: dict[str, Any]
+    updated_at: datetime | None = None
+
+
+class DailyRecordStateUpdateRequest(BaseModel):
+    state: dict[str, Any]
+
+
 class DailyRecordInsightRequest(BaseModel):
     date: str = Field(..., min_length=8, max_length=16)
     status: dict[str, str] = Field(default_factory=dict)

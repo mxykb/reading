@@ -36,6 +36,8 @@ from app.api.schemas import (
     CurrentUserResponse,
     BatchDeleteLibraryBooksRequest,
     CurrentUserProfileResponse,
+    DailyRecordStateResponse,
+    DailyRecordStateUpdateRequest,
     DailyRecordInsightRequest,
     DailyRecordInsightResponse,
     DeleteLibraryBookResponse,
@@ -214,8 +216,6 @@ def _normalize_task_center_state(raw_state: Any) -> dict[str, Any]:
         "todaySort",
         "calendarDrawerSort",
         "planKindFilter",
-        "dailyRecordDate",
-        "dailyRecords",
         "selectedDate",
         "calendarYear",
         "calendarMonth",
@@ -228,15 +228,23 @@ def _normalize_task_center_state(raw_state: Any) -> dict[str, Any]:
     templates = state.get("templates")
     plans = state.get("plans")
     selected_plan_ids = state.get("selectedPlanIds")
-    daily_records = state.get("dailyRecords")
     if not isinstance(templates, list):
         state["templates"] = []
     if not isinstance(plans, list):
         state["plans"] = []
     if not isinstance(selected_plan_ids, list):
         state["selectedPlanIds"] = []
-    if not isinstance(daily_records, dict):
-        state["dailyRecords"] = {}
+    return state
+
+
+def _normalize_daily_record_state(raw_state: Any) -> dict[str, Any]:
+    if not isinstance(raw_state, dict):
+        return {}
+    state: dict[str, Any] = {}
+    if "dailyRecordDate" in raw_state:
+        state["dailyRecordDate"] = _safe_daily_record_text(raw_state.get("dailyRecordDate"))
+    records = raw_state.get("dailyRecords")
+    state["dailyRecords"] = records if isinstance(records, dict) else {}
     return state
 
 
@@ -319,7 +327,8 @@ def _build_daily_record_insight_prompt(payload: DailyRecordInsightRequest) -> st
         "   - 可能的情绪线索与触发关系\n"
         "   - 一个可马上执行的小建议（10 分钟内可开始）\n"
         "   - 一句鼓励收尾\n"
-        "4. 不要使用 Markdown，不要编号，不要输出 JSON。\n\n"
+        "4. 不要使用 Markdown，不要编号，不要输出 JSON。\n"
+        "5. 最后补充一句最贴合的名人名言。\n\n"
         f"用户记录（JSON）：{json.dumps(normalized_payload, ensure_ascii=False)}"
     )
 
@@ -332,7 +341,6 @@ def _build_daily_record_insight_fallback(payload: DailyRecordInsightRequest) -> 
     summary = _safe_daily_record_text((payload.status or {}).get("summary"))
     happened = _safe_daily_record_text((payload.journal or {}).get("happened"))
     thoughts = _safe_daily_record_text((payload.journal or {}).get("thoughts"))
-    tomorrow = _safe_daily_record_text((payload.review or {}).get("tomorrow"))
 
     opening = (
         f"今天你的整体状态更像是在「{mood}」与「继续前进」之间寻找平衡。"
@@ -348,11 +356,17 @@ def _build_daily_record_insight_fallback(payload: DailyRecordInsightRequest) -> 
         clues += f"你脑海里的感受是：{thoughts}。"
 
     action = "可以先做一个 10 分钟的小动作：停下手头事情，做 2 分钟深呼吸，再用 8 分钟写下“我此刻最在意的一件事 + 下一步最小动作”。"
-    if tomorrow:
-        action += f"你也可以把明天最重要的一件事先写在醒目的位置：{tomorrow}。"
 
     closing = "你已经在认真照看自己了。成长并不要求你每天都完美，只需要你今天比昨天更诚实一点、更温柔一点。"
-    return "\n\n".join([opening, clues, action, closing])
+    mood_context = f"{mood} {energy} {focus} {summary} {thoughts}".strip()
+    # 兜底时根据情绪语义给出更贴合的名言，确保输出风格与主提示词保持一致。
+    if any(keyword in mood_context for keyword in ["焦虑", "紧张", "不安", "压力"]):
+        quote = "最后送你一句：\"我们无法改变风向，但可以调整风帆。\"——亚里士多德"
+    elif any(keyword in mood_context for keyword in ["疲惫", "低落", "失落", "沮丧"]):
+        quote = "最后送你一句：\"真正的英雄主义，是在看清生活的真相后依然热爱生活。\"——罗曼·罗兰"
+    else:
+        quote = "最后送你一句：\"道阻且长，行则将至。\"——《荀子》"
+    return "\n\n".join([opening, clues, action, closing, quote])
 
 
 def _normalize_ai_template_draft(raw: Any, *, fallback: dict[str, Any]) -> dict[str, Any]:
@@ -1042,6 +1056,34 @@ def save_task_center_state(
     )
     logger.info("保存任务中心状态：请求ID：%s 用户：%s", _request_id(request), user.id)
     return TaskCenterStateResponse(state=saved.state, updated_at=saved.updated_at)
+
+
+@router.get("/daily-record/state", response_model=DailyRecordStateResponse)
+def get_daily_record_state(
+    request: Request,
+    service: ReadingService = Depends(get_service),
+    user: UserRecord = Depends(require_current_user),
+) -> DailyRecordStateResponse:
+    record = service.chat_repository.get_daily_record_state(user_id=user.id)
+    if record is None:
+        return DailyRecordStateResponse(state={}, updated_at=None)
+    return DailyRecordStateResponse(state=record.state, updated_at=record.updated_at)
+
+
+@router.put("/daily-record/state", response_model=DailyRecordStateResponse)
+def save_daily_record_state(
+    payload: DailyRecordStateUpdateRequest,
+    request: Request,
+    service: ReadingService = Depends(get_service),
+    user: UserRecord = Depends(require_current_user),
+) -> DailyRecordStateResponse:
+    normalized_state = _normalize_daily_record_state(payload.state)
+    saved = service.chat_repository.upsert_daily_record_state(
+        user_id=user.id,
+        state=normalized_state,
+    )
+    logger.info("保存每日记录状态：请求ID：%s 用户：%s", _request_id(request), user.id)
+    return DailyRecordStateResponse(state=saved.state, updated_at=saved.updated_at)
 
 
 @router.post("/daily-record/insight", response_model=DailyRecordInsightResponse)

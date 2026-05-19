@@ -305,7 +305,10 @@ def test_frontend_login_page_and_assets() -> None:
     assert 'id="daily-record-journal-thoughts"' in daily_record_page.text
     assert 'id="daily-record-ai-generate-btn"' in daily_record_page.text
     assert 'id="daily-record-ai-insight-output"' in daily_record_page.text
-    assert 'id="daily-record-review-tomorrow"' in daily_record_page.text
+    assert 'id="daily-record-review-good"' not in daily_record_page.text
+    assert 'id="daily-record-review-improve"' not in daily_record_page.text
+    assert 'id="daily-record-review-quote"' not in daily_record_page.text
+    assert 'id="daily-record-review-tomorrow"' not in daily_record_page.text
     assert 'id="daily-record-help-modal"' in daily_record_page.text
     assert 'id="daily-record-user-menu-panel"' in daily_record_page.text
     assert 'data-user-card-settings' in daily_record_page.text
@@ -420,7 +423,7 @@ def test_frontend_login_page_and_assets() -> None:
 
     daily_record_script = client.get("/assets/daily-record.js")
     assert daily_record_script.status_code == 200
-    assert 'const TASKS_STATE_ENDPOINT = "/tasks/state"' in daily_record_script.text
+    assert 'const DAILY_RECORD_STATE_ENDPOINT = "/daily-record/state"' in daily_record_script.text
     assert 'const DAILY_RECORD_INSIGHT_ENDPOINT = "/daily-record/insight"' in daily_record_script.text
     assert "function renderCalendar()" in daily_record_script.text
     assert "function generateAiInsight()" in daily_record_script.text
@@ -462,12 +465,17 @@ def test_frontend_login_page_and_assets() -> None:
     assert "/help/assets/images/user-manual/manual-flow-overview.png" in help_html.text
     assert "/help/assets/images/user-manual/tasks-today.png" in help_html.text
     assert "/help/assets/images/user-manual/tasks-plan-ai-create.png" in help_html.text
+    assert "/help/assets/images/user-manual/daily-record.png" in help_html.text
     assert "```mermaid" not in help_html.text
     assert "图书馆" in help_html.text
 
     help_image = client.get("/help/assets/images/user-manual/login.png")
     assert help_image.status_code == 200
     assert help_image.headers["content-type"].startswith("image/png")
+
+    daily_record_help_image = client.get("/help/assets/images/user-manual/daily-record.png")
+    assert daily_record_help_image.status_code == 200
+    assert daily_record_help_image.headers["content-type"].startswith("image/png")
 
     styles = client.get("/assets/styles.css")
     assert styles.status_code == 200

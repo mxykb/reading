@@ -231,15 +231,17 @@ def test_tasks_state_roundtrip_keeps_contract_and_splits_plan_storage() -> None:
     assert state["plans"][0]["id"] == "plan-1"
     assert state["plans"][0]["progressByDate"]["2026-05-14"] == "done"
 
-    # 计划相关数据已经拆分到独立结构，state_json 只保留界面状态字段。
+    # 任务/每日记录已拆分到独立结构，state_json 只保留任务中心界面状态字段。
     ui_state = chat_repo._task_center_states["default-user"].state
     assert "templates" not in ui_state
     assert "plans" not in ui_state
-    assert ui_state["dailyRecordDate"] == "2026-05-14"
-    assert "2026-05-14" in ui_state["dailyRecords"]
+    assert "dailyRecordDate" not in ui_state
+    assert "dailyRecords" not in ui_state
     assert chat_repo._task_templates["default-user"]["tpl-1"]["title"] == "深度阅读"
     assert chat_repo._task_plans["default-user"]["plan-1"]["title"] == "今晚阅读"
     assert chat_repo._task_plan_progress["default-user"][("plan-1", "2026-05-14")] == "done"
+    assert chat_repo._daily_record_selected_date.get("default-user", "") == ""
+    assert chat_repo._daily_records.get("default-user", {}) == {}
 
     load_resp = client.get("/tasks/state")
     assert load_resp.status_code == 200
@@ -247,11 +249,68 @@ def test_tasks_state_roundtrip_keeps_contract_and_splits_plan_storage() -> None:
     assert loaded["view"] == "plans"
     assert loaded["selectedPlanIds"] == ["plan-1"]
     assert loaded["calendarDrawerSort"] == "priority-asc"
-    assert loaded["dailyRecordDate"] == "2026-05-14"
-    assert loaded["dailyRecords"]["2026-05-14"]["status"]["mood"] == "平静"
+    assert "dailyRecordDate" not in loaded
+    assert "dailyRecords" not in loaded
     assert loaded["plans"][0]["progressByDate"]["2026-05-14"] == "done"
     assert loaded["plans"][0]["startAt"].startswith("2026-05-14T12:00:00")
     assert not loaded["plans"][0]["startAt"].endswith("Z")
+
+
+def test_daily_record_state_roundtrip_is_decoupled_from_tasks_state() -> None:
+    chat_repo = InMemoryChatRepository()
+    app = create_app(
+        service=ReadingService(
+            llm=MockReadingCoachLLM(),
+            chat_repository=chat_repo,
+            default_user_id="default-user",
+        ),
+        auth_enabled=False,
+    )
+    client = TestClient(app)
+
+    daily_payload = {
+        "dailyRecordDate": "2026-05-14",
+        "dailyRecords": {
+            "2026-05-14": {
+                "status": {
+                    "mood": "平静",
+                    "energy": "尚可",
+                    "focus": "较专注",
+                    "completion": "还不错",
+                    "summary": "节奏稳定，有一点小疲惫。",
+                },
+                "journal": {"happened": "今天把一本书看完了。", "thoughts": "完成一件小事后，情绪明显更稳。"},
+                "insight": {"content": "你今天有稳定推进，继续保持。", "updated_at": "2026-05-14T12:30:00Z", "prompt_version": "v1"},
+            }
+        },
+    }
+    save_daily_resp = client.put("/daily-record/state", json={"state": daily_payload})
+    assert save_daily_resp.status_code == 200
+    saved_daily_state = save_daily_resp.json()["state"]
+    assert saved_daily_state["dailyRecordDate"] == "2026-05-14"
+    assert saved_daily_state["dailyRecords"]["2026-05-14"]["status"]["mood"] == "平静"
+    assert chat_repo._daily_record_selected_date["default-user"] == "2026-05-14"
+    assert chat_repo._daily_records["default-user"]["2026-05-14"]["status"]["mood"] == "平静"
+
+    task_save_resp = client.put(
+        "/tasks/state",
+        json={
+            "state": {
+                "view": "plans",
+                "templates": [],
+                "plans": [],
+            }
+        },
+    )
+    assert task_save_resp.status_code == 200
+    assert "dailyRecordDate" not in task_save_resp.json()["state"]
+    assert "dailyRecords" not in task_save_resp.json()["state"]
+
+    load_daily_resp = client.get("/daily-record/state")
+    assert load_daily_resp.status_code == 200
+    loaded_daily_state = load_daily_resp.json()["state"]
+    assert loaded_daily_state["dailyRecordDate"] == "2026-05-14"
+    assert loaded_daily_state["dailyRecords"]["2026-05-14"]["status"]["mood"] == "平静"
 
 
 def test_tasks_goal_plan_normalizes_to_zero_duration_and_two_state_progress() -> None:

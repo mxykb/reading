@@ -62,6 +62,48 @@
 
 ## 处理记录
 
+### 2026-05-19 - 每日记录改为关系表持久化并按用户隔离
+
+- 分支：`main`
+- 请求：用户反馈“今日总览没有保存”，要求每日记录整块能力持久化且不要再保存 JSON，改为合理数据库表并保证用户隔离。
+- 背景：`daily-record` 页面此前通过 `/tasks/state` 回写 `dailyRecordDate/dailyRecords` 到 `user_task_center_states.state_json`；这会导致每日记录内容仍是 JSON 形态，不符合“结构化入库”要求。
+- 改动：
+  - `src/app/persistence/chat_repository.py`
+    - 新增每日记录结构化归一化与提取逻辑（日期键、状态总览、手记、AI见解字段）。
+    - InMemory 仓储新增独立存储结构：`_daily_record_selected_date` 与 `_daily_records`，不再把每日记录内容放进 `_task_center_states.state`。
+    - MySQL 仓储新增建表：
+      - `user_daily_record_preferences`（保存当前选中日期）
+      - `user_daily_records`（按 `user_id + day_key` 保存状态总览、手记、AI见解）
+    - `get_task_center_state` 改为优先从上述关系表读取每日记录，并保留旧 JSON 字段兜底迁移。
+    - `upsert_task_center_state` 改为在收到每日记录字段时写入新表；`state_json` 仅保留任务中心 UI 状态与任务相关字段。
+  - `src/app/api/routes.py`
+    - 调整 `_normalize_task_center_state`，避免在请求未携带 `dailyRecords` 时强制置空，降低无关保存误清空风险。
+  - 测试：
+    - `tests/test_api.py` 更新断言：确认每日记录已从任务中心 UI JSON 拆出，并落到独立仓储结构。
+- 验证：
+  - `python -m py_compile src/app/persistence/chat_repository.py src/app/api/routes.py tests/test_api.py`
+  - `node --check src/app/web/assets/daily-record.js`
+  - `uv run --no-sync pytest -q tests/test_api.py::test_tasks_state_roundtrip_keeps_contract_and_splits_plan_storage tests/test_api.py::test_daily_record_insight_endpoint_returns_text_and_metadata tests/test_frontend.py::test_frontend_login_page_and_assets`
+  - 结果：`3 passed`（warnings 为仓库既有 LangGraph typing warning）。
+- 后续：当前 API 契约仍保持 `/tasks/state` 返回 `dailyRecordDate/dailyRecords`，但其后端来源已切到关系表；后续若需要可再拆出专用 `/daily-record/state` 接口，进一步减少任务中心接口负担。
+
+### 2026-05-19 - 每日记录移除复盘三块并增强 AI 见解提示词
+
+- 分支：`main`
+- 请求：去掉每日记录中的“今天完成得好的部分”“今天没处理好的部分”“一句收尾”三个区块，并在 AI 见解提示词中追加“最后补充一句最贴合的名人名言”。
+- 背景：独立 `daily-record` 页面已上线，但复盘区块仍保留三个输入模块；AI 提示词此前未强制输出名人名言收尾。
+- 改动：
+  - `src/app/web/daily-record.html` 删除上述三个复盘卡片区块。
+  - `src/app/web/assets/daily-record.js` 清理对应 DOM 引用与事件同步逻辑；每日记录结构不再写入/读取 `review` 字段，AI 请求载荷不再传 `review`。
+  - `src/app/api/routes.py` 更新 `_build_daily_record_insight_prompt`，新增要求“最后补充一句最贴合的名人名言”；并在 `_build_daily_record_insight_fallback` 中按情绪语义追加名言兜底，保证模型失败时仍符合新输出要求。
+  - `tests/test_frontend.py` 更新每日记录页面断言，改为校验上述四个复盘输入 ID 不再出现。
+- 验证：
+  - `node --check src/app/web/assets/daily-record.js`
+  - `python -m py_compile src/app/api/routes.py tests/test_frontend.py`
+  - `uv run --no-sync pytest -q tests/test_frontend.py::test_frontend_login_page_and_assets tests/test_api.py::test_daily_record_insight_endpoint_returns_text_and_metadata`
+  - 结果：`2 passed`（warnings 为仓库既有 LangGraph typing warning）。
+- 后续：当前仅移除这三块复盘内容与对应请求字段；如后续要把“每日复盘”整体改为新结构，可在此基础上新增新的轻量复盘卡片。
+
 ### 2026-05-19 - 每日记录独立页面改造与 AI 见解落地
 
 - 分支：`codex/daily-record-standalone-ai-insight`
@@ -675,3 +717,42 @@
 - 验证：通过本地浏览器自动化截图后人工核对图片内容；运行 `uv run --no-sync pytest -q tests/test_frontend.py`，结果通过。
 - 后续：当前两张流程图已改为静态图方案，若后续需要中文矢量流程图，可追加离线字体和固定渲染脚本，避免环境编码差异导致再次出现乱码。
 
+
+### 2026-05-19 - 用户手册补充每日记录截图
+
+- 分支：`main`
+- 请求：将“每日记录”功能补充到用户手册，并在手册中加入对应截图展示。
+- 背景：`docs/user-manual.md` 已新增“8. 每日记录”章节并引用 `./images/user-manual/daily-record.png`，但图片文件与帮助页资源断言尚未补齐。
+- 改动：复制 `runtime/daily-record-stitch.png` 到 `docs/images/user-manual/daily-record.png`；更新 `tests/test_frontend.py`，新增帮助页 HTML 对 `/help/assets/images/user-manual/daily-record.png` 的断言，并新增该图片资源可访问断言。
+- 验证：执行 `uv run --no-sync pytest -q tests/test_frontend.py::test_frontend_login_page_and_assets`，结果 `1 passed`（warnings 为仓库既有 LangGraph typing warning）。
+- 后续：若后续替换为新的每日记录设计截图，仅需替换 `docs/images/user-manual/daily-record.png` 并保留同一路径即可。
+
+### 2026-05-19 - 每日记录与任务中心接口彻底解耦
+
+- 分支：`main`
+- 请求：用户要求“日常记录要彻底和任务中心接口解耦”。
+- 背景：`daily-record` 页面此前通过 `/tasks/state` 持久化，`/tasks/state` 也会返回 `dailyRecordDate/dailyRecords`，导致接口层面仍耦合。
+- 改动：
+  - `src/app/api/schemas.py` 新增 `DailyRecordStateResponse` 与 `DailyRecordStateUpdateRequest`。
+  - `src/app/api/routes.py`：
+    - `/_normalize_task_center_state` 移除 `dailyRecordDate/dailyRecords` 白名单；
+    - 新增 `/_normalize_daily_record_state`；
+    - 新增 `GET /daily-record/state` 与 `PUT /daily-record/state`；
+    - 保留 `POST /daily-record/insight` 不变。
+  - `src/app/persistence/chat_repository.py`：
+    - 新增 `DailyRecordStateRecord`、仓储协议方法 `get_daily_record_state/upsert_daily_record_state`；
+    - InMemory 与 MySQL 仓储分别实现每日记录专用读写；
+    - `get_task_center_state/upsert_task_center_state` 去除每日记录读写路径，任务中心状态只保留任务相关字段。
+  - `src/app/web/assets/daily-record.js` 改为仅调用 `DAILY_RECORD_STATE_ENDPOINT=/daily-record/state`，不再访问 `/tasks/state`。
+  - `src/app/web/assets/tasks.js` 保存任务中心状态时不再携带 `dailyRecordDate/dailyRecords`。
+  - `tests/test_api.py`：
+    - 更新任务状态回归断言，确认 `/tasks/state` 不再返回每日记录字段；
+    - 新增 `test_daily_record_state_roundtrip_is_decoupled_from_tasks_state` 覆盖新接口和隔离行为。
+  - `tests/test_frontend.py` 更新每日记录脚本契约断言为 `/daily-record/state`。
+- 验证：
+  - `python -m py_compile src/app/persistence/chat_repository.py src/app/api/routes.py src/app/api/schemas.py tests/test_api.py tests/test_frontend.py`
+  - `node --check src/app/web/assets/daily-record.js`
+  - `node --check src/app/web/assets/tasks.js`
+  - `uv run --no-sync pytest -q tests/test_api.py::test_tasks_state_roundtrip_keeps_contract_and_splits_plan_storage tests/test_api.py::test_daily_record_state_roundtrip_is_decoupled_from_tasks_state tests/test_api.py::test_daily_record_insight_endpoint_returns_text_and_metadata tests/test_frontend.py::test_frontend_login_page_and_assets`
+  - 结果：`4 passed`（warnings 为仓库既有 LangGraph typing warning）。
+- 后续：`tasks.js` 中仍保留了历史每日记录渲染函数（当前无 UI 入口、也不再参与任务中心接口持久化）；后续可独立清理这批遗留函数以进一步减小前端体积。

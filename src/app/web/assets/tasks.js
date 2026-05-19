@@ -1013,8 +1013,6 @@ function toPersistedState() {
     todaySort: state.todaySort,
     calendarDrawerSort: state.calendarDrawerSort,
     planKindFilter: state.planKindFilter,
-    dailyRecordDate: state.dailyRecordDate,
-    dailyRecords: state.dailyRecords,
     selectedDate: state.selectedDate,
     calendarYear: state.calendarYear,
     calendarMonth: state.calendarMonth,
@@ -1036,8 +1034,6 @@ function applyPersistedState(parsed) {
   state.todaySort = safeText(payload.todaySort, "time-asc");
   state.calendarDrawerSort = safeText(payload.calendarDrawerSort, "time-asc");
   state.planKindFilter = normalizePlanKind(payload.planKindFilter, "task");
-  state.dailyRecordDate = safeText(payload.dailyRecordDate, dateKey(new Date()));
-  state.dailyRecords = normalizeDailyRecordsMap(payload.dailyRecords);
   state.planSelectionMode = Boolean(payload.planSelectionMode);
   if (!Number.isInteger(state.calendarMonth) || state.calendarMonth < 0 || state.calendarMonth > 11) {
     state.calendarMonth = parseDateKey(state.selectedDate).getMonth();

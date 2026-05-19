@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from threading import RLock
@@ -126,6 +127,14 @@ class TaskCenterStateRecord:
     updated_at: datetime
 
 
+@dataclass(frozen=True)
+class DailyRecordStateRecord:
+    user_id: str
+    state: dict[str, Any]
+    created_at: datetime
+    updated_at: datetime
+
+
 class ChatRepository(Protocol):
     def get_default_user(self) -> UserRecord:
         ...
@@ -242,6 +251,17 @@ class ChatRepository(Protocol):
     ) -> TaskCenterStateRecord:
         ...
 
+    def get_daily_record_state(self, *, user_id: str) -> DailyRecordStateRecord | None:
+        ...
+
+    def upsert_daily_record_state(
+        self,
+        *,
+        user_id: str,
+        state: dict[str, Any],
+    ) -> DailyRecordStateRecord:
+        ...
+
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
@@ -251,13 +271,12 @@ _TASK_PRIORITY_VALUES = {"high", "medium", "low"}
 _TASK_CYCLE_VALUES = {"once", "daily", "weekly", "monthly"}
 _TASK_STATUS_VALUES = {"todo", "in_progress", "done"}
 _TASK_KIND_VALUES = {"task", "goal"}
+_DAY_KEY_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _TASK_CENTER_UI_STATE_KEYS = (
     "view",
     "todaySort",
     "calendarDrawerSort",
     "planKindFilter",
-    "dailyRecordDate",
-    "dailyRecords",
     "selectedDate",
     "calendarYear",
     "calendarMonth",
@@ -347,6 +366,73 @@ def _ensure_task_start_at(value: Any, fallback: datetime) -> str:
     return _format_local_wall_time(parsed)
 
 
+def _normalize_day_key(value: Any) -> str:
+    day_key = _safe_text(value, "")
+    if not day_key or not _DAY_KEY_PATTERN.fullmatch(day_key):
+        return ""
+    return day_key
+
+
+def _normalize_daily_record_entry(raw: Any, *, day_key: str) -> dict[str, Any] | None:
+    if not isinstance(raw, dict):
+        return None
+    status = raw.get("status") if isinstance(raw.get("status"), dict) else {}
+    journal = raw.get("journal") if isinstance(raw.get("journal"), dict) else {}
+    insight = raw.get("insight") if isinstance(raw.get("insight"), dict) else {}
+    legacy_emotion = raw.get("emotion") if isinstance(raw.get("emotion"), dict) else {}
+    content = _safe_text(
+        insight.get("content") if isinstance(insight, dict) else "",
+        "",
+    ) or _safe_text(insight.get("text") if isinstance(insight, dict) else "", "") or _safe_text(
+        legacy_emotion.get("ai_hint"), ""
+    )
+    updated_at = _safe_text(
+        insight.get("updated_at") if isinstance(insight, dict) else "",
+        "",
+    ) or _safe_text(insight.get("updatedAt") if isinstance(insight, dict) else "", "")
+    prompt_version = _safe_text(
+        insight.get("prompt_version") if isinstance(insight, dict) else "",
+        "",
+    ) or _safe_text(insight.get("promptVersion") if isinstance(insight, dict) else "", "")
+    return {
+        "date": day_key,
+        "status": {
+            "mood": _safe_text(status.get("mood"), ""),
+            "energy": _safe_text(status.get("energy"), ""),
+            "focus": _safe_text(status.get("focus"), ""),
+            "completion": _safe_text(status.get("completion"), ""),
+            "summary": _safe_text(status.get("summary"), ""),
+        },
+        "journal": {
+            "happened": _safe_text(journal.get("happened"), ""),
+            "thoughts": _safe_text(journal.get("thoughts"), ""),
+        },
+        "insight": {
+            "content": content,
+            "updated_at": updated_at,
+            "prompt_version": prompt_version,
+        },
+    }
+
+
+def _extract_daily_record_payload(raw_state: Any) -> tuple[bool, str, dict[str, dict[str, Any]]]:
+    payload = raw_state if isinstance(raw_state, dict) else {}
+    touched = "dailyRecordDate" in payload or "dailyRecords" in payload
+    selected_date = _normalize_day_key(payload.get("dailyRecordDate"))
+    records_payload = payload.get("dailyRecords")
+    normalized_records: dict[str, dict[str, Any]] = {}
+    if isinstance(records_payload, dict):
+        for day_key_raw, record_payload in records_payload.items():
+            day_key = _normalize_day_key(day_key_raw)
+            if not day_key:
+                continue
+            normalized = _normalize_daily_record_entry(record_payload, day_key=day_key)
+            if normalized is None:
+                continue
+            normalized_records[day_key] = normalized
+    return touched, selected_date, normalized_records
+
+
 def _normalize_task_template_payload(raw: Any, *, fallback_now: datetime) -> dict[str, Any] | None:
     if not isinstance(raw, dict):
         return None
@@ -432,11 +518,6 @@ def _normalize_task_center_payload(
             ui_state[key] = bool(payload.get(key))
         elif key == "planKindFilter":
             ui_state[key] = _normalize_task_kind(payload.get(key))
-        elif key == "dailyRecordDate":
-            ui_state[key] = _safe_text(payload.get(key), "")
-        elif key == "dailyRecords":
-            raw_records = payload.get(key)
-            ui_state[key] = raw_records if isinstance(raw_records, dict) else {}
         elif key in {"todaySort", "calendarDrawerSort"}:
             sort_value = _safe_text(payload.get(key), "time-asc")
             ui_state[key] = sort_value if sort_value in {"time-asc", "time-desc", "priority-desc", "priority-asc"} else "time-asc"
@@ -501,6 +582,10 @@ class InMemoryChatRepository(ChatRepository):
         self._task_templates: dict[str, dict[str, dict[str, Any]]] = {}
         self._task_plans: dict[str, dict[str, dict[str, Any]]] = {}
         self._task_plan_progress: dict[str, dict[tuple[str, str], str]] = {}
+        self._daily_record_selected_date: dict[str, str] = {}
+        self._daily_records: dict[str, dict[str, dict[str, Any]]] = {}
+        self._daily_record_created_at: dict[str, datetime] = {}
+        self._daily_record_updated_at: dict[str, datetime] = {}
         self._sessions: dict[str, ChatSessionRecord] = {}
         self._deleted_sessions: dict[str, datetime] = {}
         self._messages: dict[str, list[ChatMessageRecord]] = {}
@@ -755,6 +840,10 @@ class InMemoryChatRepository(ChatRepository):
             self._task_templates.pop(user_id, None)
             self._task_plans.pop(user_id, None)
             self._task_plan_progress.pop(user_id, None)
+            self._daily_record_selected_date.pop(user_id, None)
+            self._daily_records.pop(user_id, None)
+            self._daily_record_created_at.pop(user_id, None)
+            self._daily_record_updated_at.pop(user_id, None)
             for session_id, session in list(self._sessions.items()):
                 if session.user_id == user_id:
                     self._deleted_sessions[session_id] = utcnow()
@@ -821,6 +910,48 @@ class InMemoryChatRepository(ChatRepository):
         saved = self.get_task_center_state(user_id=user_id)
         if saved is None:
             raise ValueError("task center state not found after save")
+        return saved
+
+    def get_daily_record_state(self, *, user_id: str) -> DailyRecordStateRecord | None:
+        with self._lock:
+            selected_date = self._daily_record_selected_date.get(user_id, "")
+            records = copy.deepcopy(self._daily_records.get(user_id, {}))
+            if not selected_date and not records:
+                return None
+            state: dict[str, Any] = {}
+            if selected_date:
+                state["dailyRecordDate"] = selected_date
+            if records:
+                state["dailyRecords"] = records
+            created_at = self._daily_record_created_at.get(user_id) or utcnow()
+            updated_at = self._daily_record_updated_at.get(user_id) or created_at
+            return DailyRecordStateRecord(
+                user_id=user_id,
+                state=state,
+                created_at=created_at,
+                updated_at=updated_at,
+            )
+
+    def upsert_daily_record_state(
+        self,
+        *,
+        user_id: str,
+        state: dict[str, Any],
+    ) -> DailyRecordStateRecord:
+        _, selected_date, records = _extract_daily_record_payload(state)
+        with self._lock:
+            now = utcnow()
+            if selected_date:
+                self._daily_record_selected_date[user_id] = selected_date
+            else:
+                self._daily_record_selected_date.pop(user_id, None)
+            self._daily_records[user_id] = copy.deepcopy(records)
+            if user_id not in self._daily_record_created_at:
+                self._daily_record_created_at[user_id] = now
+            self._daily_record_updated_at[user_id] = now
+        saved = self.get_daily_record_state(user_id=user_id)
+        if saved is None:
+            return DailyRecordStateRecord(user_id=user_id, state={}, created_at=now, updated_at=now)
         return saved
 
     def list_admin_user_summaries(self) -> list[AdminUserSummaryRecord]:
@@ -1132,6 +1263,40 @@ class MySQLChatRepository(ChatRepository):
                               INDEX idx_user_task_plan_progress_day (user_id, day_key),
                               CONSTRAINT fk_user_task_plan_progress_user FOREIGN KEY (user_id) REFERENCES users(id),
                               CONSTRAINT fk_user_task_plan_progress_plan FOREIGN KEY (user_id, plan_id) REFERENCES user_task_plans(user_id, id) ON DELETE CASCADE
+                            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                            """
+                        )
+                        cursor.execute(
+                            """
+                            CREATE TABLE IF NOT EXISTS user_daily_record_preferences (
+                              user_id VARCHAR(64) PRIMARY KEY,
+                              selected_date VARCHAR(16) NOT NULL DEFAULT '',
+                              created_at DATETIME(6) NOT NULL,
+                              updated_at DATETIME(6) NOT NULL,
+                              CONSTRAINT fk_user_daily_record_preferences_user FOREIGN KEY (user_id) REFERENCES users(id)
+                            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                            """
+                        )
+                        cursor.execute(
+                            """
+                            CREATE TABLE IF NOT EXISTS user_daily_records (
+                              user_id VARCHAR(64) NOT NULL,
+                              day_key VARCHAR(16) NOT NULL,
+                              mood VARCHAR(64) NOT NULL DEFAULT '',
+                              energy VARCHAR(64) NOT NULL DEFAULT '',
+                              focus VARCHAR(64) NOT NULL DEFAULT '',
+                              completion VARCHAR(64) NOT NULL DEFAULT '',
+                              status_summary TEXT NULL,
+                              journal_happened MEDIUMTEXT NULL,
+                              journal_thoughts MEDIUMTEXT NULL,
+                              insight_content MEDIUMTEXT NULL,
+                              insight_updated_at DATETIME(6) NULL,
+                              insight_prompt_version VARCHAR(64) NULL,
+                              created_at DATETIME(6) NOT NULL,
+                              updated_at DATETIME(6) NOT NULL,
+                              PRIMARY KEY (user_id, day_key),
+                              INDEX idx_user_daily_records_user_updated (user_id, updated_at),
+                              CONSTRAINT fk_user_daily_records_user FOREIGN KEY (user_id) REFERENCES users(id)
                             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                             """
                         )
@@ -1893,10 +2058,6 @@ class MySQLChatRepository(ChatRepository):
             ui_state["planSelectionMode"] = bool(ui_state["planSelectionMode"])
         if "planKindFilter" in ui_state:
             ui_state["planKindFilter"] = _normalize_task_kind(ui_state["planKindFilter"])
-        if "dailyRecordDate" in ui_state:
-            ui_state["dailyRecordDate"] = _safe_text(ui_state["dailyRecordDate"], "")
-        if "dailyRecords" in ui_state and not isinstance(ui_state["dailyRecords"], dict):
-            ui_state["dailyRecords"] = {}
         if "todaySort" in ui_state and ui_state["todaySort"] not in {"time-asc", "time-desc", "priority-desc", "priority-asc"}:
             ui_state["todaySort"] = "time-asc"
         if "calendarDrawerSort" in ui_state and ui_state["calendarDrawerSort"] not in {"time-asc", "time-desc", "priority-desc", "priority-asc"}:
@@ -2140,6 +2301,204 @@ class MySQLChatRepository(ChatRepository):
         saved = self.get_task_center_state(user_id=user_id)
         if saved is None:
             raise ValueError("task center state not found after save")
+        return saved
+
+    def get_daily_record_state(self, *, user_id: str) -> DailyRecordStateRecord | None:
+        self._initialize()
+        raw_state_payload: dict[str, Any] = {}
+        with self._connect(database=self.database) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT state_json
+                    FROM user_task_center_states
+                    WHERE user_id = %s
+                    """,
+                    (user_id,),
+                )
+                state_row = cursor.fetchone()
+                cursor.execute(
+                    """
+                    SELECT user_id, selected_date, created_at, updated_at
+                    FROM user_daily_record_preferences
+                    WHERE user_id = %s
+                    """,
+                    (user_id,),
+                )
+                daily_preference_row = cursor.fetchone()
+                cursor.execute(
+                    """
+                    SELECT
+                      day_key,
+                      mood,
+                      energy,
+                      focus,
+                      completion,
+                      status_summary,
+                      journal_happened,
+                      journal_thoughts,
+                      insight_content,
+                      insight_updated_at,
+                      insight_prompt_version,
+                      created_at,
+                      updated_at
+                    FROM user_daily_records
+                    WHERE user_id = %s
+                    ORDER BY day_key ASC
+                    """,
+                    (user_id,),
+                )
+                daily_record_rows = cursor.fetchall()
+        if state_row:
+            try:
+                parsed_payload = json.loads(state_row.get("state_json") or "{}")
+            except json.JSONDecodeError:
+                logger.warning("每日记录 legacy JSON 解析失败，回退为空对象：用户：%s", user_id)
+                parsed_payload = {}
+            if isinstance(parsed_payload, dict):
+                raw_state_payload = parsed_payload
+
+        selected_daily_date = _normalize_day_key(daily_preference_row.get("selected_date") if daily_preference_row else "")
+        if not selected_daily_date:
+            selected_daily_date = _normalize_day_key(raw_state_payload.get("dailyRecordDate"))
+
+        daily_records_map: dict[str, dict[str, Any]] = {}
+        for row in daily_record_rows:
+            day_key = _normalize_day_key(row.get("day_key"))
+            if not day_key:
+                continue
+            insight_updated_at = self._as_aware(row.get("insight_updated_at"))
+            daily_records_map[day_key] = {
+                "date": day_key,
+                "status": {
+                    "mood": _safe_text(row.get("mood"), ""),
+                    "energy": _safe_text(row.get("energy"), ""),
+                    "focus": _safe_text(row.get("focus"), ""),
+                    "completion": _safe_text(row.get("completion"), ""),
+                    "summary": _safe_text(row.get("status_summary"), ""),
+                },
+                "journal": {
+                    "happened": _safe_text(row.get("journal_happened"), ""),
+                    "thoughts": _safe_text(row.get("journal_thoughts"), ""),
+                },
+                "insight": {
+                    "content": _safe_text(row.get("insight_content"), ""),
+                    "updated_at": _format_iso_utc(insight_updated_at) if insight_updated_at else "",
+                    "prompt_version": _safe_text(row.get("insight_prompt_version"), ""),
+                },
+            }
+
+        if not daily_records_map:
+            legacy_daily_records = raw_state_payload.get("dailyRecords")
+            if isinstance(legacy_daily_records, dict):
+                for day_key_raw, row_payload in legacy_daily_records.items():
+                    day_key = _normalize_day_key(day_key_raw)
+                    if not day_key:
+                        continue
+                    normalized_daily = _normalize_daily_record_entry(row_payload, day_key=day_key)
+                    if normalized_daily is not None:
+                        daily_records_map[day_key] = normalized_daily
+
+        if not selected_daily_date and not daily_records_map:
+            return None
+
+        state: dict[str, Any] = {}
+        if selected_daily_date:
+            state["dailyRecordDate"] = selected_daily_date
+        if daily_records_map:
+            state["dailyRecords"] = daily_records_map
+
+        now = utcnow()
+        created_candidates: list[datetime] = []
+        updated_candidates: list[datetime] = []
+        if daily_preference_row:
+            created_candidates.append(self._as_aware(daily_preference_row.get("created_at")) or now)
+            updated_candidates.append(self._as_aware(daily_preference_row.get("updated_at")) or now)
+        for row in daily_record_rows:
+            created_candidates.append(self._as_aware(row.get("created_at")) or now)
+            updated_candidates.append(self._as_aware(row.get("updated_at")) or now)
+        for row in daily_records_map.values():
+            insight_dt = _parse_iso_datetime((row.get("insight") or {}).get("updated_at")) if isinstance(row, dict) else None
+            if insight_dt:
+                updated_candidates.append(insight_dt)
+        created_at = min(created_candidates) if created_candidates else now
+        updated_at = max(updated_candidates) if updated_candidates else now
+        return DailyRecordStateRecord(
+            user_id=user_id,
+            state=state,
+            created_at=created_at,
+            updated_at=updated_at,
+        )
+
+    def upsert_daily_record_state(
+        self,
+        *,
+        user_id: str,
+        state: dict[str, Any],
+    ) -> DailyRecordStateRecord:
+        self._initialize()
+        _, daily_selected_date, daily_records = _extract_daily_record_payload(state)
+        now_aware = utcnow()
+        now = now_aware.replace(tzinfo=None)
+        with self._connect(database=self.database) as conn:
+            with conn.cursor() as cursor:
+                cursor.execute("DELETE FROM user_daily_records WHERE user_id = %s", (user_id,))
+                for day_key in sorted(daily_records.keys()):
+                    record = daily_records[day_key]
+                    status = record.get("status") if isinstance(record.get("status"), dict) else {}
+                    journal = record.get("journal") if isinstance(record.get("journal"), dict) else {}
+                    insight = record.get("insight") if isinstance(record.get("insight"), dict) else {}
+                    insight_updated_raw = _parse_iso_datetime(insight.get("updated_at") or insight.get("updatedAt"))
+                    insight_updated_at = self._as_naive_utc(insight_updated_raw, now_aware) if insight_updated_raw else None
+                    cursor.execute(
+                        """
+                        INSERT INTO user_daily_records (
+                          user_id,
+                          day_key,
+                          mood,
+                          energy,
+                          focus,
+                          completion,
+                          status_summary,
+                          journal_happened,
+                          journal_thoughts,
+                          insight_content,
+                          insight_updated_at,
+                          insight_prompt_version,
+                          created_at,
+                          updated_at
+                        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                        """,
+                        (
+                            user_id,
+                            day_key,
+                            _safe_text(status.get("mood"), ""),
+                            _safe_text(status.get("energy"), ""),
+                            _safe_text(status.get("focus"), ""),
+                            _safe_text(status.get("completion"), ""),
+                            _safe_text(status.get("summary"), ""),
+                            _safe_text(journal.get("happened"), ""),
+                            _safe_text(journal.get("thoughts"), ""),
+                            _safe_text(insight.get("content"), ""),
+                            insight_updated_at,
+                            _safe_text(insight.get("prompt_version") or insight.get("promptVersion"), ""),
+                            now,
+                            now,
+                        ),
+                    )
+                cursor.execute(
+                    """
+                    INSERT INTO user_daily_record_preferences (user_id, selected_date, created_at, updated_at)
+                    VALUES (%s, %s, %s, %s)
+                    ON DUPLICATE KEY UPDATE
+                      selected_date = VALUES(selected_date),
+                      updated_at = VALUES(updated_at)
+                    """,
+                    (user_id, daily_selected_date, now, now),
+                )
+        saved = self.get_daily_record_state(user_id=user_id)
+        if saved is None:
+            return DailyRecordStateRecord(user_id=user_id, state={}, created_at=now_aware, updated_at=now_aware)
         return saved
 
     def list_admin_user_summaries(self) -> list[AdminUserSummaryRecord]:

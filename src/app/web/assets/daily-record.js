@@ -1,5 +1,5 @@
 const HELP_MANUAL_ENDPOINT = "/help/user-manual";
-const TASKS_STATE_ENDPOINT = "/tasks/state";
+const DAILY_RECORD_STATE_ENDPOINT = "/daily-record/state";
 const DAILY_RECORD_INSIGHT_ENDPOINT = "/daily-record/insight";
 const DEFAULT_TIMEOUT_MS = 30000;
 const STATUS_NOTICE_MS = 2200;
@@ -35,11 +35,6 @@ const summaryInput = document.getElementById("daily-record-status-summary");
 
 const happenedInput = document.getElementById("daily-record-journal-happened");
 const thoughtsInput = document.getElementById("daily-record-journal-thoughts");
-
-const reviewGoodInput = document.getElementById("daily-record-review-good");
-const reviewImproveInput = document.getElementById("daily-record-review-improve");
-const reviewQuoteInput = document.getElementById("daily-record-review-quote");
-const reviewTomorrowInput = document.getElementById("daily-record-review-tomorrow");
 
 const aiGenerateBtn = document.getElementById("daily-record-ai-generate-btn");
 const aiInsightOutput = document.getElementById("daily-record-ai-insight-output");
@@ -151,12 +146,6 @@ function createDefaultDailyRecord(day) {
       happened: "",
       thoughts: "",
     },
-    review: {
-      good: "",
-      improve: "",
-      quote: "",
-      tomorrow: "",
-    },
     insight: {
       content: "",
       updated_at: "",
@@ -169,7 +158,6 @@ function normalizeDailyRecord(rawRecord, day) {
   const record = rawRecord && typeof rawRecord === "object" ? rawRecord : {};
   const status = record.status && typeof record.status === "object" ? record.status : {};
   const journal = record.journal && typeof record.journal === "object" ? record.journal : {};
-  const review = record.review && typeof record.review === "object" ? record.review : {};
   const insight = record.insight && typeof record.insight === "object" ? record.insight : {};
   const emotion = record.emotion && typeof record.emotion === "object" ? record.emotion : {};
   return {
@@ -184,12 +172,6 @@ function normalizeDailyRecord(rawRecord, day) {
     journal: {
       happened: safeText(journal.happened, ""),
       thoughts: safeText(journal.thoughts, ""),
-    },
-    review: {
-      good: safeText(review.good, ""),
-      improve: safeText(review.improve, ""),
-      quote: safeText(review.quote, ""),
-      tomorrow: safeText(review.tomorrow, ""),
     },
     insight: {
       content: safeText(insight.content || insight.text || emotion.ai_hint || emotion.aiHint, ""),
@@ -226,12 +208,10 @@ function recordHasContent(record) {
   }
   const status = record.status || {};
   const journal = record.journal || {};
-  const review = record.review || {};
   const insight = record.insight || {};
   return (
     [status.mood, status.energy, status.focus, status.completion, status.summary].some((value) => safeText(value, "")) ||
     [journal.happened, journal.thoughts].some((value) => safeText(value, "")) ||
-    [review.good, review.improve, review.quote, review.tomorrow].some((value) => safeText(value, "")) ||
     Boolean(safeText(insight.content, ""))
   );
 }
@@ -312,11 +292,6 @@ function renderRecordFields() {
   if (happenedInput) happenedInput.value = safeText(record.journal.happened, "");
   if (thoughtsInput) thoughtsInput.value = safeText(record.journal.thoughts, "");
 
-  if (reviewGoodInput) reviewGoodInput.value = safeText(record.review.good, "");
-  if (reviewImproveInput) reviewImproveInput.value = safeText(record.review.improve, "");
-  if (reviewQuoteInput) reviewQuoteInput.value = safeText(record.review.quote, "");
-  if (reviewTomorrowInput) reviewTomorrowInput.value = safeText(record.review.tomorrow, "");
-
   renderInsight(record);
 }
 
@@ -382,7 +357,7 @@ async function fetchWithTimeout(path, options = {}, timeoutMs = DEFAULT_TIMEOUT_
 
 async function loadState() {
   try {
-    const response = await fetchWithTimeout(TASKS_STATE_ENDPOINT, {credentials: "same-origin"});
+    const response = await fetchWithTimeout(DAILY_RECORD_STATE_ENDPOINT, {credentials: "same-origin"});
     if (response.status === 401) {
       window.location.href = "/login";
       return;
@@ -400,7 +375,7 @@ async function loadState() {
 
 async function persistState() {
   const response = await fetchWithTimeout(
-    TASKS_STATE_ENDPOINT,
+    DAILY_RECORD_STATE_ENDPOINT,
     {
       method: "PUT",
       credentials: "same-origin",
@@ -462,16 +437,6 @@ function syncJournalFields() {
   renderCalendar();
 }
 
-function syncReviewFields() {
-  const record = ensureDailyRecord(state.dailyRecordDate);
-  record.review.good = safeText(reviewGoodInput?.value, "");
-  record.review.improve = safeText(reviewImproveInput?.value, "");
-  record.review.quote = safeText(reviewQuoteInput?.value, "");
-  record.review.tomorrow = safeText(reviewTomorrowInput?.value, "");
-  queueStateSave();
-  renderCalendar();
-}
-
 function collectInsightPayload(record) {
   return {
     date: state.dailyRecordDate,
@@ -485,12 +450,6 @@ function collectInsightPayload(record) {
     journal: {
       happened: safeText(record.journal.happened, ""),
       thoughts: safeText(record.journal.thoughts, ""),
-    },
-    review: {
-      good: safeText(record.review.good, ""),
-      improve: safeText(record.review.improve, ""),
-      quote: safeText(record.review.quote, ""),
-      tomorrow: safeText(record.review.tomorrow, ""),
     },
   };
 }
@@ -694,13 +653,6 @@ function wireEvents() {
       return;
     }
     node.addEventListener("input", syncJournalFields);
-  });
-
-  [reviewGoodInput, reviewImproveInput, reviewQuoteInput, reviewTomorrowInput].forEach((node) => {
-    if (!node) {
-      return;
-    }
-    node.addEventListener("input", syncReviewFields);
   });
 
   if (aiGenerateBtn) {
