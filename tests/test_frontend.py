@@ -235,13 +235,21 @@ def test_frontend_login_page_and_assets() -> None:
     assert 'id="task-view-calendar-btn"' in tasks_page.text
     assert 'id="task-view-templates-btn"' in tasks_page.text
     assert 'id="task-view-plans-btn"' in tasks_page.text
+    assert 'id="task-view-daily-record-btn"' in tasks_page.text
     assert 'id="task-view-stats-btn"' in tasks_page.text
     assert 'id="tasks-today-list"' in tasks_page.text
     assert 'id="tasks-calendar-grid"' in tasks_page.text
     assert 'id="tasks-template-list"' in tasks_page.text
     assert 'id="tasks-plan-list"' in tasks_page.text
+    assert 'id="tasks-view-daily-record"' in tasks_page.text
+    assert 'id="tasks-daily-date-picker"' in tasks_page.text
+    assert 'id="tasks-daily-action-list"' in tasks_page.text
+    assert 'id="tasks-daily-events-text"' in tasks_page.text
+    assert 'id="tasks-daily-main-emotion"' in tasks_page.text
+    assert 'id="tasks-daily-review-tomorrow"' in tasks_page.text
     assert 'id="tasks-priority-bars"' in tasks_page.text
-    assert 'id="tasks-stats-line-chart"' in tasks_page.text
+    assert 'id="tasks-stats-time-line-chart"' in tasks_page.text
+    assert 'id="tasks-stats-count-line-chart"' in tasks_page.text
     assert 'id="tasks-stats-completion-pie-chart"' in tasks_page.text
     assert 'id="tasks-stats-tag-pie-chart"' in tasks_page.text
     assert 'id="tasks-today-sort"' in tasks_page.text
@@ -267,6 +275,7 @@ def test_frontend_login_page_and_assets() -> None:
     assert 'id="tasks-ai-task-list"' in tasks_page.text
     assert 'id="tasks-template-icon-picker"' in tasks_page.text
     assert 'id="tasks-plan-batch-delete-btn"' in tasks_page.text
+    assert 'id="tasks-goal-create-btn"' in tasks_page.text
     assert 'id="tasks-help-modal"' in tasks_page.text
     assert 'id="tasks-user-menu-panel"' in tasks_page.text
     assert 'data-user-card-settings' in tasks_page.text
@@ -360,8 +369,10 @@ def test_frontend_login_page_and_assets() -> None:
     assert 'openDrawer("calendar")' in tasks_script.text
     assert "function renderCalendar()" in tasks_script.text
     assert "function openTemplateDrawer(templateId = \"\")" in tasks_script.text
-    assert "function openPlanDrawer(planId = \"\")" in tasks_script.text
+    assert "function openPlanDrawer(planId = \"\", preferredKind = \"\")" in tasks_script.text
     assert "planKindFilter" in tasks_script.text
+    assert "dailyRecordDate" in tasks_script.text
+    assert "function renderDailyRecordView()" in tasks_script.text
     assert "function renderPlanKindSwitch()" in tasks_script.text
     assert "function openAiDrawer(forceReset = false)" in tasks_script.text
     assert "function handleAiGenerate()" in tasks_script.text

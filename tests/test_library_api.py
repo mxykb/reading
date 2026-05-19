@@ -341,6 +341,39 @@ def test_library_persists_reading_progress_across_requests(tmp_path: Path) -> No
     assert detail_payload["font_scale"] == 1.4
 
 
+def test_library_reading_state_endpoint_updates_cached_page_position(tmp_path: Path) -> None:
+    client = _build_client(tmp_path)
+    epub_bytes = _build_epub_bytes(
+        title="Reading State Endpoint",
+        author="Tester",
+        chapters=["Cache window page test. " * 1200, "Second long chapter. " * 1200],
+    )
+    upload = client.post(
+        "/library/books/upload",
+        files={"file": ("reading-state.epub", epub_bytes, "application/epub+zip")},
+    )
+    assert upload.status_code == 200, upload.text
+    book = upload.json()
+
+    first_window = client.get(
+        f"/library/books/{book['id']}/pages",
+        params={"current_page": 10, "window_size": 10, "font_scale": 1.0},
+    )
+    assert first_window.status_code == 200, first_window.text
+    assert first_window.json()["book"]["current_page"] == 10
+
+    update = client.put(
+        f"/library/books/{book['id']}/reading-state",
+        json={"current_page": 13, "font_scale": 1.0},
+    )
+    assert update.status_code == 200, update.text
+    assert update.json()["current_page"] == 13
+
+    detail = client.get(f"/library/books/{book['id']}")
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["current_page"] == 13
+
+
 def test_library_rejects_unsupported_format_and_invalid_page(tmp_path: Path) -> None:
     client = _build_client(tmp_path)
 

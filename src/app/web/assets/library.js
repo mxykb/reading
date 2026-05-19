@@ -44,6 +44,7 @@ const libraryPageJumpBtn = document.getElementById("library-page-jump-btn");
 
 const HELP_MANUAL_ENDPOINT = "/help/user-manual";
 const LIBRARY_BOOKS_ENDPOINT = "/library/books";
+const LIBRARY_READING_STATE_ENDPOINT_SUFFIX = "/reading-state";
 const LIBRARY_BATCH_DELETE_ENDPOINT = "/library/books/batch-delete";
 const LIBRARY_WINDOW_SIZE = 10;
 const DEFAULT_TIMEOUT_MS = 30000;
@@ -534,6 +535,7 @@ async function loadPageWindow(page, {force = false} = {}) {
   }
   if (!force && !shouldRefreshWindow(page)) {
     renderReader();
+    await persistReadingState(page);
     return;
   }
 
@@ -576,6 +578,41 @@ async function loadPageWindow(page, {force = false} = {}) {
     libraryState.pagesByNumber.set(Number(item.page_number), item);
   });
   renderAll();
+}
+
+async function persistReadingState(page) {
+  const book = getSelectedBook();
+  if (!book) {
+    return;
+  }
+  try {
+    const response = await fetchWithTimeout(
+      `${LIBRARY_BOOKS_ENDPOINT}/${encodeURIComponent(book.id)}${LIBRARY_READING_STATE_ENDPOINT_SUFFIX}`,
+      {
+        method: "PUT",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          current_page: page,
+          font_scale: libraryState.fontScale,
+        }),
+      },
+      15000,
+    );
+    if (response.status === 401) {
+      window.location.href = "/login";
+      return;
+    }
+    if (!response.ok) {
+      throw new Error("保存阅读进度失败");
+    }
+    const payload = await response.json();
+    const merged = mergeBookIntoState(payload.book || payload);
+    if (merged && libraryState.selectedBookId === merged.id) {
+      setSelectedBook(merged);
+    }
+  } catch (error) {
+    console.warn("persist reading state failed:", error);
+  }
 }
 
 async function openBook(bookId) {
@@ -738,6 +775,7 @@ async function changeFontScale(delta) {
     return;
   }
   renderReader();
+  await persistReadingState(libraryState.currentPage);
 }
 
 function toggleSelectionMode() {

@@ -62,6 +62,24 @@
 
 ## 处理记录
 
+### 2026-05-19 - 任务中心新增每日记录视图（daily-record）
+
+- 分支：`main`
+- 请求：在任务中心新增并列视图 `daily-record`，用于个人成长记录（今日状态、行动记录、日记、情绪线索、每日复盘），风格保持安静、温和、克制，并延续现有任务中心视觉语言。
+- 背景：任务中心当前已有 `today/calendar/templates/plans/stats` 五个视图，`/tasks/state` 采用前端整包保存语义并在后端对白名单字段做归一化；新增视图若不扩展白名单，数据会在保存时被丢弃。
+- 改动：`src/app/web/tasks.html` 新增 `task-view-daily-record-btn` 与完整 `tasks-view-daily-record` 区块（日期切换、状态概览、行动记录、日记、情绪线索、每日复盘）；`src/app/web/assets/tasks.js` 新增 `dailyRecordDate/dailyRecords` 状态结构、每日记录归一化逻辑、行动记录增删改与快速新增、情绪提示占位生成、渲染与持久化联动；`src/app/web/assets/styles.css` 新增每日记录模块样式（卡片布局、书写区留白、行动卡片、响应式）；`src/app/api/routes.py` 与 `src/app/persistence/chat_repository.py` 扩展 `/tasks/state` 白名单与归一化，支持 `dailyRecordDate/dailyRecords` 持久化；`tests/test_frontend.py` 与 `tests/test_api.py` 增加新视图静态契约与状态往返断言。
+- 验证：运行 `node --check src/app/web/assets/tasks.js`；运行 `python -m py_compile src/app/api/routes.py src/app/persistence/chat_repository.py tests/test_api.py tests/test_frontend.py`；运行 `uv run --no-sync pytest -q tests/test_frontend.py::test_frontend_login_page_and_assets tests/test_api.py::test_tasks_state_roundtrip_keeps_contract_and_splits_plan_storage tests/test_api.py::test_tasks_goal_plan_normalizes_to_zero_duration_and_two_state_progress`，结果 `3 passed`（warnings 为仓库既有 LangGraph typing warning）。
+- 后续：当前情绪提示为占位逻辑，后续可接入真实 AI 提示接口；行动记录已预留 `source_type/task_id`，下一步可与今日任务和任务计划做自动关联写入。
+
+### 2026-05-18 - 任务计划交互修正与图书馆页码回写（续）
+
+- 分支：`codex/library-position-and-goal-tasks`
+- 请求：继续修正任务中心与图书馆体验：计划栏新增“安排目标”独立按钮；任务/目标点击只做列表筛选不跳转；近七日完成曲线拆成时长/数量两图；修复图书馆在缓存窗口内翻页后进度未落库导致回退页码。
+- 背景：上一轮已引入目标任务类型与图书阅读状态字段，但用户继续反馈计划栏交互不符合预期、统计图维度混杂，以及“翻到第 13 页回来看仍是第 10 页”的缓存窗口场景。
+- 改动：`src/app/web/tasks.html` 新增 `tasks-goal-create-btn` 并将统计区改为 `tasks-stats-time-line-chart` + `tasks-stats-count-line-chart`；`src/app/web/assets/tasks.js` 将视图切换按钮选择器收窄为 `.tasks-view-switch[data-view]`（避免任务/目标筛选按钮触发视图跳转），补充目标创建按钮事件（`openPlanDrawer("", "goal")`），并拆分统计绘图函数为时长曲线与数量曲线；`src/app/web/assets/library.js` 新增 `persistReadingState()` 并在缓存命中翻页与 PDF 字号变化路径显式 `PUT /library/books/{id}/reading-state`；后端在 `src/app/api/schemas.py`、`src/app/api/routes.py`、`src/app/services/library_service.py` 新增阅读状态更新请求模型与接口，实现页码/字号显式落库；同步更新 `tests/test_frontend.py` 与 `tests/test_library_api.py` 回归断言。
+- 验证：运行 `uv run --no-sync pytest -q tests/test_frontend.py::test_frontend_login_page_and_assets tests/test_library_api.py::test_library_persists_reading_progress_across_requests tests/test_library_api.py::test_library_reading_state_endpoint_updates_cached_page_position tests/test_api.py::test_tasks_state_roundtrip_keeps_contract_and_splits_plan_storage tests/test_api.py::test_tasks_goal_plan_normalizes_to_zero_duration_and_two_state_progress`，结果 `5 passed`（warnings 为仓库既有 LangGraph typing warning）。
+- 后续：本轮主要修复交互与缓存内翻页回写，未新增 E2E 浏览器自动化场景；如仍出现个别书籍回页偏差，建议下一步增加“翻页-关闭-重开”前端端到端自动化用例覆盖。
+
 ### 2026-05-18 - 图书阅读进度持久化与目标任务类型
 
 - 分支：`codex/library-position-and-goal-tasks`

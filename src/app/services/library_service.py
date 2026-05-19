@@ -149,6 +149,33 @@ class LibraryService:
         )
         return updated, window
 
+    def update_reading_state(
+        self,
+        *,
+        user_id: str,
+        book_id: str,
+        current_page: int,
+        font_scale: float | None,
+    ) -> LibraryBook:
+        book = self.get_book(user_id=user_id, book_id=book_id)
+        scale = normalize_font_scale(font_scale)
+        if book.format == "pdf":
+            parsed_pdf = self._get_or_load_pdf(book=book)
+            total_pages = max(1, len(parsed_pdf.pages))
+        else:
+            parsed_epub = self._get_or_load_epub(book=book)
+            pages = self._get_or_build_epub_pages(book_id=book.id, parsed_book=parsed_epub, font_scale=scale)
+            total_pages = max(1, len(pages))
+        safe_current = max(1, int(current_page))
+        if safe_current > total_pages:
+            raise ValueError("page out of range")
+        return self._persist_reading_state(
+            book=book,
+            current_page=safe_current,
+            font_scale=scale,
+            total_pages=total_pages,
+        )
+
     def _persist_reading_state(
         self,
         *,

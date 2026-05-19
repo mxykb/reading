@@ -256,6 +256,8 @@ _TASK_CENTER_UI_STATE_KEYS = (
     "todaySort",
     "calendarDrawerSort",
     "planKindFilter",
+    "dailyRecordDate",
+    "dailyRecords",
     "selectedDate",
     "calendarYear",
     "calendarMonth",
@@ -430,6 +432,11 @@ def _normalize_task_center_payload(
             ui_state[key] = bool(payload.get(key))
         elif key == "planKindFilter":
             ui_state[key] = _normalize_task_kind(payload.get(key))
+        elif key == "dailyRecordDate":
+            ui_state[key] = _safe_text(payload.get(key), "")
+        elif key == "dailyRecords":
+            raw_records = payload.get(key)
+            ui_state[key] = raw_records if isinstance(raw_records, dict) else {}
         elif key in {"todaySort", "calendarDrawerSort"}:
             sort_value = _safe_text(payload.get(key), "time-asc")
             ui_state[key] = sort_value if sort_value in {"time-asc", "time-desc", "priority-desc", "priority-asc"} else "time-asc"
@@ -1886,6 +1893,10 @@ class MySQLChatRepository(ChatRepository):
             ui_state["planSelectionMode"] = bool(ui_state["planSelectionMode"])
         if "planKindFilter" in ui_state:
             ui_state["planKindFilter"] = _normalize_task_kind(ui_state["planKindFilter"])
+        if "dailyRecordDate" in ui_state:
+            ui_state["dailyRecordDate"] = _safe_text(ui_state["dailyRecordDate"], "")
+        if "dailyRecords" in ui_state and not isinstance(ui_state["dailyRecords"], dict):
+            ui_state["dailyRecords"] = {}
         if "todaySort" in ui_state and ui_state["todaySort"] not in {"time-asc", "time-desc", "priority-desc", "priority-asc"}:
             ui_state["todaySort"] = "time-asc"
         if "calendarDrawerSort" in ui_state and ui_state["calendarDrawerSort"] not in {"time-asc", "time-desc", "priority-desc", "priority-asc"}:

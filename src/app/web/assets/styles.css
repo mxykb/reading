@@ -3479,6 +3479,146 @@ body.tasks-page-body {
   min-width: 88px;
 }
 
+.tasks-daily-shell {
+  display: grid;
+  gap: 14px;
+}
+
+.tasks-daily-date-card {
+  padding: 0;
+}
+
+.tasks-daily-date-head {
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.tasks-daily-date-head .tasks-muted-line {
+  margin: 6px 0 0;
+}
+
+.tasks-daily-date-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tasks-daily-date-nav input[type="date"] {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--line) 84%, transparent);
+  background: color-mix(in srgb, var(--field-bg-strong) 92%, transparent);
+  color: var(--secondary-ink);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.tasks-daily-state-grid,
+.tasks-daily-review-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.tasks-daily-state-summary {
+  grid-column: 1 / -1;
+}
+
+.tasks-daily-quick-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: min(560px, 100%);
+}
+
+.tasks-daily-quick-add input {
+  flex: 1 1 auto;
+  min-height: 36px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--line) 84%, transparent);
+  background: color-mix(in srgb, var(--field-bg-strong) 92%, transparent);
+  padding: 0 14px;
+}
+
+.tasks-daily-action-layout {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.95fr) minmax(0, 1.05fr);
+  gap: 12px;
+}
+
+.tasks-daily-action-form {
+  align-self: start;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+  background: color-mix(in srgb, var(--surface-container-low) 88%, transparent);
+  padding: 12px;
+}
+
+.tasks-daily-action-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  background: color-mix(in srgb, var(--surface-container-low) 84%, transparent);
+  padding: 12px;
+}
+
+.tasks-daily-action-card-main {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.tasks-daily-action-card-main h5 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.tasks-daily-action-card-topline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tasks-daily-action-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tasks-daily-action-card-actions .secondary-action,
+.tasks-daily-action-card-actions .danger-action {
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.tasks-daily-journal-grid,
+.tasks-daily-emotion-grid {
+  display: grid;
+  gap: 12px;
+}
+
+.tasks-daily-journal-grid textarea,
+.tasks-daily-emotion-grid textarea {
+  line-height: 1.8;
+}
+
+.tasks-daily-emotion-actions {
+  justify-content: flex-start;
+}
+
 .tasks-stats-visual-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3854,7 +3994,13 @@ body.tasks-page-body {
   .tasks-template-grid,
   .tasks-stats-visual-grid,
   .tasks-stats-export-grid,
-  .tasks-pie-grid {
+  .tasks-pie-grid,
+  .tasks-daily-state-grid,
+  .tasks-daily-review-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tasks-daily-action-layout {
     grid-template-columns: 1fr;
   }
 }
@@ -3880,6 +4026,28 @@ body.tasks-page-body {
 
   .tasks-detail-actions {
     grid-template-columns: 1fr;
+  }
+
+  .tasks-daily-date-nav {
+    width: 100%;
+  }
+
+  .tasks-daily-date-nav input[type="date"] {
+    width: 100%;
+  }
+
+  .tasks-daily-quick-add {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .tasks-daily-action-card {
+    grid-template-columns: 1fr;
+  }
+
+  .tasks-daily-action-card-actions {
+    justify-content: flex-end;
   }
 
   #tasks-detail-open-plan {

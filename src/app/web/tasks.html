@@ -68,6 +68,9 @@
               <button id="task-view-plans-btn" class="tasks-view-switch" type="button" data-view="plans">
                 <span>任务计划</span>
               </button>
+              <button id="task-view-daily-record-btn" class="tasks-view-switch" type="button" data-view="daily-record">
+                <span>每日记录</span>
+              </button>
               <button id="task-view-stats-btn" class="tasks-view-switch" type="button" data-view="stats">
                 <span>任务统计</span>
               </button>
@@ -274,9 +277,247 @@
                     <button id="tasks-plan-ai-create-btn" type="button" class="secondary-action">一句话创建</button>
                     <button id="tasks-plan-batch-delete-btn" type="button" class="danger-action" hidden>删除选中</button>
                     <button id="tasks-plan-create-btn" type="button" class="primary-action">安排计划</button>
+                    <button id="tasks-goal-create-btn" type="button" class="primary-action">安排目标</button>
                   </div>
                 </div>
                 <div id="tasks-plan-list" class="tasks-list"></div>
+              </div>
+            </section>
+
+            <section id="tasks-view-daily-record" class="tasks-view" hidden>
+              <div class="tasks-view-head">
+                <p class="eyebrow">每日记录</p>
+                <h3>写下今天，照见自己</h3>
+                <p class="tasks-muted-line">这里不是绩效后台，也不是碎片备忘录，而是你的个人成长记录空间。</p>
+              </div>
+
+              <div class="tasks-daily-shell">
+                <section class="tasks-panel tasks-daily-date-card">
+                  <div class="tasks-panel-head tasks-daily-date-head">
+                    <div>
+                      <h4 id="tasks-daily-date-label">-</h4>
+                      <p class="tasks-muted-line">今天过得怎么样？</p>
+                    </div>
+                    <div class="tasks-daily-date-nav">
+                      <button id="tasks-daily-prev-date-btn" type="button" class="secondary-action">前一天</button>
+                      <input id="tasks-daily-date-picker" type="date" />
+                      <button id="tasks-daily-next-date-btn" type="button" class="secondary-action">后一天</button>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="tasks-panel">
+                  <div class="tasks-panel-head">
+                    <h4>今日状态概览</h4>
+                  </div>
+                  <div class="tasks-daily-state-grid">
+                    <label>
+                      <span>今日心情</span>
+                      <select id="tasks-daily-mood">
+                        <option value="">请选择</option>
+                        <option value="平静">平静</option>
+                        <option value="轻松">轻松</option>
+                        <option value="开心">开心</option>
+                        <option value="满足">满足</option>
+                        <option value="焦虑">焦虑</option>
+                        <option value="疲惫">疲惫</option>
+                        <option value="低落">低落</option>
+                        <option value="复杂">复杂</option>
+                      </select>
+                    </label>
+                    <label>
+                      <span>今日精力状态</span>
+                      <select id="tasks-daily-energy">
+                        <option value="">请选择</option>
+                        <option value="充沛">充沛</option>
+                        <option value="尚可">尚可</option>
+                        <option value="一般">一般</option>
+                        <option value="偏低">偏低</option>
+                        <option value="耗尽">耗尽</option>
+                      </select>
+                    </label>
+                    <label>
+                      <span>今日专注度</span>
+                      <select id="tasks-daily-focus">
+                        <option value="">请选择</option>
+                        <option value="很专注">很专注</option>
+                        <option value="较专注">较专注</option>
+                        <option value="一般">一般</option>
+                        <option value="容易分心">容易分心</option>
+                        <option value="很难进入状态">很难进入状态</option>
+                      </select>
+                    </label>
+                    <label>
+                      <span>今日整体完成感</span>
+                      <select id="tasks-daily-completion">
+                        <option value="">请选择</option>
+                        <option value="很有完成感">很有完成感</option>
+                        <option value="还不错">还不错</option>
+                        <option value="一般">一般</option>
+                        <option value="有些遗憾">有些遗憾</option>
+                        <option value="不太满意">不太满意</option>
+                      </select>
+                    </label>
+                    <label class="tasks-daily-state-summary">
+                      <span>今日状态总结</span>
+                      <textarea
+                        id="tasks-daily-summary"
+                        rows="3"
+                        placeholder="用一句简短的话，记录今天的状态。"
+                      ></textarea>
+                    </label>
+                  </div>
+                </section>
+
+                <section class="tasks-panel">
+                  <div class="tasks-panel-head">
+                    <h4>今日行动记录</h4>
+                    <div class="tasks-daily-quick-add">
+                      <input id="tasks-daily-quick-action-input" type="text" maxlength="80" placeholder="快速新增一条行动，例如：晚饭后散步 20 分钟" />
+                      <button id="tasks-daily-quick-action-btn" type="button" class="secondary-action">快速新增</button>
+                    </div>
+                  </div>
+                  <div class="tasks-daily-action-layout">
+                    <form id="tasks-daily-action-form" class="tasks-form tasks-daily-action-form">
+                      <input id="tasks-daily-action-id" type="hidden" />
+                      <label>
+                        <span>行动名称</span>
+                        <input id="tasks-daily-action-title" type="text" maxlength="80" required />
+                      </label>
+                      <div class="tasks-form-grid">
+                        <label>
+                          <span>分类</span>
+                          <select id="tasks-daily-action-category">
+                            <option value="读书">读书</option>
+                            <option value="学习">学习</option>
+                            <option value="工作">工作</option>
+                            <option value="运动">运动</option>
+                            <option value="社交">社交</option>
+                            <option value="生活">生活</option>
+                            <option value="反思">反思</option>
+                            <option value="自定义">自定义</option>
+                          </select>
+                        </label>
+                        <label>
+                          <span>时间</span>
+                          <input id="tasks-daily-action-time" type="time" />
+                        </label>
+                      </div>
+                      <div class="tasks-form-grid">
+                        <label>
+                          <span>状态</span>
+                          <select id="tasks-daily-action-status">
+                            <option value="done">已完成</option>
+                            <option value="partial">部分完成</option>
+                            <option value="todo">未完成</option>
+                            <option value="skipped">跳过</option>
+                          </select>
+                        </label>
+                        <label>
+                          <span>来源类型</span>
+                          <select id="tasks-daily-action-source-type">
+                            <option value="manual">手动记录</option>
+                            <option value="task-plan">任务计划</option>
+                            <option value="today-task">今日任务</option>
+                            <option value="other">其他来源</option>
+                          </select>
+                        </label>
+                      </div>
+                      <label>
+                        <span>关联任务 ID（预留）</span>
+                        <input id="tasks-daily-action-task-id" type="text" maxlength="64" placeholder="例如：plan-abc123" />
+                      </label>
+                      <label>
+                        <span>备注</span>
+                        <textarea id="tasks-daily-action-note" rows="2" placeholder="这条行动里，有什么你想记下的细节？"></textarea>
+                      </label>
+                      <div class="tasks-form-actions">
+                        <button id="tasks-daily-action-reset-btn" type="button" class="secondary-action">清空</button>
+                        <button type="submit" class="primary-action">保存行动记录</button>
+                      </div>
+                    </form>
+                    <div id="tasks-daily-action-list" class="tasks-list"></div>
+                  </div>
+                </section>
+
+                <section class="tasks-panel">
+                  <div class="tasks-panel-head">
+                    <h4>今日书写</h4>
+                  </div>
+                  <div class="tasks-daily-journal-grid">
+                    <label>
+                      <span>今天发生了什么</span>
+                      <textarea
+                        id="tasks-daily-events-text"
+                        rows="6"
+                        placeholder="今天最值得记住的事情是什么？"
+                      ></textarea>
+                    </label>
+                    <label>
+                      <span>今天的感受和想法</span>
+                      <textarea
+                        id="tasks-daily-thoughts-text"
+                        rows="8"
+                        placeholder="你现在最强烈的感受是什么？今天有什么事情影响了你的状态？"
+                      ></textarea>
+                    </label>
+                  </div>
+                </section>
+
+                <section class="tasks-panel">
+                  <div class="tasks-panel-head">
+                    <h4>情绪线索梳理</h4>
+                  </div>
+                  <div class="tasks-daily-emotion-grid">
+                    <label>
+                      <span>今天的主要情绪</span>
+                      <input id="tasks-daily-main-emotion" type="text" maxlength="32" placeholder="例如：焦虑、委屈、平静、松弛" />
+                    </label>
+                    <label>
+                      <span>可能的触发事件</span>
+                      <textarea id="tasks-daily-emotion-trigger" rows="3" placeholder="今天发生了什么，让你有了这样的情绪？"></textarea>
+                    </label>
+                    <label>
+                      <span>和情绪有关的行为</span>
+                      <textarea id="tasks-daily-emotion-behavior" rows="3" placeholder="你做了什么，或者没有做什么？"></textarea>
+                    </label>
+                    <label>
+                      <span>值得注意的内在想法</span>
+                      <textarea id="tasks-daily-emotion-thought" rows="3" placeholder="当时你脑海里最常出现的想法是什么？"></textarea>
+                    </label>
+                    <label>
+                      <span>AI 温和提示（占位）</span>
+                      <textarea id="tasks-daily-emotion-ai-hint" rows="3" placeholder="系统会基于你的记录给出一段温和提示。"></textarea>
+                    </label>
+                    <div class="tasks-form-actions tasks-daily-emotion-actions">
+                      <button id="tasks-daily-emotion-ai-btn" type="button" class="secondary-action">生成温和提示</button>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="tasks-panel">
+                  <div class="tasks-panel-head">
+                    <h4>每日复盘</h4>
+                  </div>
+                  <div class="tasks-daily-review-grid">
+                    <label>
+                      <span>今天完成得比较好的部分</span>
+                      <textarea id="tasks-daily-review-good" rows="3"></textarea>
+                    </label>
+                    <label>
+                      <span>今天没有处理好的部分</span>
+                      <textarea id="tasks-daily-review-improve" rows="3"></textarea>
+                    </label>
+                    <label>
+                      <span>想记住的一句话</span>
+                      <input id="tasks-daily-review-quote" type="text" maxlength="120" />
+                    </label>
+                    <label>
+                      <span>明天最重要的一件事</span>
+                      <input id="tasks-daily-review-tomorrow" type="text" maxlength="120" />
+                    </label>
+                  </div>
+                </section>
               </div>
             </section>
 
@@ -344,9 +585,15 @@
               <div class="tasks-stats-visual-grid">
                 <section class="tasks-panel">
                   <div class="tasks-panel-head">
-                    <h4>近七日完成曲线</h4>
+                    <h4>近七日时长曲线</h4>
                   </div>
-                  <div id="tasks-stats-line-chart" class="tasks-line-chart"></div>
+                  <div id="tasks-stats-time-line-chart" class="tasks-line-chart"></div>
+                </section>
+                <section class="tasks-panel">
+                  <div class="tasks-panel-head">
+                    <h4>近七日任务数量曲线</h4>
+                  </div>
+                  <div id="tasks-stats-count-line-chart" class="tasks-line-chart"></div>
                 </section>
                 <section class="tasks-panel">
                   <div class="tasks-panel-head">

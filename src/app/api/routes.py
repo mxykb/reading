@@ -45,6 +45,7 @@ from app.api.schemas import (
     HealthResponse,
     LibraryBookListResponse,
     LibraryBookPagesResponse,
+    LibraryBookReadingStateUpdateRequest,
     LoginRequest,
     LoginResponse,
     PasswordOnlyLoginRequest,
@@ -210,6 +211,8 @@ def _normalize_task_center_state(raw_state: Any) -> dict[str, Any]:
         "todaySort",
         "calendarDrawerSort",
         "planKindFilter",
+        "dailyRecordDate",
+        "dailyRecords",
         "selectedDate",
         "calendarYear",
         "calendarMonth",
@@ -222,12 +225,15 @@ def _normalize_task_center_state(raw_state: Any) -> dict[str, Any]:
     templates = state.get("templates")
     plans = state.get("plans")
     selected_plan_ids = state.get("selectedPlanIds")
+    daily_records = state.get("dailyRecords")
     if not isinstance(templates, list):
         state["templates"] = []
     if not isinstance(plans, list):
         state["plans"] = []
     if not isinstance(selected_plan_ids, list):
         state["selectedPlanIds"] = []
+    if not isinstance(daily_records, dict):
+        state["dailyRecords"] = {}
     return state
 
 
@@ -2218,6 +2224,36 @@ def get_library_book_pages(
         end_page=window.end_page,
         pages=window.pages,
     )
+
+
+@router.put("/library/books/{book_id}/reading-state", response_model=LibraryBook)
+def update_library_book_reading_state(
+    book_id: str,
+    payload: LibraryBookReadingStateUpdateRequest,
+    request: Request,
+    library_service: LibraryService = Depends(get_library_service),
+    user: UserRecord = Depends(require_current_user),
+) -> LibraryBook:
+    """显式更新阅读进度，覆盖缓存窗口内翻页未触发拉取的场景。"""
+    try:
+        book = library_service.update_reading_state(
+            user_id=user.id,
+            book_id=book_id,
+            current_page=payload.current_page,
+            font_scale=payload.font_scale,
+        )
+    except LibraryBookNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="book not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    logger.info(
+        "更新图书阅读状态成功：请求ID：%s 用户：%s 图书：%s 页码：%d",
+        _request_id(request),
+        user.id,
+        book_id,
+        payload.current_page,
+    )
+    return book
 
 
 @router.delete("/library/books/{book_id}", response_model=DeleteLibraryBookResponse)

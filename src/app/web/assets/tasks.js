@@ -23,12 +23,13 @@ const helpModal = document.getElementById("tasks-help-modal");
 const helpModalBody = document.getElementById("tasks-help-modal-body");
 const helpModalClose = document.getElementById("tasks-help-modal-close");
 
-const viewButtons = Array.from(document.querySelectorAll(".tasks-view-switch"));
+const viewButtons = Array.from(document.querySelectorAll(".tasks-view-switch[data-view]"));
 const viewSections = {
   today: document.getElementById("tasks-view-today"),
   calendar: document.getElementById("tasks-view-calendar"),
   templates: document.getElementById("tasks-view-templates"),
   plans: document.getElementById("tasks-view-plans"),
+  "daily-record": document.getElementById("tasks-view-daily-record"),
   stats: document.getElementById("tasks-view-stats"),
 };
 
@@ -57,6 +58,7 @@ const calendarTodayBtn = document.getElementById("tasks-calendar-today-btn");
 const templateCreateBtn = document.getElementById("tasks-template-create-btn");
 const templateList = document.getElementById("tasks-template-list");
 const planCreateBtn = document.getElementById("tasks-plan-create-btn");
+const goalCreateBtn = document.getElementById("tasks-goal-create-btn");
 const planAiCreateBtn = document.getElementById("tasks-plan-ai-create-btn");
 const planList = document.getElementById("tasks-plan-list");
 const planKindTaskBtn = document.getElementById("tasks-plan-kind-task-btn");
@@ -64,11 +66,47 @@ const planKindGoalBtn = document.getElementById("tasks-plan-kind-goal-btn");
 const planSelectionBtn = document.getElementById("tasks-plan-selection-btn");
 const planBatchDeleteBtn = document.getElementById("tasks-plan-batch-delete-btn");
 
+const dailyDateLabel = document.getElementById("tasks-daily-date-label");
+const dailyDatePickerInput = document.getElementById("tasks-daily-date-picker");
+const dailyPrevDateBtn = document.getElementById("tasks-daily-prev-date-btn");
+const dailyNextDateBtn = document.getElementById("tasks-daily-next-date-btn");
+const dailyMoodInput = document.getElementById("tasks-daily-mood");
+const dailyEnergyInput = document.getElementById("tasks-daily-energy");
+const dailyFocusInput = document.getElementById("tasks-daily-focus");
+const dailyCompletionInput = document.getElementById("tasks-daily-completion");
+const dailySummaryInput = document.getElementById("tasks-daily-summary");
+const dailyQuickActionInput = document.getElementById("tasks-daily-quick-action-input");
+const dailyQuickActionBtn = document.getElementById("tasks-daily-quick-action-btn");
+const dailyActionForm = document.getElementById("tasks-daily-action-form");
+const dailyActionIdInput = document.getElementById("tasks-daily-action-id");
+const dailyActionTitleInput = document.getElementById("tasks-daily-action-title");
+const dailyActionCategoryInput = document.getElementById("tasks-daily-action-category");
+const dailyActionTimeInput = document.getElementById("tasks-daily-action-time");
+const dailyActionStatusInput = document.getElementById("tasks-daily-action-status");
+const dailyActionSourceTypeInput = document.getElementById("tasks-daily-action-source-type");
+const dailyActionTaskIdInput = document.getElementById("tasks-daily-action-task-id");
+const dailyActionNoteInput = document.getElementById("tasks-daily-action-note");
+const dailyActionResetBtn = document.getElementById("tasks-daily-action-reset-btn");
+const dailyActionList = document.getElementById("tasks-daily-action-list");
+const dailyEventsInput = document.getElementById("tasks-daily-events-text");
+const dailyThoughtsInput = document.getElementById("tasks-daily-thoughts-text");
+const dailyMainEmotionInput = document.getElementById("tasks-daily-main-emotion");
+const dailyEmotionTriggerInput = document.getElementById("tasks-daily-emotion-trigger");
+const dailyEmotionBehaviorInput = document.getElementById("tasks-daily-emotion-behavior");
+const dailyEmotionThoughtInput = document.getElementById("tasks-daily-emotion-thought");
+const dailyEmotionAiHintInput = document.getElementById("tasks-daily-emotion-ai-hint");
+const dailyEmotionAiBtn = document.getElementById("tasks-daily-emotion-ai-btn");
+const dailyReviewGoodInput = document.getElementById("tasks-daily-review-good");
+const dailyReviewImproveInput = document.getElementById("tasks-daily-review-improve");
+const dailyReviewQuoteInput = document.getElementById("tasks-daily-review-quote");
+const dailyReviewTomorrowInput = document.getElementById("tasks-daily-review-tomorrow");
+
 const statsTotalPlans = document.getElementById("tasks-stats-total-plans");
 const statsTotalTemplates = document.getElementById("tasks-stats-total-templates");
 const statsTotalMinutes = document.getElementById("tasks-stats-total-minutes");
 const priorityBars = document.getElementById("tasks-priority-bars");
-const statsLineChart = document.getElementById("tasks-stats-line-chart");
+const statsTimeLineChart = document.getElementById("tasks-stats-time-line-chart");
+const statsCountLineChart = document.getElementById("tasks-stats-count-line-chart");
 const statsCompletionPieChart = document.getElementById("tasks-stats-completion-pie-chart");
 const statsTagPieChart = document.getElementById("tasks-stats-tag-pie-chart");
 const statsExportRangeInput = document.getElementById("tasks-stats-export-range");
@@ -263,11 +301,29 @@ const TAG_FALLBACK_OPTIONS = [
   "情绪管理",
 ];
 
+const DAILY_ACTION_CATEGORY_OPTIONS = ["读书", "学习", "工作", "运动", "社交", "生活", "反思", "自定义"];
+const DAILY_ACTION_STATUS_OPTIONS = ["done", "partial", "todo", "skipped"];
+const DAILY_ACTION_SOURCE_TYPE_OPTIONS = ["manual", "task-plan", "today-task", "other"];
+const DAILY_ACTION_STATUS_LABELS = {
+  done: "已完成",
+  partial: "部分完成",
+  todo: "未完成",
+  skipped: "跳过",
+};
+const DAILY_ACTION_SOURCE_TYPE_LABELS = {
+  manual: "手动记录",
+  "task-plan": "任务计划",
+  "today-task": "今日任务",
+  other: "其他来源",
+};
+
 const state = {
   view: "today",
   todaySort: "time-asc",
   calendarDrawerSort: "time-asc",
   planKindFilter: "task",
+  dailyRecordDate: dateKey(new Date()),
+  dailyRecords: {},
   selectedDate: dateKey(new Date()),
   calendarYear: new Date().getFullYear(),
   calendarMonth: new Date().getMonth(),
@@ -286,7 +342,8 @@ const state = {
   activeDrawer: "",
   savePromise: null,
   isLoaded: false,
-  lineChart: null,
+  timeLineChart: null,
+  countLineChart: null,
   completionPieChart: null,
   tagPieChart: null,
   aiDraft: null,
@@ -300,6 +357,7 @@ const state = {
   aiSocket: null,
   aiSocketReadyPromise: null,
   aiSocketPending: null,
+  dailyRecordSaveTimer: null,
 };
 
 let pdfCjkFontBase64 = "";
@@ -458,6 +516,166 @@ function normalizePlanRecord(rawPlan) {
     isDeleted: Boolean(plan.isDeleted),
     deletedAt: plan.deletedAt ? safeText(plan.deletedAt, now) : null,
   };
+}
+
+function normalizeDailyActionCategory(value) {
+  const text = safeText(value, "生活");
+  return DAILY_ACTION_CATEGORY_OPTIONS.includes(text) ? text : "自定义";
+}
+
+function normalizeDailyActionStatus(value) {
+  const text = safeText(value, "todo");
+  return DAILY_ACTION_STATUS_OPTIONS.includes(text) ? text : "todo";
+}
+
+function normalizeDailyActionSourceType(value) {
+  const text = safeText(value, "manual");
+  return DAILY_ACTION_SOURCE_TYPE_OPTIONS.includes(text) ? text : "manual";
+}
+
+function createDefaultDailyAction() {
+  return {
+    id: uid("daily-action"),
+    title: "",
+    category: "生活",
+    time: toTimeInputValue(new Date()),
+    status: "todo",
+    note: "",
+    source_type: "manual",
+    task_id: "",
+  };
+}
+
+function createDefaultDailyRecord(dayKey) {
+  return {
+    date: dayKey,
+    status: {
+      mood: "",
+      energy: "",
+      focus: "",
+      completion: "",
+      summary: "",
+    },
+    actions: [],
+    journal: {
+      happened: "",
+      thoughts: "",
+    },
+    emotion: {
+      main: "",
+      trigger: "",
+      behavior: "",
+      thought: "",
+      ai_hint: "",
+    },
+    review: {
+      good: "",
+      improve: "",
+      quote: "",
+      tomorrow: "",
+    },
+  };
+}
+
+function normalizeDailyActionRecord(rawAction) {
+  const action = rawAction && typeof rawAction === "object" ? rawAction : {};
+  const title = safeText(action.title, "");
+  if (!title) {
+    return null;
+  }
+  return {
+    id: safeText(action.id, uid("daily-action")),
+    title,
+    category: normalizeDailyActionCategory(action.category),
+    time: safeText(action.time, toTimeInputValue(new Date())),
+    status: normalizeDailyActionStatus(action.status),
+    note: safeText(action.note, ""),
+    source_type: normalizeDailyActionSourceType(action.source_type || action.sourceType),
+    task_id: safeText(action.task_id || action.taskId, ""),
+  };
+}
+
+function normalizeDailyRecord(rawRecord, dayKey) {
+  const record = rawRecord && typeof rawRecord === "object" ? rawRecord : {};
+  const rawStatus = record.status && typeof record.status === "object" ? record.status : {};
+  const rawJournal = record.journal && typeof record.journal === "object" ? record.journal : {};
+  const rawEmotion = record.emotion && typeof record.emotion === "object" ? record.emotion : {};
+  const rawReview = record.review && typeof record.review === "object" ? record.review : {};
+  const actions = Array.isArray(record.actions)
+    ? record.actions.map((item) => normalizeDailyActionRecord(item)).filter((item) => item !== null)
+    : [];
+  return {
+    date: dayKey,
+    status: {
+      mood: safeText(rawStatus.mood, ""),
+      energy: safeText(rawStatus.energy, ""),
+      focus: safeText(rawStatus.focus, ""),
+      completion: safeText(rawStatus.completion, ""),
+      summary: safeText(rawStatus.summary, ""),
+    },
+    actions,
+    journal: {
+      happened: safeText(rawJournal.happened, ""),
+      thoughts: safeText(rawJournal.thoughts, ""),
+    },
+    emotion: {
+      main: safeText(rawEmotion.main, ""),
+      trigger: safeText(rawEmotion.trigger, ""),
+      behavior: safeText(rawEmotion.behavior, ""),
+      thought: safeText(rawEmotion.thought, ""),
+      ai_hint: safeText(rawEmotion.ai_hint || rawEmotion.aiHint, ""),
+    },
+    review: {
+      good: safeText(rawReview.good, ""),
+      improve: safeText(rawReview.improve, ""),
+      quote: safeText(rawReview.quote, ""),
+      tomorrow: safeText(rawReview.tomorrow, ""),
+    },
+  };
+}
+
+function normalizeDailyRecordsMap(rawMap) {
+  const records = rawMap && typeof rawMap === "object" ? rawMap : {};
+  const normalized = {};
+  Object.entries(records).forEach(([dayKey, record]) => {
+    const day = safeText(dayKey, "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+      return;
+    }
+    normalized[day] = normalizeDailyRecord(record, day);
+  });
+  return normalized;
+}
+
+function ensureDailyRecord(dayKey) {
+  const day = safeText(dayKey, dateKey(new Date()));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+    return createDefaultDailyRecord(dateKey(new Date()));
+  }
+  if (!state.dailyRecords[day]) {
+    state.dailyRecords[day] = createDefaultDailyRecord(day);
+  }
+  return state.dailyRecords[day];
+}
+
+function dailyActionStatusLabel(status) {
+  return DAILY_ACTION_STATUS_LABELS[normalizeDailyActionStatus(status)] || DAILY_ACTION_STATUS_LABELS.todo;
+}
+
+function dailyActionSourceTypeLabel(sourceType) {
+  return DAILY_ACTION_SOURCE_TYPE_LABELS[normalizeDailyActionSourceType(sourceType)] || DAILY_ACTION_SOURCE_TYPE_LABELS.manual;
+}
+
+function buildMockEmotionHint(record) {
+  const mainEmotion = safeText(record?.emotion?.main, "");
+  const trigger = safeText(record?.emotion?.trigger, "");
+  if (!mainEmotion && !trigger) {
+    return "先记录一个最明显的感受和触发点，再慢慢看见今天的情绪路径。";
+  }
+  if (mainEmotion && trigger) {
+    return `你已经捕捉到“${mainEmotion}”和触发事件，今晚可以先照顾好自己，再决定是否马上解决问题。`;
+  }
+  return "你已经开始描述情绪线索，这是理解自己状态的重要一步。";
 }
 
 function priorityLabel(priority) {
@@ -796,6 +1014,8 @@ function toPersistedState() {
     todaySort: state.todaySort,
     calendarDrawerSort: state.calendarDrawerSort,
     planKindFilter: state.planKindFilter,
+    dailyRecordDate: state.dailyRecordDate,
+    dailyRecords: state.dailyRecords,
     selectedDate: state.selectedDate,
     calendarYear: state.calendarYear,
     calendarMonth: state.calendarMonth,
@@ -817,11 +1037,13 @@ function applyPersistedState(parsed) {
   state.todaySort = safeText(payload.todaySort, "time-asc");
   state.calendarDrawerSort = safeText(payload.calendarDrawerSort, "time-asc");
   state.planKindFilter = normalizePlanKind(payload.planKindFilter, "task");
+  state.dailyRecordDate = safeText(payload.dailyRecordDate, dateKey(new Date()));
+  state.dailyRecords = normalizeDailyRecordsMap(payload.dailyRecords);
   state.planSelectionMode = Boolean(payload.planSelectionMode);
   if (!Number.isInteger(state.calendarMonth) || state.calendarMonth < 0 || state.calendarMonth > 11) {
     state.calendarMonth = parseDateKey(state.selectedDate).getMonth();
   }
-  if (!["today", "calendar", "templates", "plans", "stats"].includes(state.view)) {
+  if (!["today", "calendar", "templates", "plans", "daily-record", "stats"].includes(state.view)) {
     state.view = "today";
   }
   if (!["time-asc", "time-desc", "priority-desc", "priority-asc"].includes(state.todaySort)) {
@@ -1211,9 +1433,6 @@ function renderPlanKindSwitch() {
     planKindGoalBtn.classList.toggle("is-active", state.planKindFilter === "goal");
     planKindGoalBtn.innerHTML = `<span>目标</span><strong>${goalCount}</strong>`;
   }
-  if (planCreateBtn) {
-    planCreateBtn.textContent = state.planKindFilter === "goal" ? "新建目标" : "安排计划";
-  }
 }
 
 function renderPlanSelectionControls() {
@@ -1276,6 +1495,105 @@ function renderPlanList() {
   });
   planList.appendChild(fragment);
   renderPlanSelectionControls();
+}
+
+function queueDailyRecordSave() {
+  if (state.dailyRecordSaveTimer) {
+    window.clearTimeout(state.dailyRecordSaveTimer);
+  }
+  state.dailyRecordSaveTimer = window.setTimeout(() => {
+    state.dailyRecordSaveTimer = null;
+    saveState();
+  }, 220);
+}
+
+function resetDailyActionForm() {
+  if (!dailyActionForm) {
+    return;
+  }
+  dailyActionIdInput.value = "";
+  dailyActionTitleInput.value = "";
+  dailyActionCategoryInput.value = "生活";
+  dailyActionTimeInput.value = toTimeInputValue(new Date());
+  dailyActionStatusInput.value = "todo";
+  dailyActionSourceTypeInput.value = "manual";
+  dailyActionTaskIdInput.value = "";
+  dailyActionNoteInput.value = "";
+}
+
+function renderDailyActionList(record) {
+  if (!dailyActionList) {
+    return;
+  }
+  dailyActionList.innerHTML = "";
+  const rows = Array.isArray(record.actions) ? record.actions : [];
+  if (rows.length === 0) {
+    dailyActionList.innerHTML = '<p class="empty-text">今天的行动还没写下，先记录第一件小事吧。</p>';
+    return;
+  }
+  const sorted = [...rows].sort((left, right) => safeText(left.time, "").localeCompare(safeText(right.time, "")));
+  const fragment = document.createDocumentFragment();
+  sorted.forEach((action) => {
+    const item = document.createElement("article");
+    item.className = "tasks-daily-action-card";
+    item.innerHTML = `
+      <div class="tasks-daily-action-card-main">
+        <div class="tasks-daily-action-card-topline">
+          <span class="tasks-priority-chip">${safeText(action.category, "生活")}</span>
+          <span class="tasks-status-word">${dailyActionStatusLabel(action.status)}</span>
+        </div>
+        <h5>${safeText(action.title, "未命名行动")}</h5>
+        <p class="tasks-item-meta">${safeText(action.time, "--:--")} · ${dailyActionSourceTypeLabel(action.source_type)}${
+          action.task_id ? ` · 任务ID: ${action.task_id}` : ""
+        }</p>
+        ${action.note ? `<p class="tasks-item-note">${safeText(action.note, "")}</p>` : ""}
+      </div>
+      <div class="tasks-daily-action-card-actions">
+        <button type="button" class="secondary-action" data-daily-action-edit="${action.id}">编辑</button>
+        <button type="button" class="danger-action" data-daily-action-delete="${action.id}">删除</button>
+      </div>
+    `;
+    fragment.appendChild(item);
+  });
+  dailyActionList.appendChild(fragment);
+}
+
+function renderDailyRecordView() {
+  if (!viewSections["daily-record"]) {
+    return;
+  }
+  const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(state.dailyRecordDate) ? state.dailyRecordDate : dateKey(new Date());
+  state.dailyRecordDate = targetDate;
+  const record = ensureDailyRecord(targetDate);
+  if (dailyDateLabel) {
+    dailyDateLabel.textContent = formatDateLabel(targetDate);
+  }
+  if (dailyDatePickerInput) {
+    dailyDatePickerInput.value = targetDate;
+  }
+  if (dailyMoodInput) dailyMoodInput.value = safeText(record.status.mood, "");
+  if (dailyEnergyInput) dailyEnergyInput.value = safeText(record.status.energy, "");
+  if (dailyFocusInput) dailyFocusInput.value = safeText(record.status.focus, "");
+  if (dailyCompletionInput) dailyCompletionInput.value = safeText(record.status.completion, "");
+  if (dailySummaryInput) dailySummaryInput.value = safeText(record.status.summary, "");
+  if (dailyEventsInput) dailyEventsInput.value = safeText(record.journal.happened, "");
+  if (dailyThoughtsInput) dailyThoughtsInput.value = safeText(record.journal.thoughts, "");
+  if (dailyMainEmotionInput) dailyMainEmotionInput.value = safeText(record.emotion.main, "");
+  if (dailyEmotionTriggerInput) dailyEmotionTriggerInput.value = safeText(record.emotion.trigger, "");
+  if (dailyEmotionBehaviorInput) dailyEmotionBehaviorInput.value = safeText(record.emotion.behavior, "");
+  if (dailyEmotionThoughtInput) dailyEmotionThoughtInput.value = safeText(record.emotion.thought, "");
+  if (dailyEmotionAiHintInput) dailyEmotionAiHintInput.value = safeText(record.emotion.ai_hint, "");
+  if (dailyReviewGoodInput) dailyReviewGoodInput.value = safeText(record.review.good, "");
+  if (dailyReviewImproveInput) dailyReviewImproveInput.value = safeText(record.review.improve, "");
+  if (dailyReviewQuoteInput) dailyReviewQuoteInput.value = safeText(record.review.quote, "");
+  if (dailyReviewTomorrowInput) dailyReviewTomorrowInput.value = safeText(record.review.tomorrow, "");
+  if (dailyActionIdInput && dailyActionIdInput.value) {
+    const editing = record.actions.find((item) => item.id === dailyActionIdInput.value);
+    if (!editing) {
+      resetDailyActionForm();
+    }
+  }
+  renderDailyActionList(record);
 }
 
 function renderPriorityBars() {
@@ -1361,29 +1679,29 @@ function ensureChartContainerReady(node) {
   return true;
 }
 
-function renderStatsLineChart() {
-  if (!statsLineChart) {
+function renderStatsTimeLineChart() {
+  if (!statsTimeLineChart) {
     return;
   }
   if (typeof window.echarts === "undefined") {
-    statsLineChart.innerHTML = '<p class="empty-text">图表组件未加载，暂时无法展示统计曲线。</p>';
+    statsTimeLineChart.innerHTML = '<p class="empty-text">图表组件未加载，暂时无法展示时长曲线。</p>';
     return;
   }
-  if (!ensureChartContainerReady(statsLineChart)) {
+  if (!ensureChartContainerReady(statsTimeLineChart)) {
     return;
   }
   const rows = collectRecentStats();
   const palette = chartPalette();
-  if (!state.lineChart) {
-    state.lineChart = window.echarts.init(statsLineChart);
+  if (!state.timeLineChart) {
+    state.timeLineChart = window.echarts.init(statsTimeLineChart);
   }
 
-  state.lineChart.setOption(
+  state.timeLineChart.setOption(
     {
-      animationDuration: 480,
+      animationDuration: 420,
       backgroundColor: "transparent",
-      color: [palette.primary, palette.success, palette.warning, palette.purple, palette.danger],
-      grid: {left: 52, right: 54, top: 42, bottom: 36},
+      color: [palette.primary, palette.success],
+      grid: {left: 52, right: 28, top: 42, bottom: 36},
       tooltip: {
         trigger: "axis",
         backgroundColor: "rgba(18, 19, 23, 0.88)",
@@ -1403,23 +1721,13 @@ function renderStatsLineChart() {
         axisLine: {lineStyle: {color: palette.line}},
         axisLabel: {color: palette.muted, fontSize: 11},
       },
-      yAxis: [
-        {
-          type: "value",
-          name: "分钟 / 数量",
-          nameTextStyle: {color: palette.muted, fontSize: 11},
-          axisLabel: {color: palette.muted, fontSize: 11},
-          splitLine: {lineStyle: {color: palette.line, type: "dashed"}},
-        },
-        {
-          type: "value",
-          name: "完成率",
-          min: 0,
-          max: 100,
-          axisLabel: {color: palette.muted, formatter: "{value}%"},
-          splitLine: {show: false},
-        },
-      ],
+      yAxis: {
+        type: "value",
+        name: "分钟",
+        nameTextStyle: {color: palette.muted, fontSize: 11},
+        axisLabel: {color: palette.muted, fontSize: 11},
+        splitLine: {lineStyle: {color: palette.line, type: "dashed"}},
+      },
       series: [
         {
           name: "计划总时长",
@@ -1439,6 +1747,64 @@ function renderStatsLineChart() {
           data: rows.map((item) => item.completedMinutes),
           areaStyle: {opacity: 0.12},
         },
+      ],
+    },
+    true,
+  );
+  state.timeLineChart.resize();
+}
+
+function renderStatsCountLineChart() {
+  if (!statsCountLineChart) {
+    return;
+  }
+  if (typeof window.echarts === "undefined") {
+    statsCountLineChart.innerHTML = '<p class="empty-text">图表组件未加载，暂时无法展示数量曲线。</p>';
+    return;
+  }
+  if (!ensureChartContainerReady(statsCountLineChart)) {
+    return;
+  }
+  const rows = collectRecentStats();
+  const palette = chartPalette();
+  if (!state.countLineChart) {
+    state.countLineChart = window.echarts.init(statsCountLineChart);
+  }
+
+  state.countLineChart.setOption(
+    {
+      animationDuration: 420,
+      backgroundColor: "transparent",
+      color: [palette.warning, palette.purple],
+      grid: {left: 52, right: 28, top: 42, bottom: 36},
+      tooltip: {
+        trigger: "axis",
+        backgroundColor: "rgba(18, 19, 23, 0.88)",
+        borderWidth: 0,
+        textStyle: {color: "#f9fafb"},
+      },
+      legend: {
+        top: 6,
+        itemWidth: 10,
+        itemHeight: 10,
+        textStyle: {color: palette.muted, fontSize: 11},
+      },
+      xAxis: {
+        type: "category",
+        data: rows.map((item) => item.label),
+        axisTick: {show: false},
+        axisLine: {lineStyle: {color: palette.line}},
+        axisLabel: {color: palette.muted, fontSize: 11},
+      },
+      yAxis: {
+        type: "value",
+        name: "任务数",
+        minInterval: 1,
+        nameTextStyle: {color: palette.muted, fontSize: 11},
+        axisLabel: {color: palette.muted, fontSize: 11},
+        splitLine: {lineStyle: {color: palette.line, type: "dashed"}},
+      },
+      series: [
         {
           name: "任务总数",
           type: "line",
@@ -1455,21 +1821,11 @@ function renderStatsLineChart() {
           symbolSize: 6,
           data: rows.map((item) => item.doneTasks),
         },
-        {
-          name: "完成率",
-          type: "line",
-          yAxisIndex: 1,
-          smooth: true,
-          symbol: "diamond",
-          symbolSize: 7,
-          data: rows.map((item) => item.completionRatio),
-          lineStyle: {width: 2.4, type: "dashed"},
-        },
       ],
     },
     true,
   );
-  state.lineChart.resize();
+  state.countLineChart.resize();
 }
 
 function countByField(plans, fieldName) {
@@ -1599,7 +1955,8 @@ function renderStats() {
   const totalMinutes = listVisiblePlans().reduce((sum, plan) => sum + Number(plan.duration || 0), 0);
   statsTotalMinutes.textContent = `${totalMinutes} 分钟`;
   renderPriorityBars();
-  renderStatsLineChart();
+  renderStatsTimeLineChart();
+  renderStatsCountLineChart();
   renderStatsPieChart();
 }
 
@@ -2662,6 +3019,7 @@ function refreshBoard() {
   renderPlanIconOptions();
   renderPlanKindSwitch();
   renderPlanList();
+  renderDailyRecordView();
   renderStats();
 }
 
@@ -2756,7 +3114,7 @@ function syncPlanDrawerByKind(kindValue) {
   }
 }
 
-function openPlanDrawer(planId = "") {
+function openPlanDrawer(planId = "", preferredKind = "") {
   state.editingPlanId = planId;
   const current = getPlanById(planId);
   if (current) {
@@ -2782,7 +3140,7 @@ function openPlanDrawer(planId = "") {
     planDeleteBtn.hidden = false;
     syncPlanDrawerByKind(currentKind);
   } else {
-    const defaultKind = normalizePlanKind(state.planKindFilter, "task");
+    const defaultKind = normalizePlanKind(preferredKind || state.planKindFilter, "task");
     planDrawerTitle.textContent = defaultKind === "goal" ? "新建目标" : "安排计划";
     planForm.reset();
     if (state.templates.length > 0) {
@@ -2997,6 +3355,48 @@ function bindDynamicEvents() {
     }
     openPlanDrawer(planId);
   });
+
+  if (dailyActionList) {
+    dailyActionList.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) {
+        return;
+      }
+      const editButton = target.closest("[data-daily-action-edit]");
+      if (editButton) {
+        const actionId = editButton.getAttribute("data-daily-action-edit") || "";
+        const record = ensureDailyRecord(state.dailyRecordDate);
+        const action = record.actions.find((item) => item.id === actionId);
+        if (!action) {
+          return;
+        }
+        dailyActionIdInput.value = action.id;
+        dailyActionTitleInput.value = safeText(action.title, "");
+        dailyActionCategoryInput.value = normalizeDailyActionCategory(action.category);
+        dailyActionTimeInput.value = safeText(action.time, toTimeInputValue(new Date()));
+        dailyActionStatusInput.value = normalizeDailyActionStatus(action.status);
+        dailyActionSourceTypeInput.value = normalizeDailyActionSourceType(action.source_type);
+        dailyActionTaskIdInput.value = safeText(action.task_id, "");
+        dailyActionNoteInput.value = safeText(action.note, "");
+        dailyActionTitleInput.focus({preventScroll: true});
+        return;
+      }
+
+      const deleteButton = target.closest("[data-daily-action-delete]");
+      if (deleteButton) {
+        const actionId = deleteButton.getAttribute("data-daily-action-delete") || "";
+        const record = ensureDailyRecord(state.dailyRecordDate);
+        const nextActions = record.actions.filter((item) => item.id !== actionId);
+        if (nextActions.length === record.actions.length) {
+          return;
+        }
+        record.actions = nextActions;
+        queueDailyRecordSave();
+        renderDailyRecordView();
+        flashStatus("已删除一条行动记录");
+      }
+    });
+  }
 }
 
 function wireEvents() {
@@ -3007,6 +3407,181 @@ function wireEvents() {
       flashStatus(`已切换到${button.textContent?.trim() || "任务视图"}`);
     });
   });
+
+  if (dailyPrevDateBtn) {
+    dailyPrevDateBtn.addEventListener("click", () => {
+      const current = parseDateKey(state.dailyRecordDate);
+      const next = Number.isNaN(current.getTime()) ? new Date() : current;
+      next.setDate(next.getDate() - 1);
+      state.dailyRecordDate = dateKey(next);
+      ensureDailyRecord(state.dailyRecordDate);
+      queueDailyRecordSave();
+      renderDailyRecordView();
+    });
+  }
+
+  if (dailyNextDateBtn) {
+    dailyNextDateBtn.addEventListener("click", () => {
+      const current = parseDateKey(state.dailyRecordDate);
+      const next = Number.isNaN(current.getTime()) ? new Date() : current;
+      next.setDate(next.getDate() + 1);
+      state.dailyRecordDate = dateKey(next);
+      ensureDailyRecord(state.dailyRecordDate);
+      queueDailyRecordSave();
+      renderDailyRecordView();
+    });
+  }
+
+  if (dailyDatePickerInput) {
+    dailyDatePickerInput.addEventListener("change", () => {
+      const selected = safeText(dailyDatePickerInput.value, "");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(selected)) {
+        return;
+      }
+      state.dailyRecordDate = selected;
+      ensureDailyRecord(selected);
+      queueDailyRecordSave();
+      renderDailyRecordView();
+    });
+  }
+
+  const syncDailyStatus = () => {
+    const record = ensureDailyRecord(state.dailyRecordDate);
+    record.status.mood = safeText(dailyMoodInput?.value, "");
+    record.status.energy = safeText(dailyEnergyInput?.value, "");
+    record.status.focus = safeText(dailyFocusInput?.value, "");
+    record.status.completion = safeText(dailyCompletionInput?.value, "");
+    record.status.summary = safeText(dailySummaryInput?.value, "");
+    queueDailyRecordSave();
+  };
+  [dailyMoodInput, dailyEnergyInput, dailyFocusInput, dailyCompletionInput].forEach((node) => {
+    if (!node) {
+      return;
+    }
+    node.addEventListener("change", syncDailyStatus);
+  });
+  if (dailySummaryInput) {
+    dailySummaryInput.addEventListener("input", syncDailyStatus);
+  }
+
+  const syncDailyJournal = () => {
+    const record = ensureDailyRecord(state.dailyRecordDate);
+    record.journal.happened = safeText(dailyEventsInput?.value, "");
+    record.journal.thoughts = safeText(dailyThoughtsInput?.value, "");
+    queueDailyRecordSave();
+  };
+  [dailyEventsInput, dailyThoughtsInput].forEach((node) => {
+    if (!node) {
+      return;
+    }
+    node.addEventListener("input", syncDailyJournal);
+  });
+
+  const syncDailyEmotion = () => {
+    const record = ensureDailyRecord(state.dailyRecordDate);
+    record.emotion.main = safeText(dailyMainEmotionInput?.value, "");
+    record.emotion.trigger = safeText(dailyEmotionTriggerInput?.value, "");
+    record.emotion.behavior = safeText(dailyEmotionBehaviorInput?.value, "");
+    record.emotion.thought = safeText(dailyEmotionThoughtInput?.value, "");
+    record.emotion.ai_hint = safeText(dailyEmotionAiHintInput?.value, "");
+    queueDailyRecordSave();
+  };
+  [dailyMainEmotionInput, dailyEmotionTriggerInput, dailyEmotionBehaviorInput, dailyEmotionThoughtInput, dailyEmotionAiHintInput].forEach(
+    (node) => {
+      if (!node) {
+        return;
+      }
+      node.addEventListener("input", syncDailyEmotion);
+    },
+  );
+  if (dailyEmotionAiBtn) {
+    dailyEmotionAiBtn.addEventListener("click", () => {
+      const record = ensureDailyRecord(state.dailyRecordDate);
+      const hint = buildMockEmotionHint(record);
+      record.emotion.ai_hint = hint;
+      if (dailyEmotionAiHintInput) {
+        dailyEmotionAiHintInput.value = hint;
+      }
+      queueDailyRecordSave();
+      flashStatus("已生成温和提示（占位逻辑）");
+    });
+  }
+
+  const syncDailyReview = () => {
+    const record = ensureDailyRecord(state.dailyRecordDate);
+    record.review.good = safeText(dailyReviewGoodInput?.value, "");
+    record.review.improve = safeText(dailyReviewImproveInput?.value, "");
+    record.review.quote = safeText(dailyReviewQuoteInput?.value, "");
+    record.review.tomorrow = safeText(dailyReviewTomorrowInput?.value, "");
+    queueDailyRecordSave();
+  };
+  [dailyReviewGoodInput, dailyReviewImproveInput, dailyReviewQuoteInput, dailyReviewTomorrowInput].forEach((node) => {
+    if (!node) {
+      return;
+    }
+    node.addEventListener("input", syncDailyReview);
+  });
+
+  if (dailyQuickActionBtn) {
+    dailyQuickActionBtn.addEventListener("click", () => {
+      const text = safeText(dailyQuickActionInput?.value, "");
+      if (!text) {
+        flashStatus("请先输入一条行动名称");
+        return;
+      }
+      const record = ensureDailyRecord(state.dailyRecordDate);
+      const action = createDefaultDailyAction();
+      action.title = text;
+      action.status = "done";
+      action.category = "生活";
+      record.actions.push(action);
+      if (dailyQuickActionInput) {
+        dailyQuickActionInput.value = "";
+      }
+      queueDailyRecordSave();
+      renderDailyRecordView();
+      flashStatus("已新增行动记录");
+    });
+  }
+
+  if (dailyActionForm) {
+    dailyActionForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const title = safeText(dailyActionTitleInput?.value, "");
+      if (!title) {
+        flashStatus("请填写行动名称");
+        return;
+      }
+      const record = ensureDailyRecord(state.dailyRecordDate);
+      const payload = {
+        id: safeText(dailyActionIdInput?.value, uid("daily-action")),
+        title,
+        category: normalizeDailyActionCategory(dailyActionCategoryInput?.value),
+        time: safeText(dailyActionTimeInput?.value, toTimeInputValue(new Date())),
+        status: normalizeDailyActionStatus(dailyActionStatusInput?.value),
+        note: safeText(dailyActionNoteInput?.value, ""),
+        source_type: normalizeDailyActionSourceType(dailyActionSourceTypeInput?.value),
+        task_id: safeText(dailyActionTaskIdInput?.value, ""),
+      };
+      const existsIndex = record.actions.findIndex((item) => item.id === payload.id);
+      if (existsIndex >= 0) {
+        record.actions.splice(existsIndex, 1, payload);
+        flashStatus("已更新行动记录");
+      } else {
+        record.actions.push(payload);
+        flashStatus("已保存行动记录");
+      }
+      queueDailyRecordSave();
+      renderDailyRecordView();
+      resetDailyActionForm();
+    });
+  }
+
+  if (dailyActionResetBtn) {
+    dailyActionResetBtn.addEventListener("click", () => {
+      resetDailyActionForm();
+    });
+  }
 
   todayRefreshBtn.addEventListener("click", () => {
     refreshBoard();
@@ -3082,13 +3657,19 @@ function wireEvents() {
   templateCreateBtn.addEventListener("click", () => openTemplateDrawer());
 
   planCreateBtn.addEventListener("click", () => {
-    if (state.planKindFilter === "task" && state.templates.length === 0) {
+    if (state.templates.length === 0) {
       switchView("templates");
       flashStatus("请先创建任务模板");
       return;
     }
-    openPlanDrawer();
+    openPlanDrawer("", "task");
   });
+
+  if (goalCreateBtn) {
+    goalCreateBtn.addEventListener("click", () => {
+      openPlanDrawer("", "goal");
+    });
+  }
 
   [planKindTaskBtn, planKindGoalBtn].forEach((button) => {
     if (!button) {
@@ -3536,7 +4117,8 @@ function initializeThemeAndUserMenu() {
     renderStats();
   });
   window.addEventListener("resize", () => {
-    state.lineChart?.resize();
+    state.timeLineChart?.resize();
+    state.countLineChart?.resize();
     state.completionPieChart?.resize();
     state.tagPieChart?.resize();
   });
@@ -3562,6 +4144,7 @@ async function initialize() {
   syncExportInputVisibility();
   renderTagSelectOptions();
   resetAiDraftUi();
+  resetDailyActionForm();
 
   bindDynamicEvents();
   wireEvents();

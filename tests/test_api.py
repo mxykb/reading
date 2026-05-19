@@ -157,6 +157,33 @@ def test_tasks_state_roundtrip_keeps_contract_and_splits_plan_storage() -> None:
         "view": "plans",
         "todaySort": "priority-desc",
         "calendarDrawerSort": "priority-asc",
+        "dailyRecordDate": "2026-05-14",
+        "dailyRecords": {
+            "2026-05-14": {
+                "status": {
+                    "mood": "平静",
+                    "energy": "尚可",
+                    "focus": "较专注",
+                    "completion": "还不错",
+                    "summary": "节奏稳定，有一点小疲惫。",
+                },
+                "actions": [
+                    {
+                        "id": "daily-a1",
+                        "title": "晚饭后散步",
+                        "category": "生活",
+                        "time": "20:10",
+                        "status": "done",
+                        "note": "走了 25 分钟",
+                        "source_type": "manual",
+                        "task_id": "",
+                    }
+                ],
+                "journal": {"happened": "今天把一本书看完了。", "thoughts": "完成一件小事后，情绪明显更稳。"},
+                "emotion": {"main": "平静", "trigger": "工作进度可控", "behavior": "按计划执行", "thought": "慢一点也没关系"},
+                "review": {"good": "按时收尾", "improve": "午后分心", "quote": "耐心是长期主义的起点", "tomorrow": "先做最难的一件事"},
+            }
+        },
         "selectedDate": "2026-05-14",
         "calendarYear": 2026,
         "calendarMonth": 4,
@@ -208,6 +235,8 @@ def test_tasks_state_roundtrip_keeps_contract_and_splits_plan_storage() -> None:
     ui_state = chat_repo._task_center_states["default-user"].state
     assert "templates" not in ui_state
     assert "plans" not in ui_state
+    assert ui_state["dailyRecordDate"] == "2026-05-14"
+    assert "2026-05-14" in ui_state["dailyRecords"]
     assert chat_repo._task_templates["default-user"]["tpl-1"]["title"] == "深度阅读"
     assert chat_repo._task_plans["default-user"]["plan-1"]["title"] == "今晚阅读"
     assert chat_repo._task_plan_progress["default-user"][("plan-1", "2026-05-14")] == "done"
@@ -218,6 +247,8 @@ def test_tasks_state_roundtrip_keeps_contract_and_splits_plan_storage() -> None:
     assert loaded["view"] == "plans"
     assert loaded["selectedPlanIds"] == ["plan-1"]
     assert loaded["calendarDrawerSort"] == "priority-asc"
+    assert loaded["dailyRecordDate"] == "2026-05-14"
+    assert loaded["dailyRecords"]["2026-05-14"]["status"]["mood"] == "平静"
     assert loaded["plans"][0]["progressByDate"]["2026-05-14"] == "done"
     assert loaded["plans"][0]["startAt"].startswith("2026-05-14T12:00:00")
     assert not loaded["plans"][0]["startAt"].endswith("Z")

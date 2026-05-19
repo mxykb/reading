@@ -115,6 +115,13 @@ class LibraryBookPagesResponse(BaseModel):
     pages: list[LibraryBookPage]
 
 
+class LibraryBookReadingStateUpdateRequest(BaseModel):
+    """更新阅读进度与字号。"""
+
+    current_page: int = Field(..., ge=1)
+    font_scale: float = Field(default=1.0)
+
+
 class DeleteLibraryBookResponse(BaseModel):
     """从书架移除图书。"""
 
