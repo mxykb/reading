@@ -306,6 +306,48 @@ def test_tasks_goal_plan_normalizes_to_zero_duration_and_two_state_progress() ->
     assert loaded["progressByDate"]["2026-05-20"] == "todo"
 
 
+def test_daily_record_insight_endpoint_returns_text_and_metadata() -> None:
+    app = create_app(
+        service=ReadingService(
+            llm=MockReadingCoachLLM(),
+            chat_repository=InMemoryChatRepository(),
+            default_user_id="default-user",
+        ),
+        auth_enabled=False,
+    )
+    client = TestClient(app)
+
+    resp = client.post(
+        "/daily-record/insight",
+        json={
+            "date": "2026-05-19",
+            "status": {
+                "mood": "焦虑",
+                "energy": "偏低",
+                "focus": "容易分心",
+                "completion": "有些遗憾",
+                "summary": "事情很多，节奏有点乱。",
+            },
+            "journal": {
+                "happened": "下午被两次临时会议打断。",
+                "thoughts": "担心自己无法按计划收尾。",
+            },
+            "review": {
+                "good": "至少把核心任务开了头。",
+                "improve": "切换任务太频繁。",
+                "quote": "先稳住，再前进。",
+                "tomorrow": "上午先完成最难的一件事。",
+            },
+        },
+    )
+    assert resp.status_code == 200
+    payload = resp.json()
+    assert payload["prompt_version"] == "daily-record-insight-v1"
+    assert isinstance(payload["insight"], str)
+    assert len(payload["insight"].strip()) > 40
+    assert payload["generated_at"]
+
+
 def test_tasks_ai_parse_returns_editable_drafts_without_persistence() -> None:
     chat_repo = InMemoryChatRepository()
     app = create_app(

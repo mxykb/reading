@@ -62,6 +62,25 @@
 
 ## 处理记录
 
+### 2026-05-19 - 每日记录独立页面改造与 AI 见解落地
+
+- 分支：`codex/daily-record-standalone-ai-insight`
+- 请求：将“每日记录”从任务中心子视图独立为并列页面；删除“今日行动记录”和“情绪线索梳理”模块；参考 Stitch `13610934974828210107` 每日记录设计，形成“中栏日期+日历+状态总览，右栏今日手记+AI见解+复盘”的网页端实现，并完成基于心情/状态/日记输入的鼓励式心理学视角 AI 见解。
+- 背景：上一版每日记录仍嵌在任务中心内，且包含行动记录与情绪线索模块；用户要求独立页面形态并贴近 Stitch 设计，同时把 AI 提示从占位逻辑升级为真实接口能力。
+- 改动：
+  - 后端：`src/app/api/routes.py` 新增 `/daily-record` 页面路由与 `POST /daily-record/insight` 接口，增加见解提示词构建、模型调用与本地兜底生成；`src/app/api/schemas.py` 新增 `DailyRecordInsightRequest/Response`。
+  - 前端：新增 `src/app/web/daily-record.html` 与 `src/app/web/assets/daily-record.js`，实现独立每日记录页面、日期切换、月历、状态总览、今日手记、AI 见解触发与回填、每日复盘，并通过 `/tasks/state` 持久化 `dailyRecordDate/dailyRecords`。
+  - 任务中心拆分：`src/app/web/tasks.html` 删除旧 `daily-record` 视图区块（含今日行动记录与情绪线索梳理），保留 today/calendar/templates/plans/stats；`src/app/web/assets/tasks.js` 同步移除视图入口逻辑（保留兼容数据结构字段）。
+  - 导航并列：`src/app/web/index.html`、`archive.html`、`library.html`、`settings.html`、`tasks.html` 增加“每日记录”主导航入口。
+  - 视觉：`src/app/web/assets/styles.css` 新增 `daily-record-*` 样式组，覆盖日历、状态总览、手记、AI见解、复盘与响应式布局，保持现有站点语义和风格延展。
+  - 测试：`tests/test_frontend.py` 增加 `/daily-record` 页面与脚本契约断言，更新任务页不再含 daily-record 视图区块；`tests/test_api.py` 新增 `test_daily_record_insight_endpoint_returns_text_and_metadata`。
+- 验证：
+  - 语法检查：`python -m py_compile src/app/api/routes.py src/app/api/schemas.py tests/test_api.py tests/test_frontend.py`
+  - 脚本检查：`node --check src/app/web/assets/daily-record.js`、`node --check src/app/web/assets/tasks.js`
+  - 定向测试：`uv run --no-sync pytest -q tests/test_frontend.py::test_frontend_login_page_and_assets tests/test_api.py::test_daily_record_insight_endpoint_returns_text_and_metadata`
+  - 结果：`2 passed`（其余 warning 为仓库既有告警）；按用户要求未执行完整基础回归集。
+- 后续：`tasks.js` 中仍保留旧 daily-record 兼容函数与字段（当前无 UI 入口、不会触发），后续可在独立稳定后做一次清理重构，减少历史兼容代码体积。
+
 ### 2026-05-19 - 任务中心新增每日记录视图（daily-record）
 
 - 分支：`main`

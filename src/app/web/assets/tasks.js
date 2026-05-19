@@ -29,7 +29,6 @@ const viewSections = {
   calendar: document.getElementById("tasks-view-calendar"),
   templates: document.getElementById("tasks-view-templates"),
   plans: document.getElementById("tasks-view-plans"),
-  "daily-record": document.getElementById("tasks-view-daily-record"),
   stats: document.getElementById("tasks-view-stats"),
 };
 
@@ -1043,7 +1042,7 @@ function applyPersistedState(parsed) {
   if (!Number.isInteger(state.calendarMonth) || state.calendarMonth < 0 || state.calendarMonth > 11) {
     state.calendarMonth = parseDateKey(state.selectedDate).getMonth();
   }
-  if (!["today", "calendar", "templates", "plans", "daily-record", "stats"].includes(state.view)) {
+  if (!["today", "calendar", "templates", "plans", "stats"].includes(state.view)) {
     state.view = "today";
   }
   if (!["time-asc", "time-desc", "priority-desc", "priority-asc"].includes(state.todaySort)) {

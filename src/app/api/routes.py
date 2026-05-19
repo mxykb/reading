@@ -36,6 +36,8 @@ from app.api.schemas import (
     CurrentUserResponse,
     BatchDeleteLibraryBooksRequest,
     CurrentUserProfileResponse,
+    DailyRecordInsightRequest,
+    DailyRecordInsightResponse,
     DeleteLibraryBookResponse,
     DeleteLibraryBooksResponse,
     DeleteThreadResponse,
@@ -96,6 +98,7 @@ ARCHIVE_FILE = WEB_DIR / "archive.html"
 SETTINGS_FILE = WEB_DIR / "settings.html"
 LIBRARY_FILE = WEB_DIR / "library.html"
 TASKS_FILE = WEB_DIR / "tasks.html"
+DAILY_RECORD_FILE = WEB_DIR / "daily-record.html"
 LOGIN_FILE = WEB_DIR / "login.html"
 ADMIN_FILE = WEB_DIR / "admin.html"
 FAVICON_PNG_FILE = WEB_DIR / "assets" / "favicon.png"
@@ -290,6 +293,66 @@ def _normalize_template_candidates(decision: dict[str, Any]) -> list[dict[str, A
             }
         )
     return normalized[:5]
+
+
+def _safe_daily_record_text(value: Any, fallback: str = "") -> str:
+    text = str(value or "").strip()
+    return text or fallback
+
+
+def _build_daily_record_insight_prompt(payload: DailyRecordInsightRequest) -> str:
+    normalized_payload = {
+        "date": _safe_daily_record_text(payload.date),
+        "status": {key: _safe_daily_record_text(value) for key, value in (payload.status or {}).items()},
+        "journal": {key: _safe_daily_record_text(value) for key, value in (payload.journal or {}).items()},
+        "review": {key: _safe_daily_record_text(value) for key, value in (payload.review or {}).items()},
+    }
+    return (
+        "你是一位温和、克制、长期陪伴型的成长教练，具备心理咨询训练背景，但你不是医疗诊断工具。\n"
+        "请基于用户的每日记录写一段 220-420 字的中文「AI 见解」。\n"
+        "写作目标：帮助用户被理解、看到情绪线索、获得可执行的支持。\n\n"
+        "写作要求：\n"
+        "1. 语气温和，不评判，不说教，不夸大。\n"
+        "2. 可以做心理学视角的解释，但不要使用医疗诊断结论。\n"
+        "3. 结构分为四小段：\n"
+        "   - 你今天状态的温柔总结\n"
+        "   - 可能的情绪线索与触发关系\n"
+        "   - 一个可马上执行的小建议（10 分钟内可开始）\n"
+        "   - 一句鼓励收尾\n"
+        "4. 不要使用 Markdown，不要编号，不要输出 JSON。\n\n"
+        f"用户记录（JSON）：{json.dumps(normalized_payload, ensure_ascii=False)}"
+    )
+
+
+def _build_daily_record_insight_fallback(payload: DailyRecordInsightRequest) -> str:
+    mood = _safe_daily_record_text((payload.status or {}).get("mood"), "有些复杂")
+    energy = _safe_daily_record_text((payload.status or {}).get("energy"), "波动中")
+    focus = _safe_daily_record_text((payload.status or {}).get("focus"), "起伏")
+    completion = _safe_daily_record_text((payload.status or {}).get("completion"), "还在积累")
+    summary = _safe_daily_record_text((payload.status or {}).get("summary"))
+    happened = _safe_daily_record_text((payload.journal or {}).get("happened"))
+    thoughts = _safe_daily_record_text((payload.journal or {}).get("thoughts"))
+    tomorrow = _safe_daily_record_text((payload.review or {}).get("tomorrow"))
+
+    opening = (
+        f"今天你的整体状态更像是在「{mood}」与「继续前进」之间寻找平衡。"
+        f"从精力（{energy}）、专注（{focus}）和完成感（{completion}）看，你并没有停下来，而是在努力稳住节奏。"
+    )
+    if summary:
+        opening += f"你写下的“{summary}”很重要，它已经在帮你给今天定下真实的注脚。"
+
+    clues = "如果把今天放慢来看，情绪起伏往往不是突然发生的，而是由事件、身体状态和自我期待叠加出来的。"
+    if happened:
+        clues += f"你记录的事情是：{happened}。"
+    if thoughts:
+        clues += f"你脑海里的感受是：{thoughts}。"
+
+    action = "可以先做一个 10 分钟的小动作：停下手头事情，做 2 分钟深呼吸，再用 8 分钟写下“我此刻最在意的一件事 + 下一步最小动作”。"
+    if tomorrow:
+        action += f"你也可以把明天最重要的一件事先写在醒目的位置：{tomorrow}。"
+
+    closing = "你已经在认真照看自己了。成长并不要求你每天都完美，只需要你今天比昨天更诚实一点、更温柔一点。"
+    return "\n\n".join([opening, clues, action, closing])
 
 
 def _normalize_ai_template_draft(raw: Any, *, fallback: dict[str, Any]) -> dict[str, Any]:
@@ -886,6 +949,29 @@ def tasks_page(request: Request, auth: AuthSettings = Depends(get_auth_settings)
     return FileResponse(TASKS_FILE)
 
 
+@router.get("/daily-record", include_in_schema=False)
+def daily_record_page(request: Request, auth: AuthSettings = Depends(get_auth_settings)):
+    """每日记录页面：登录后可访问，承载状态、手记与复盘。"""
+    if auth.enabled and not _session_is_authenticated(request.session):
+        logger.info(
+            "未登录，每日记录页跳转到登录页：请求ID：%s 客户端：%s",
+            _request_id(request),
+            _client_host(request),
+        )
+        return RedirectResponse(url="/login", status_code=303)
+
+    if not DAILY_RECORD_FILE.exists():
+        logger.error("每日记录页文件不存在：%s", DAILY_RECORD_FILE)
+        raise HTTPException(status_code=500, detail="daily-record.html not found")
+
+    logger.info(
+        "返回每日记录页：请求ID：%s 客户端：%s",
+        _request_id(request),
+        _client_host(request),
+    )
+    return FileResponse(DAILY_RECORD_FILE)
+
+
 @router.get("/tasks/tag-options", response_model=TaskTagOptionsResponse)
 def task_tag_options(
     request: Request,
@@ -956,6 +1042,40 @@ def save_task_center_state(
     )
     logger.info("保存任务中心状态：请求ID：%s 用户：%s", _request_id(request), user.id)
     return TaskCenterStateResponse(state=saved.state, updated_at=saved.updated_at)
+
+
+@router.post("/daily-record/insight", response_model=DailyRecordInsightResponse)
+def generate_daily_record_insight(
+    payload: DailyRecordInsightRequest,
+    request: Request,
+    service: ReadingService = Depends(get_service),
+    user: UserRecord = Depends(require_current_user),
+) -> DailyRecordInsightResponse:
+    """生成每日记录 AI 见解：鼓励式 + 心理学视角，避免医疗化判断。"""
+    prompt = _build_daily_record_insight_prompt(payload)
+    insight = ""
+    llm = (
+        service.user_settings_service.resolve_llm_for_user(user_id=user.id, fallback_llm=service.llm)
+        if service.user_settings_service
+        else service.llm
+    )
+    model = getattr(llm, "model", None)
+    invoke = getattr(model, "invoke", None) if model is not None else None
+    if callable(invoke):
+        try:
+            raw_result = invoke(prompt)
+            insight = str(getattr(raw_result, "content", raw_result)).strip()
+        except Exception as exc:  # pragma: no cover - fallback behavior tested by API contract assertions.
+            logger.warning("每日记录 AI 见解模型调用失败，回退本地生成：请求ID：%s 用户：%s 错误：%s", _request_id(request), user.id, exc)
+    if not insight:
+        insight = _build_daily_record_insight_fallback(payload)
+    generated_at = datetime.now(timezone.utc)
+    logger.info("每日记录 AI 见解生成完成：请求ID：%s 用户：%s", _request_id(request), user.id)
+    return DailyRecordInsightResponse(
+        insight=insight,
+        prompt_version="daily-record-insight-v1",
+        generated_at=generated_at,
+    )
 
 
 @router.get("/storage/object/{object_name:path}", include_in_schema=False)

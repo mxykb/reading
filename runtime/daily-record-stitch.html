@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Newsreader:ital,wght@0,400;0,600;1,400&amp;family=Manrope:wght@400;500&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "outline": "#77767b",
+                        "tertiary-container": "#191e1d",
+                        "tertiary-fixed": "#dfe4e1",
+                        "secondary-fixed": "#e3e2e7",
+                        "surface": "#f9f9fb",
+                        "on-primary-fixed-variant": "#474649",
+                        "on-error": "#ffffff",
+                        "primary": "#030304",
+                        "on-tertiary-fixed-variant": "#424846",
+                        "on-primary": "#ffffff",
+                        "inverse-surface": "#2f3132",
+                        "surface-bright": "#f9f9fb",
+                        "outline-variant": "#c7c6ca",
+                        "surface-container": "#edeef0",
+                        "on-error-container": "#93000a",
+                        "on-secondary-fixed-variant": "#46464b",
+                        "surface-dim": "#d9dadc",
+                        "on-secondary": "#ffffff",
+                        "error": "#ba1a1a",
+                        "on-tertiary": "#ffffff",
+                        "surface-container-highest": "#e2e2e4",
+                        "primary-fixed": "#e4e2e4",
+                        "tertiary-fixed-dim": "#c2c8c5",
+                        "inverse-on-surface": "#f0f0f2",
+                        "error-container": "#ffdad6",
+                        "on-background": "#1a1c1d",
+                        "tertiary": "#010303",
+                        "on-primary-fixed": "#1b1b1d",
+                        "surface-container-lowest": "#ffffff",
+                        "on-surface-variant": "#46464a",
+                        "secondary": "#5e5e63",
+                        "surface-container-high": "#e8e8ea",
+                        "primary-container": "#1d1d1f",
+                        "on-tertiary-container": "#818684",
+                        "surface-container-low": "#f3f3f5",
+                        "secondary-fixed-dim": "#c7c6cb",
+                        "secondary-container": "#e0dfe4",
+                        "background": "#f9f9fb",
+                        "on-primary-container": "#868587",
+                        "on-secondary-container": "#626267",
+                        "primary-fixed-dim": "#c8c6c8",
+                        "surface-tint": "#5f5e60",
+                        "on-secondary-fixed": "#1a1b1f",
+                        "on-tertiary-fixed": "#171d1b",
+                        "surface-variant": "#e2e2e4",
+                        "on-surface": "#1a1c1d",
+                        "inverse-primary": "#c8c6c8"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "xxl": "64px",
+                        "unit": "4px",
+                        "container-max": "680px",
+                        "xs": "4px",
+                        "xl": "40px",
+                        "sm": "8px",
+                        "md": "16px",
+                        "lg": "24px",
+                        "gutter": "20px"
+                    },
+                    "fontFamily": {
+                        "caption": ["Inter"],
+                        "h1-title": ["Newsreader"],
+                        "body-reading": ["Manrope"],
+                        "body-ui": ["Inter"],
+                        "label-caps": ["Inter"],
+                        "display-title": ["Newsreader"]
+                    },
+                    "fontSize": {
+                        "caption": ["14px", {"lineHeight": "1.5", "fontWeight": "400"}],
+                        "h1-title": ["28px", {"lineHeight": "1.5", "fontWeight": "600"}],
+                        "body-reading": ["18px", {"lineHeight": "1.8", "fontWeight": "400"}],
+                        "body-ui": ["16px", {"lineHeight": "1.6", "fontWeight": "400"}],
+                        "label-caps": ["12px", {"lineHeight": "1.2", "letterSpacing": "0.05em", "fontWeight": "600"}],
+                        "display-title": ["34px", {"lineHeight": "1.4", "fontWeight": "600"}]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        .mist-shadow { box-shadow: 0px 10px 30px rgba(0, 0, 0, 0.03); }
+        .glass-nav { backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+        body { background-color: #f9f9fb; color: #1a1c1d; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="font-body-ui selection:bg-tertiary-fixed selection:text-on-tertiary-fixed">
+<!-- Side Navigation Shell -->
+<aside class="h-screen w-64 fixed left-0 top-0 flex flex-col py-xl px-md border-r border-outline-variant/30 bg-surface z-50">
+<div class="mb-xxl px-lg">
+<h1 class="font-h1-title text-h1-title text-primary">读书成长助手</h1>
+<p class="text-caption text-on-surface-variant mt-xs">AI Reading Companion</p>
+</div>
+<nav class="flex-1 space-y-sm">
+<a class="flex items-center gap-md px-lg py-sm text-on-surface-variant hover:bg-surface-container-high transition-colors rounded-lg" href="#">
+<span class="material-symbols-outlined" data-icon="space_dashboard">space_dashboard</span>
+<span class="font-medium">Main Workspace</span>
+</a>
+<a class="flex items-center gap-md px-lg py-sm bg-secondary-container text-on-secondary-container rounded-lg" href="#">
+<span class="material-symbols-outlined" data-icon="auto_stories">auto_stories</span>
+<span class="font-medium">Archive</span>
+</a>
+<a class="flex items-center gap-md px-lg py-sm text-on-surface-variant hover:bg-surface-container-high transition-colors rounded-lg" href="#">
+<span class="material-symbols-outlined" data-icon="admin_panel_settings">admin_panel_settings</span>
+<span class="font-medium">Admin</span>
+</a>
+<a class="flex items-center gap-md px-lg py-sm text-on-surface-variant hover:bg-surface-container-high transition-colors rounded-lg" href="#">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+<span class="font-medium">Settings</span>
+</a>
+</nav>
+<div class="mt-auto space-y-sm">
+<button class="w-full mb-md py-sm px-md bg-primary text-on-primary rounded-lg font-medium transition-all active:scale-95">
+                Start New Session
+            </button>
+<a class="flex items-center gap-md px-lg py-sm text-on-surface-variant hover:bg-surface-container-high transition-colors rounded-lg" href="#">
+<span class="material-symbols-outlined" data-icon="help">help</span>
+<span class="font-medium">Help</span>
+</a>
+<a class="flex items-center gap-md px-lg py-sm text-on-surface-variant hover:bg-surface-container-high transition-colors rounded-lg" href="#">
+<span class="material-symbols-outlined" data-icon="logout">logout</span>
+<span class="font-medium">Sign Out</span>
+</a>
+</div>
+</aside>
+<!-- Main Content Area -->
+<main class="ml-64 min-h-screen">
+<!-- Top App Bar -->
+<header class="fixed top-0 right-0 w-[calc(100%-16rem)] z-40 bg-surface/80 backdrop-blur-xl border-b border-outline-variant/20 h-16 px-xxl flex justify-between items-center">
+<div class="flex items-center gap-xxl">
+<h2 class="font-display-title text-display-title text-primary">每日记录</h2>
+<nav class="hidden md:flex gap-lg">
+<a class="text-secondary hover:text-primary transition-opacity" href="#">Reading</a>
+<a class="text-primary font-bold border-b-2 border-primary pb-1" href="#">Insights</a>
+<a class="text-secondary hover:text-primary transition-opacity" href="#">History</a>
+</nav>
+</div>
+<div class="flex items-center gap-lg">
+<span class="material-symbols-outlined text-secondary cursor-pointer" data-icon="notifications">notifications</span>
+<span class="material-symbols-outlined text-secondary cursor-pointer" data-icon="dark_mode">dark_mode</span>
+<div class="w-8 h-8 rounded-full overflow-hidden border border-outline-variant/30">
+<img alt="User Profile" class="w-full h-full object-cover" data-alt="A clean, minimalist studio portrait of a professional individual with soft side lighting, reflecting a calm and intelligent persona. The background is a muted, warm off-white, maintaining the Sanctuary aesthetic of the design system. The image is crisp and high-quality, suggesting a trustworthy digital companion." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBQDhzgsDIaeF9KzESkaWdPdo9qsgn_2m4SecFbmKN-LOO9uw4bya3kmTakmpCKoPxVS0QN47J9Vl00qRDVZeFq-l5vI67Mj-77jxN7k0Hdh70Nbclk67EHcFpmy1oj9fGp6TJCFQjtEo35abMX4a-ZwzirFgXy24wk8e4rXVq4Y8-hwnhktQQoWjPi-ERLVx53DgrqYK8M-TYpW0sTd_gntqN-AXUgmYZiWpOUefSFhfmYiyKEZAUyKbKhIAECHVBnK9Z2gD3YmO5i"/>
+</div>
+</div>
+</header>
+<!-- Content Canvas -->
+<div class="pt-xxl px-xxl pb-xxl mt-16 max-w-[1400px] mx-auto">
+<div class="grid grid-cols-12 gap-xxl">
+<!-- Left Column -->
+<div class="col-span-12 lg:col-span-5 space-y-xl">
+<!-- Date Header -->
+<section class="flex flex-col gap-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-md">
+<h3 class="font-h1-title text-h1-title text-primary">2024年5月24日</h3>
+<span class="px-md py-xs bg-secondary-container text-on-secondary-container text-caption rounded-full font-medium">星期五</span>
+</div>
+<div class="flex items-center gap-xs">
+<button class="p-xs hover:bg-surface-container-high rounded-full transition-colors"><span class="material-symbols-outlined" data-icon="chevron_left">chevron_left</span></button>
+<button class="p-xs hover:bg-surface-container-high rounded-full transition-colors"><span class="material-symbols-outlined" data-icon="calendar_month">calendar_month</span></button>
+<button class="p-xs hover:bg-surface-container-high rounded-full transition-colors"><span class="material-symbols-outlined" data-icon="chevron_right">chevron_right</span></button>
+</div>
+</div>
+<p class="font-body-reading italic text-on-surface-variant opacity-70 text-lg">今天过得怎么样？</p>
+</section>
+<!-- Today's Status -->
+<section class="bg-white rounded-xl p-lg mist-shadow border border-outline-variant/10">
+<div class="flex items-center gap-sm mb-lg">
+<span class="material-symbols-outlined text-tertiary-fixed-dim" data-icon="waves" style="font-variation-settings: 'FILL' 1;">waves</span>
+<h4 class="font-label-caps uppercase text-on-surface-variant tracking-widest">状态总览</h4>
+</div>
+<div class="grid grid-cols-2 gap-lg mb-lg">
+<div class="space-y-xs">
+<label class="text-caption text-on-surface-variant">情绪能量</label>
+<div class="h-1 w-full bg-surface-container rounded-full overflow-hidden">
+<div class="h-full bg-primary w-[75%] rounded-full"></div>
+</div>
+</div>
+<div class="space-y-xs">
+<label class="text-caption text-on-surface-variant">专注广度</label>
+<div class="h-1 w-full bg-surface-container rounded-full overflow-hidden">
+<div class="h-full bg-primary w-[90%] rounded-full"></div>
+</div>
+</div>
+</div>
+<p class="font-body-ui text-on-surface leading-relaxed border-l-2 border-tertiary-fixed pl-md">
+                            今天心情平稳，专注度很高。早晨的深度阅读环节非常高效，感觉思维十分活跃。
+                        </p>
+</section>
+<!-- Action Log -->
+<section class="space-y-md">
+<h4 class="font-label-caps uppercase text-on-surface-variant tracking-widest mb-md px-md">活动轨迹</h4>
+<div class="space-y-sm">
+<!-- Item 1 -->
+<div class="flex items-center gap-md p-md bg-white rounded-lg border border-outline-variant/10 hover:border-outline-variant transition-colors group">
+<div class="w-10 h-10 rounded-full bg-surface-container-low flex items-center justify-center text-primary transition-transform group-hover:scale-110">
+<span class="material-symbols-outlined" data-icon="auto_stories">auto_stories</span>
+</div>
+<div class="flex-1">
+<div class="flex justify-between items-center">
+<p class="font-medium text-on-surface">深度阅读：哲学沉思录</p>
+<span class="text-caption text-on-surface-variant">08:30 - 10:00</span>
+</div>
+<p class="text-caption text-on-surface-variant">完成了第三章节，关于“意志”的讨论很有启发。</p>
+</div>
+<span class="material-symbols-outlined text-tertiary-fixed-dim" data-icon="check_circle" data-weight="fill">check_circle</span>
+</div>
+<!-- Item 2 -->
+<div class="flex items-center gap-md p-md bg-white rounded-lg border border-outline-variant/10 hover:border-outline-variant transition-colors group">
+<div class="w-10 h-10 rounded-full bg-surface-container-low flex items-center justify-center text-primary transition-transform group-hover:scale-110">
+<span class="material-symbols-outlined" data-icon="work_outline">work_outline</span>
+</div>
+<div class="flex-1">
+<div class="flex justify-between items-center">
+<p class="font-medium text-on-surface">项目文档撰写</p>
+<span class="text-caption text-on-surface-variant">14:00 - 17:30</span>
+</div>
+<p class="text-caption text-on-surface-variant">进展顺利，提前完成了核心逻辑部分的梳理。</p>
+</div>
+<span class="material-symbols-outlined text-tertiary-fixed-dim" data-icon="check_circle" data-weight="fill">check_circle</span>
+</div>
+<!-- Item 3 -->
+<div class="flex items-center gap-md p-md bg-white/50 rounded-lg border border-dashed border-outline-variant/30 opacity-60">
+<div class="w-10 h-10 rounded-full bg-surface-container-low flex items-center justify-center text-on-surface-variant">
+<span class="material-symbols-outlined" data-icon="fitness_center">fitness_center</span>
+</div>
+<div class="flex-1">
+<div class="flex justify-between items-center">
+<p class="font-medium">晚间拉伸/冥想</p>
+<span class="text-caption">21:00</span>
+</div>
+<p class="text-caption">因为临时会议跳过了，计划明天补上。</p>
+</div>
+<span class="material-symbols-outlined text-outline-variant" data-icon="cancel">cancel</span>
+</div>
+</div>
+</section>
+</div>
+<!-- Right Column -->
+<div class="col-span-12 lg:col-span-7 space-y-xl">
+<!-- Journaling Area -->
+<section class="bg-white rounded-xl p-xxl mist-shadow border border-outline-variant/10 min-h-[500px] flex flex-col">
+<div class="flex items-center justify-between mb-xl">
+<h4 class="font-h1-title text-h1-title">今日手记</h4>
+<span class="material-symbols-outlined text-secondary opacity-30" data-icon="edit_note" style="font-size: 40px;">edit_note</span>
+</div>
+<div class="flex-1">
+<textarea class="w-full h-full border-none focus:ring-0 font-body-reading text-body-reading text-on-surface placeholder:text-outline-variant/50 leading-[1.8] resize-none no-scrollbar" placeholder="此时此刻，你在想什么？">今天在阅读中获得了一些难得的宁静。
+
+关于“生活的节奏感”，我开始意识到并不是要把每一分钟都填满，而是要学会在空隙中呼吸。午后在窗边看书时，阳光洒在纸页上的那一刻，我感受到了一种久违的连接感。
+
+在工作中，我也尝试了更温和的沟通方式，发现效果出奇地好。也许所谓的“ Quiet Technology”也应该应用在人际关系中——不喧哗，但坚定而精准。</textarea>
+</div>
+<!-- Emotional Clues (Nested) -->
+<div class="mt-xxl pt-xl border-t border-outline-variant/10 grid grid-cols-2 gap-xl">
+<div class="space-y-md">
+<h5 class="font-label-caps uppercase text-on-surface-variant tracking-widest">核心情绪 &amp; 触发</h5>
+<div class="flex flex-wrap gap-sm">
+<span class="px-md py-xs bg-tertiary-fixed text-on-tertiary-fixed rounded-full text-caption flex items-center gap-xs">
+<span class="material-symbols-outlined text-sm" data-icon="sentiment_satisfied">sentiment_satisfied</span> 宁静
+                                    </span>
+<span class="px-md py-xs bg-surface-container text-on-surface-variant rounded-full text-caption">午后阳光</span>
+<span class="px-md py-xs bg-surface-container text-on-surface-variant rounded-full text-caption">逻辑闭环</span>
+</div>
+</div>
+<div class="space-y-md">
+<h5 class="font-label-caps uppercase text-on-surface-variant tracking-widest flex items-center gap-xs">
+<span class="material-symbols-outlined text-sm" data-icon="auto_awesome">auto_awesome</span> AI 见解
+                                </h5>
+<p class="text-caption text-on-tertiary-container italic">
+                                    “你今天的记录显示出极高的自我觉察。在平静中寻找力量，是长期成长的关键基石。”
+                                </p>
+</div>
+</div>
+</section>
+<!-- Daily Reflection (Footer) -->
+<section class="grid grid-cols-2 gap-md">
+<div class="bg-white rounded-lg p-lg border border-outline-variant/10">
+<h5 class="font-label-caps uppercase text-on-surface-variant mb-md tracking-widest">今日所得 (Wins)</h5>
+<ul class="space-y-xs text-body-ui text-on-surface list-disc list-inside marker:text-tertiary-fixed-dim">
+<li>保持了全天候的专注</li>
+<li>解决了一个困扰很久的代码逻辑</li>
+</ul>
+</div>
+<div class="bg-white rounded-lg p-lg border border-outline-variant/10">
+<h5 class="font-label-caps uppercase text-on-surface-variant mb-md tracking-widest">待改进 (To Improve)</h5>
+<ul class="space-y-xs text-body-ui text-on-surface list-disc list-inside marker:text-outline-variant">
+<li>久坐时间稍长，需增加站立频率</li>
+</ul>
+</div>
+<div class="col-span-2 bg-primary-container text-on-primary-container rounded-lg p-lg flex items-center justify-between">
+<div class="space-y-xs">
+<h5 class="font-label-caps uppercase text-on-primary-container opacity-60 tracking-widest">明日首要任务</h5>
+<p class="font-h1-title text-xl text-white">启动“智慧生活”专题调研</p>
+</div>
+<div class="text-right border-l border-white/10 pl-xl">
+<h5 class="font-label-caps uppercase text-on-primary-container opacity-60 tracking-widest">铭记一句话</h5>
+<p class="font-body-reading italic text-white/90">“慢即是快，专注即是效率。”</p>
+</div>
+</div>
+</section>
+</div>
+</div>
+</div>
+</main>
+<script>
+        // Micro-interaction for text area
+        const textarea = document.querySelector('textarea');
+        textarea.addEventListener('focus', () => {
+            textarea.parentElement.parentElement.classList.add('ring-1', 'ring-primary/5');
+        });
+        textarea.addEventListener('blur', () => {
+            textarea.parentElement.parentElement.classList.remove('ring-1', 'ring-primary/5');
+        });
+
+        // Simple Fade-in effect on load
+        window.addEventListener('DOMContentLoaded', () => {
+            document.body.style.opacity = '0';
+            document.body.style.transition = 'opacity 0.8s ease-out';
+            requestAnimationFrame(() => {
+                document.body.style.opacity = '1';
+            });
+        });
+    </script>
+</body></html>

@@ -3619,6 +3619,203 @@ body.tasks-page-body {
   justify-content: flex-start;
 }
 
+.daily-record-context-panel .context-panel-inner {
+  gap: 16px;
+}
+
+.daily-record-overview-card h2 {
+  font-size: 28px;
+}
+
+.daily-record-date-card {
+  gap: 16px;
+}
+
+.daily-record-date-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.daily-record-date-top h3 {
+  margin: 0;
+  font-family: "Newsreader", "PingFang SC", serif;
+  font-size: 30px;
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.daily-record-weekday-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+  background: color-mix(in srgb, var(--surface-container-low) 90%, transparent);
+  color: var(--muted-soft);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.daily-record-date-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.daily-record-date-actions input[type="date"] {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--line) 84%, transparent);
+  background: color-mix(in srgb, var(--field-bg-strong) 92%, transparent);
+  color: var(--secondary-ink);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.daily-record-calendar-headbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.daily-record-calendar-headbar strong {
+  color: var(--ink);
+  font-size: 15px;
+  letter-spacing: 0.03em;
+}
+
+.daily-record-calendar-headbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.daily-record-calendar-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.daily-record-calendar-week span {
+  text-align: center;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.05em;
+}
+
+.daily-record-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.daily-record-calendar-cell {
+  min-height: 34px;
+  border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface-container-low) 88%, transparent);
+  color: var(--secondary-ink);
+  font-size: 12px;
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
+}
+
+.daily-record-calendar-cell:hover {
+  border-color: color-mix(in srgb, var(--line-strong) 72%, transparent);
+  transform: translateY(-1px);
+}
+
+.daily-record-calendar-cell.is-outside {
+  opacity: 0.44;
+}
+
+.daily-record-calendar-cell.is-selected {
+  border-color: color-mix(in srgb, var(--primary-bg) 72%, transparent);
+  background: color-mix(in srgb, var(--primary-bg) 14%, var(--surface-container-low));
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.daily-record-calendar-cell.has-record::after {
+  content: "";
+  display: block;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  margin: 4px auto 0;
+  background: color-mix(in srgb, var(--primary-bg) 80%, #000000);
+}
+
+.daily-record-state-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.daily-record-state-summary {
+  grid-column: 1 / -1;
+}
+
+.daily-record-reading-column {
+  gap: 16px;
+}
+
+.daily-record-journal-grid {
+  display: grid;
+  gap: 12px;
+}
+
+.daily-record-journal-grid textarea {
+  line-height: 1.8;
+}
+
+.daily-record-insight-card {
+  gap: 12px;
+}
+
+.daily-record-ai-output {
+  margin: 0;
+  min-height: 126px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+  background: color-mix(in srgb, var(--surface-container-low) 88%, transparent);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.85;
+  white-space: pre-wrap;
+}
+
+.daily-record-ai-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.03em;
+}
+
+.daily-record-review-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.daily-record-quote-card {
+  grid-column: 1 / -1;
+}
+
+.daily-record-quote-form {
+  display: grid;
+  gap: 12px;
+}
+
 .tasks-stats-visual-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3995,6 +4192,8 @@ body.tasks-page-body {
   .tasks-stats-visual-grid,
   .tasks-stats-export-grid,
   .tasks-pie-grid,
+  .daily-record-review-grid,
+  .daily-record-state-grid,
   .tasks-daily-state-grid,
   .tasks-daily-review-grid {
     grid-template-columns: 1fr;
@@ -4034,6 +4233,32 @@ body.tasks-page-body {
 
   .tasks-daily-date-nav input[type="date"] {
     width: 100%;
+  }
+
+  .daily-record-date-top {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .daily-record-date-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .daily-record-date-actions input[type="date"] {
+    width: 100%;
+  }
+
+  .daily-record-calendar-headbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .daily-record-calendar-headbar-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .tasks-daily-quick-add {

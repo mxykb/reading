@@ -167,6 +167,19 @@ class TaskCenterStateUpdateRequest(BaseModel):
     state: dict[str, Any]
 
 
+class DailyRecordInsightRequest(BaseModel):
+    date: str = Field(..., min_length=8, max_length=16)
+    status: dict[str, str] = Field(default_factory=dict)
+    journal: dict[str, str] = Field(default_factory=dict)
+    review: dict[str, str] = Field(default_factory=dict)
+
+
+class DailyRecordInsightResponse(BaseModel):
+    insight: str
+    prompt_version: str
+    generated_at: datetime
+
+
 class TaskTagOptionsResponse(BaseModel):
     tags: list[str]
 

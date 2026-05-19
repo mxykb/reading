@@ -32,6 +32,10 @@ def test_frontend_login_page_and_assets() -> None:
     assert tasks_redirect.status_code in (302, 303, 307)
     assert tasks_redirect.headers.get("location") == "/login"
 
+    daily_record_redirect = client.get("/daily-record", follow_redirects=False)
+    assert daily_record_redirect.status_code in (302, 303, 307)
+    assert daily_record_redirect.headers.get("location") == "/login"
+
     login_page = client.get("/login")
     assert login_page.status_code == 200
     assert "读书成长助手" in login_page.text
@@ -78,6 +82,7 @@ def test_frontend_login_page_and_assets() -> None:
     assert "归档" in home_page.text
     assert "图书馆" in home_page.text
     assert "任务中心" in home_page.text
+    assert "每日记录" in home_page.text
     assert "帮助" in home_page.text
     assert "账户设置" in home_page.text
     assert "退出登录" in home_page.text
@@ -130,6 +135,7 @@ def test_frontend_login_page_and_assets() -> None:
     assert "归档" in archive_page.text
     assert "图书馆" in archive_page.text
     assert "任务中心" in archive_page.text
+    assert "每日记录" in archive_page.text
     assert "帮助" in archive_page.text
     assert "账户设置" in archive_page.text
     assert "退出登录" in archive_page.text
@@ -167,6 +173,7 @@ def test_frontend_login_page_and_assets() -> None:
     assert "归档" in settings_page.text
     assert "图书馆" in settings_page.text
     assert "任务中心" in settings_page.text
+    assert "每日记录" in settings_page.text
     assert "帮助" in settings_page.text
     assert "账户设置" in settings_page.text
     assert "退出登录" in settings_page.text
@@ -200,6 +207,7 @@ def test_frontend_login_page_and_assets() -> None:
     assert "归档" in library_page.text
     assert "图书馆" in library_page.text
     assert "任务中心" in library_page.text
+    assert "每日记录" in library_page.text
     assert "帮助" in library_page.text
     assert 'class="library-page-body"' in library_page.text
     assert 'id="library-shelf-view"' in library_page.text
@@ -229,24 +237,18 @@ def test_frontend_login_page_and_assets() -> None:
     assert "归档" in tasks_page.text
     assert "图书馆" in tasks_page.text
     assert "任务中心" in tasks_page.text
+    assert "每日记录" in tasks_page.text
     assert "帮助" in tasks_page.text
     assert 'id="tasks-help-btn"' in tasks_page.text
     assert 'id="task-view-today-btn"' in tasks_page.text
     assert 'id="task-view-calendar-btn"' in tasks_page.text
     assert 'id="task-view-templates-btn"' in tasks_page.text
     assert 'id="task-view-plans-btn"' in tasks_page.text
-    assert 'id="task-view-daily-record-btn"' in tasks_page.text
     assert 'id="task-view-stats-btn"' in tasks_page.text
     assert 'id="tasks-today-list"' in tasks_page.text
     assert 'id="tasks-calendar-grid"' in tasks_page.text
     assert 'id="tasks-template-list"' in tasks_page.text
     assert 'id="tasks-plan-list"' in tasks_page.text
-    assert 'id="tasks-view-daily-record"' in tasks_page.text
-    assert 'id="tasks-daily-date-picker"' in tasks_page.text
-    assert 'id="tasks-daily-action-list"' in tasks_page.text
-    assert 'id="tasks-daily-events-text"' in tasks_page.text
-    assert 'id="tasks-daily-main-emotion"' in tasks_page.text
-    assert 'id="tasks-daily-review-tomorrow"' in tasks_page.text
     assert 'id="tasks-priority-bars"' in tasks_page.text
     assert 'id="tasks-stats-time-line-chart"' in tasks_page.text
     assert 'id="tasks-stats-count-line-chart"' in tasks_page.text
@@ -281,6 +283,34 @@ def test_frontend_login_page_and_assets() -> None:
     assert 'data-user-card-settings' in tasks_page.text
     assert 'data-user-card-logout' in tasks_page.text
     assert '<p id="tasks-request-status" class="status-pill">就绪</p>' in tasks_page.text
+
+    daily_record_page = client.get("/daily-record", follow_redirects=False)
+    assert daily_record_page.status_code == 200
+    assert "/assets/theme.js" in daily_record_page.text
+    assert "/assets/user-menu.js" in daily_record_page.text
+    assert "/assets/daily-record.js" in daily_record_page.text
+    assert "/assets/theme-tokens.css" in daily_record_page.text
+    assert "workspace-shell" in daily_record_page.text
+    assert "tasks-workspace-shell" in daily_record_page.text
+    assert "主界面" in daily_record_page.text
+    assert "归档" in daily_record_page.text
+    assert "图书馆" in daily_record_page.text
+    assert "任务中心" in daily_record_page.text
+    assert "每日记录" in daily_record_page.text
+    assert 'id="daily-record-help-btn"' in daily_record_page.text
+    assert 'id="daily-record-date-picker"' in daily_record_page.text
+    assert 'id="daily-record-calendar-grid"' in daily_record_page.text
+    assert 'id="daily-record-status-mood"' in daily_record_page.text
+    assert 'id="daily-record-journal-happened"' in daily_record_page.text
+    assert 'id="daily-record-journal-thoughts"' in daily_record_page.text
+    assert 'id="daily-record-ai-generate-btn"' in daily_record_page.text
+    assert 'id="daily-record-ai-insight-output"' in daily_record_page.text
+    assert 'id="daily-record-review-tomorrow"' in daily_record_page.text
+    assert 'id="daily-record-help-modal"' in daily_record_page.text
+    assert 'id="daily-record-user-menu-panel"' in daily_record_page.text
+    assert 'data-user-card-settings' in daily_record_page.text
+    assert 'data-user-card-logout' in daily_record_page.text
+    assert '<p id="daily-record-request-status" class="status-pill">就绪</p>' in daily_record_page.text
 
     script = client.get("/assets/login.js")
     assert script.status_code == 200
@@ -388,6 +418,15 @@ def test_frontend_login_page_and_assets() -> None:
     assert "function exportStatsPdf()" in tasks_script.text
     assert "loadHelpManualContent" in tasks_script.text
 
+    daily_record_script = client.get("/assets/daily-record.js")
+    assert daily_record_script.status_code == 200
+    assert 'const TASKS_STATE_ENDPOINT = "/tasks/state"' in daily_record_script.text
+    assert 'const DAILY_RECORD_INSIGHT_ENDPOINT = "/daily-record/insight"' in daily_record_script.text
+    assert "function renderCalendar()" in daily_record_script.text
+    assert "function generateAiInsight()" in daily_record_script.text
+    assert "function setDailyRecordDate(day, options = {})" in daily_record_script.text
+    assert "loadHelpManualContent" in daily_record_script.text
+
     user_menu_script = client.get("/assets/user-menu.js")
     assert user_menu_script.status_code == 200
     assert "/users/current" in user_menu_script.text
@@ -447,6 +486,8 @@ def test_frontend_login_page_and_assets() -> None:
     assert ".tasks-workspace-shell {" in styles_text
     assert ".tasks-view-switch.is-active {" in styles_text
     assert ".tasks-calendar-grid {" in styles_text
+    assert ".daily-record-calendar-grid {" in styles_text
+    assert ".daily-record-ai-output {" in styles_text
     assert ".tasks-side-drawer {" in styles_text
     assert ".tasks-form-actions {" in styles_text
     assert "#tasks-ai-drawer {" in styles_text

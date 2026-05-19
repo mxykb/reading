@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>每日记录 - 读书成长助手</title>
+    <link rel="icon" type="image/png" href="/assets/favicon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+      rel="stylesheet"
+    />
+    <script src="/assets/theme.js"></script>
+    <link rel="stylesheet" href="/assets/theme-tokens.css" />
+    <link rel="stylesheet" href="/assets/styles.css" />
+  </head>
+  <body class="tasks-page-body daily-record-page-body">
+    <main class="workspace-shell tasks-workspace-shell daily-record-workspace-shell">
+      <aside class="app-rail">
+        <header>
+          <h1>读书成长助手</h1>
+          <p>AI 阅读伙伴</p>
+        </header>
+
+        <nav class="rail-nav" aria-label="主导航">
+          <a class="rail-item" href="/">主界面</a>
+          <a class="rail-item" href="/archive">归档</a>
+          <a class="rail-item" href="/library">图书馆</a>
+          <a class="rail-item" href="/tasks">任务中心</a>
+          <a class="rail-item active" href="/daily-record" aria-current="page">每日记录</a>
+        </nav>
+
+        <div class="rail-footer">
+          <button id="daily-record-help-btn" type="button" class="quiet-button">帮助</button>
+        </div>
+      </aside>
+
+      <aside class="context-panel tasks-context-panel daily-record-context-panel">
+        <div class="context-panel-inner">
+          <section class="book-card tasks-overview-card daily-record-overview-card">
+            <p class="eyebrow">每日记录</p>
+            <div>
+              <h2>给今天一个温柔的落点</h2>
+              <p>记录情绪、节奏和想法，让成长不是冲刺，而是持续发生。</p>
+            </div>
+          </section>
+
+          <section class="tasks-panel daily-record-date-card">
+            <div class="daily-record-date-top">
+              <div>
+                <h3 id="daily-record-date-label">-</h3>
+                <p class="tasks-muted-line">今天过得怎么样？</p>
+              </div>
+              <span id="daily-record-weekday-badge" class="daily-record-weekday-badge">-</span>
+            </div>
+            <div class="daily-record-date-actions">
+              <button id="daily-record-prev-date-btn" type="button" class="secondary-action">前一天</button>
+              <input id="daily-record-date-picker" type="date" />
+              <button id="daily-record-next-date-btn" type="button" class="secondary-action">后一天</button>
+            </div>
+            <div class="daily-record-calendar-headbar">
+              <button id="daily-record-calendar-prev-month-btn" type="button" class="secondary-action">上月</button>
+              <strong id="daily-record-calendar-month-label">-</strong>
+              <div class="daily-record-calendar-headbar-actions">
+                <button id="daily-record-calendar-today-btn" type="button" class="secondary-action">今天</button>
+                <button id="daily-record-calendar-next-month-btn" type="button" class="secondary-action">下月</button>
+              </div>
+            </div>
+            <div class="daily-record-calendar-week">
+              <span>日</span>
+              <span>一</span>
+              <span>二</span>
+              <span>三</span>
+              <span>四</span>
+              <span>五</span>
+              <span>六</span>
+            </div>
+            <div id="daily-record-calendar-grid" class="daily-record-calendar-grid"></div>
+          </section>
+
+          <section class="tasks-panel daily-record-status-card">
+            <div class="tasks-panel-head">
+              <h4>状态总览</h4>
+            </div>
+            <div class="daily-record-state-grid">
+              <label>
+                <span>今日心情</span>
+                <select id="daily-record-status-mood">
+                  <option value="">请选择</option>
+                  <option value="平静">平静</option>
+                  <option value="轻松">轻松</option>
+                  <option value="开心">开心</option>
+                  <option value="满足">满足</option>
+                  <option value="焦虑">焦虑</option>
+                  <option value="疲惫">疲惫</option>
+                  <option value="低落">低落</option>
+                  <option value="复杂">复杂</option>
+                </select>
+              </label>
+              <label>
+                <span>今日精力状态</span>
+                <select id="daily-record-status-energy">
+                  <option value="">请选择</option>
+                  <option value="充沛">充沛</option>
+                  <option value="尚可">尚可</option>
+                  <option value="一般">一般</option>
+                  <option value="偏低">偏低</option>
+                  <option value="耗尽">耗尽</option>
+                </select>
+              </label>
+              <label>
+                <span>今日专注度</span>
+                <select id="daily-record-status-focus">
+                  <option value="">请选择</option>
+                  <option value="很专注">很专注</option>
+                  <option value="较专注">较专注</option>
+                  <option value="一般">一般</option>
+                  <option value="容易分心">容易分心</option>
+                  <option value="很难进入状态">很难进入状态</option>
+                </select>
+              </label>
+              <label>
+                <span>今日整体完成感</span>
+                <select id="daily-record-status-completion">
+                  <option value="">请选择</option>
+                  <option value="很有完成感">很有完成感</option>
+                  <option value="还不错">还不错</option>
+                  <option value="一般">一般</option>
+                  <option value="有些遗憾">有些遗憾</option>
+                  <option value="不太满意">不太满意</option>
+                </select>
+              </label>
+              <label class="daily-record-state-summary">
+                <span>今日状态总结</span>
+                <textarea
+                  id="daily-record-status-summary"
+                  rows="4"
+                  placeholder="用一句简短的话，给今天的状态一个温柔总结。"
+                ></textarea>
+              </label>
+            </div>
+          </section>
+        </div>
+      </aside>
+
+      <section class="stage-panel tasks-stage-panel daily-record-stage-panel">
+        <header class="stage-header">
+          <h2>每日记录</h2>
+          <div class="stage-header-actions">
+            <p id="daily-record-request-status" class="status-pill">就绪</p>
+            <button
+              id="daily-record-theme-toggle-btn"
+              class="header-icon-button"
+              type="button"
+              data-theme-toggle="true"
+              aria-label="明暗切换"
+            >
+              <svg class="header-icon-svg" data-header-icon="theme" viewBox="0 0 24 24" aria-hidden="true"></svg>
+              <span class="visually-hidden">明暗切换</span>
+            </button>
+            <div class="header-user-shell">
+              <button
+                id="daily-record-user-menu-btn"
+                class="header-avatar"
+                type="button"
+                aria-label="当前账号"
+                aria-haspopup="dialog"
+                aria-expanded="false"
+              >
+                <span class="header-avatar-initials" data-user-avatar-initials>读者</span>
+                <img class="header-avatar-image" data-user-avatar-image alt="当前用户头像" hidden />
+                <span class="visually-hidden">当前账号</span>
+              </button>
+              <section
+                id="daily-record-user-menu-panel"
+                class="user-menu-panel"
+                role="dialog"
+                aria-modal="false"
+                aria-label="用户信息"
+                hidden
+              >
+                <div class="user-menu-profile">
+                  <div class="user-menu-profile-avatar">
+                    <span class="user-menu-profile-initials" data-user-card-avatar-initials>读者</span>
+                    <img class="user-menu-profile-image" data-user-card-avatar-image alt="当前用户头像" hidden />
+                  </div>
+                  <div class="user-menu-profile-copy">
+                    <p class="eyebrow">当前账号</p>
+                    <h3 data-user-card-name>正在读取...</h3>
+                    <p class="user-menu-email" data-user-card-email>正在读取账号信息...</p>
+                  </div>
+                </div>
+                <div class="user-menu-links" role="menu" aria-label="账户菜单">
+                  <a class="user-menu-row" href="/settings" data-user-card-settings role="menuitem">
+                    <span>账户设置</span>
+                    <span class="user-menu-row-arrow" aria-hidden="true">&gt;</span>
+                  </a>
+                </div>
+                <div class="user-menu-footer">
+                  <button type="button" class="primary-action user-menu-signout" data-user-card-logout>退出登录</button>
+                </div>
+              </section>
+            </div>
+          </div>
+        </header>
+
+        <section class="chat-stream tasks-stage-scroll">
+          <div class="reading-column tasks-reading-column daily-record-reading-column">
+            <section class="tasks-panel daily-record-journal-card">
+              <div class="tasks-panel-head">
+                <h4>今日手记</h4>
+              </div>
+              <div class="daily-record-journal-grid">
+                <label>
+                  <span>今天发生了什么</span>
+                  <textarea
+                    id="daily-record-journal-happened"
+                    rows="7"
+                    placeholder="今天最值得记住的事情是什么？"
+                  ></textarea>
+                </label>
+                <label>
+                  <span>今天的感受和想法</span>
+                  <textarea
+                    id="daily-record-journal-thoughts"
+                    rows="9"
+                    placeholder="你现在最强烈的感受是什么？今天有什么事情影响了你的状态？"
+                  ></textarea>
+                </label>
+              </div>
+            </section>
+
+            <section class="tasks-panel daily-record-insight-card">
+              <div class="tasks-panel-head">
+                <h4>AI 见解</h4>
+                <button id="daily-record-ai-generate-btn" type="button" class="secondary-action">生成见解</button>
+              </div>
+              <p class="tasks-muted-line">基于你的心情、状态和手记，给你一段温和陪伴式的鼓励与建议。</p>
+              <article id="daily-record-ai-insight-output" class="daily-record-ai-output">写下今天的状态后，点击“生成见解”。</article>
+              <p id="daily-record-ai-insight-meta" class="daily-record-ai-meta"></p>
+            </section>
+
+            <section class="daily-record-review-grid">
+              <article class="tasks-panel">
+                <div class="tasks-panel-head">
+                  <h4>今日完成得好的部分</h4>
+                </div>
+                <label>
+                  <span>写下你想肯定自己的地方</span>
+                  <textarea id="daily-record-review-good" rows="4" placeholder="例如：有意识地停下来休息、完成了关键任务。"></textarea>
+                </label>
+              </article>
+              <article class="tasks-panel">
+                <div class="tasks-panel-head">
+                  <h4>今天没处理好的部分</h4>
+                </div>
+                <label>
+                  <span>写下遗憾，也写下下一步</span>
+                  <textarea id="daily-record-review-improve" rows="4" placeholder="例如：午后分心较多，明天先从最难任务开始。"></textarea>
+                </label>
+              </article>
+              <article class="tasks-panel daily-record-quote-card">
+                <div class="tasks-panel-head">
+                  <h4>一句收尾</h4>
+                </div>
+                <div class="daily-record-quote-form">
+                  <label>
+                    <span>想记住的一句话</span>
+                    <input id="daily-record-review-quote" type="text" maxlength="120" placeholder="例如：慢即是快，专注即是效率。" />
+                  </label>
+                  <label>
+                    <span>明天最重要的一件事</span>
+                    <input id="daily-record-review-tomorrow" type="text" maxlength="120" placeholder="例如：上午先完成阅读复盘草稿。" />
+                  </label>
+                </div>
+              </article>
+            </section>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <div id="daily-record-help-modal" class="help-modal" hidden>
+      <div class="help-modal-backdrop" data-help-close="backdrop"></div>
+      <section class="help-modal-panel" role="dialog" aria-modal="true" aria-labelledby="daily-record-help-modal-title">
+        <header class="help-modal-header">
+          <div>
+            <p class="eyebrow">帮助</p>
+            <h2 id="daily-record-help-modal-title">用户手册</h2>
+            <p class="help-modal-subtitle">直接查看当前版本的使用说明。</p>
+          </div>
+          <button id="daily-record-help-modal-close" type="button" class="help-modal-close">关闭</button>
+        </header>
+        <div id="daily-record-help-modal-body" class="help-modal-body">
+          <p class="help-modal-loading">正在加载说明书...</p>
+        </div>
+      </section>
+    </div>
+
+    <script src="/assets/user-menu.js" defer></script>
+    <script src="/assets/daily-record.js" defer></script>
+  </body>
+</html>
