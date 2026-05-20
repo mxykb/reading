@@ -62,6 +62,30 @@
 
 ## 处理记录
 
+### 2026-05-20 - 提示词集中管理与代码结构规范落地
+
+- 分支：`codex/prompt-governance-spec`
+- 请求：统一代码规范，提示词集中到同一目录；检查当前代码结构是否有不符合要求的地方；输出规范文档并在 `agent.md` 中引用。
+- 背景：仓库原有主流程提示词已在 `src/app/llm/templates/`，但“每日记录 AI 见解”和“任务模板决策”仍在 Python 内联字符串中，存在维护分散问题；同时缺少明确的项目级结构与提示词治理文档。
+- 改动：
+  - 提示词集中化：
+    - 新增 `src/app/llm/templates/daily_record_insight_prompt.txt`
+    - 新增 `src/app/llm/templates/task_template_decision_prompt.txt`
+    - `src/app/api/routes.py` 中 `_build_daily_record_insight_prompt` 改为通过 `PromptManager` 渲染模板，不再内联长提示词正文。
+    - `src/app/services/task_ai_planner.py` 中 `build_template_decision_prompt` 改为通过 `PromptManager` 渲染模板，不再内联长提示词正文。
+  - 规范文档与引用：
+    - 新增 `docs/code-structure-and-prompt-spec.md`，明确目录职责、提示词强制规则、文件体量阈值与后续拆分要求。
+    - 更新 `AGENTS.md`，新增规范入口并要求结构/提示词改动前先读规范文档。
+    - 新增 `agent.md` 兼容入口，显式引用 `AGENTS.md` 与规范文件。
+  - 结构检查结论（记录到规范文档）：
+    - 已整改：两处内联提示词已迁移到统一模板目录。
+    - 待持续优化：`src/app/web/assets/tasks.js`（3884 行）、`src/app/persistence/chat_repository.py`（2466 行）、`src/app/api/routes.py`（2317 行）体量偏大，需后续按模块拆分。
+- 验证：
+  - `python -m py_compile src/app/api/routes.py src/app/services/task_ai_planner.py src/app/llm/prompts.py`
+  - `uv run --no-sync pytest -q tests/test_api.py::test_daily_record_insight_endpoint_returns_text_and_metadata tests/test_api.py::test_daily_record_insight_websocket_returns_stream_and_done tests/test_api.py::test_tasks_ai_websocket_generate_create_confirm_roundtrip`
+  - 结果：`3 passed`（warnings 为仓库既有 LangGraph typing warning）。
+- 后续：建议下一轮优先拆分超大文件（先从 `tasks.js` 与 `routes.py` 开始），同时补一条“禁止新增内联长提示词”的 CI 检查规则，避免回归。
+
 ### 2026-05-19 - 每日记录改为关系表持久化并按用户隔离
 
 - 分支：`main`

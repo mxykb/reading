@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from app.llm.prompts import PromptManager
+
 _PRIORITY_VALUES = {"high", "medium", "low"}
 _CYCLE_VALUES = {"once", "daily", "weekly", "monthly"}
 _TASK_KIND_VALUES = {"task", "goal"}
@@ -82,6 +84,7 @@ _TITLE_STOPWORDS = (
     "完成",
 )
 _GOAL_KEYWORDS = ("目标", "里程碑", "goal")
+_PROMPT_MANAGER = PromptManager()
 
 
 @dataclass(frozen=True)
@@ -244,34 +247,12 @@ def build_template_decision_prompt(
             "last_task_list": memory.task_list,
         }
 
-    return (
-        "你是任务中心的模板匹配助手。目标是判断是否应该复用已有模板，还是建议新建模板。\n"
-        "请严格输出一个 JSON 对象，不要输出 markdown，不要输出额外解释。\n\n"
-        "【当前用户输入】\n"
-        f"{text}\n\n"
-        "【规则解析结果】\n"
-        f"{json.dumps(parsed, ensure_ascii=False)}\n\n"
-        "【可选模板列表】\n"
-        f"{json.dumps(template_rows, ensure_ascii=False)}\n\n"
-        "【会话记忆（最近步骤）】\n"
-        f"{json.dumps(memory_payload, ensure_ascii=False)}\n\n"
-        "输出格式：\n"
-        "{\n"
-        '  "need_new_template": true,\n'
-        '  "decision_reason": "简要说明为什么建议新建或复用",\n'
-        '  "candidates": [\n'
-        "    {\n"
-        '      "template_id": "模板ID",\n'
-        '      "template_title": "模板标题",\n'
-        '      "match_score": 0.0,\n'
-        '      "reason": "匹配原因"\n'
-        "    }\n"
-        "  ]\n"
-        "}\n\n"
-        "约束：\n"
-        "1) candidates 只返回最相关的 0~5 条，按 match_score 降序。\n"
-        "2) match_score 范围 [0,1]。\n"
-        "3) 如果最优候选分数 >= 0.72，通常应复用；若都低于 0.58，建议新建。\n"
+    return _PROMPT_MANAGER.render(
+        "task_template_decision_prompt",
+        text=text,
+        parsed_json=json.dumps(parsed, ensure_ascii=False),
+        template_rows_json=json.dumps(template_rows, ensure_ascii=False),
+        memory_payload_json=json.dumps(memory_payload, ensure_ascii=False),
     )
 
 

@@ -74,6 +74,7 @@ from app.api.schemas import (
 )
 from app.auth import AdminAuthSettings, AuthSettings, verify_password
 from app.domain.models import LibraryBook
+from app.llm.prompts import PromptManager
 from app.persistence.chat_repository import UserRecord
 from app.services.document_storage import DocumentStorage, StoredDocument
 from app.services.email_sender import VerificationEmailSender
@@ -94,6 +95,7 @@ from app.utils.logging import get_logger
 logger = get_logger(__name__)
 
 router = APIRouter()
+_PROMPT_MANAGER = PromptManager()
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 INDEX_FILE = WEB_DIR / "index.html"
@@ -316,21 +318,9 @@ def _build_daily_record_insight_prompt(payload: DailyRecordInsightRequest) -> st
         "journal": {key: _safe_daily_record_text(value) for key, value in (payload.journal or {}).items()},
         "review": {key: _safe_daily_record_text(value) for key, value in (payload.review or {}).items()},
     }
-    return (
-        "你是一位温和、克制、长期陪伴型的成长教练，具备心理咨询训练背景，但你不是医疗诊断工具。\n"
-        "请基于用户的每日记录写一段 220-420 字的中文「AI 见解」。\n"
-        "写作目标：帮助用户被理解、看到情绪线索、获得可执行的支持。\n\n"
-        "写作要求：\n"
-        "1. 语气温和，不评判，不说教，不夸大。\n"
-        "2. 可以做心理学视角的解释，但不要使用医疗诊断结论。\n"
-        "3. 结构分为四小段：\n"
-        "   - 你今天状态的温柔总结\n"
-        "   - 可能的情绪线索与触发关系\n"
-        "   - 一个可马上执行的小建议（10 分钟内可开始）\n"
-        "   - 一句鼓励收尾\n"
-        "4. 不要使用 Markdown，不要编号，不要输出 JSON。\n"
-        "5. 最后补充一句最贴合的名人名言。\n\n"
-        f"用户记录（JSON）：{json.dumps(normalized_payload, ensure_ascii=False)}"
+    return _PROMPT_MANAGER.render(
+        "daily_record_insight_prompt",
+        normalized_payload_json=json.dumps(normalized_payload, ensure_ascii=False),
     )
 
 

@@ -7,6 +7,7 @@
 1. 先阅读根目录的 `AGENTS.md` 和 `CONTRIBUTING.md`。
 2. 再按本次任务需要阅读 `README.md`、`docs/`、相关源码和测试。
 3. 明确当前任务属于文档、后端、前端、测试、配置还是基础设施改动。
+4. 涉及代码结构或提示词改动时，先阅读 `docs/code-structure-and-prompt-spec.md`。
 
 ## 改动前流程
 
@@ -83,4 +84,9 @@
 1. 开始前先读 `CONTRIBUTING.md` 的项目目标、当前进度和最近改动。
 2. 完成本轮改动后，在 `CONTRIBUTING.md` 的“处理记录”中追加一条记录。
 3. 记录要说明本轮任务、分支、改了什么、验证了什么、还有哪些后续事项。
+
+## 规范入口
+
+- 代码结构与提示词规范：`docs/code-structure-and-prompt-spec.md`
+- 兼容入口说明：`agent.md`（指向本文件和规范文件）
 
