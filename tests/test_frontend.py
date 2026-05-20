@@ -301,6 +301,7 @@ def test_frontend_login_page_and_assets() -> None:
     assert 'id="daily-record-date-picker"' in daily_record_page.text
     assert 'id="daily-record-calendar-grid"' in daily_record_page.text
     assert 'id="daily-record-status-mood"' in daily_record_page.text
+    assert 'id="daily-record-status-save-btn"' in daily_record_page.text
     assert 'id="daily-record-journal-happened"' in daily_record_page.text
     assert 'id="daily-record-journal-thoughts"' in daily_record_page.text
     assert 'id="daily-record-ai-generate-btn"' in daily_record_page.text
@@ -425,6 +426,7 @@ def test_frontend_login_page_and_assets() -> None:
     assert daily_record_script.status_code == 200
     assert 'const DAILY_RECORD_STATE_ENDPOINT = "/daily-record/state"' in daily_record_script.text
     assert 'const DAILY_RECORD_INSIGHT_ENDPOINT = "/daily-record/insight"' in daily_record_script.text
+    assert 'const DAILY_RECORD_INSIGHT_WS_ENDPOINT = "/ws/daily-record/insight"' in daily_record_script.text
     assert "function renderCalendar()" in daily_record_script.text
     assert "function generateAiInsight()" in daily_record_script.text
     assert "function setDailyRecordDate(day, options = {})" in daily_record_script.text

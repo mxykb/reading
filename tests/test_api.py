@@ -407,6 +407,58 @@ def test_daily_record_insight_endpoint_returns_text_and_metadata() -> None:
     assert payload["generated_at"]
 
 
+def test_daily_record_insight_websocket_returns_stream_and_done() -> None:
+    app = create_app(
+        service=ReadingService(
+            llm=MockReadingCoachLLM(),
+            chat_repository=InMemoryChatRepository(),
+            default_user_id="default-user",
+        ),
+        auth_enabled=False,
+    )
+    client = TestClient(app)
+
+    with client.websocket_connect("/ws/daily-record/insight") as ws:
+        ws.send_json(
+            {
+                "action": "generate",
+                "date": "2026-05-20",
+                "status": {
+                    "mood": "平静",
+                    "energy": "尚可",
+                    "focus": "较专注",
+                    "completion": "还不错",
+                    "summary": "整体节奏稳定。",
+                },
+                "journal": {
+                    "happened": "晚上按计划完成阅读。",
+                    "thoughts": "有一点疲惫，但完成后更踏实。",
+                },
+            }
+        )
+        accepted = ws.receive_json()
+        assert accepted["type"] == "accepted"
+        assert accepted["action"] == "generate"
+
+        chunks: list[str] = []
+        done_event = None
+        for _ in range(12):
+            event = ws.receive_json()
+            if event["type"] == "chunk":
+                chunks.append(event["content"])
+                continue
+            if event["type"] == "done":
+                done_event = event
+                break
+        assert done_event is not None
+        assert done_event["prompt_version"] == "daily-record-insight-v1"
+        assert done_event["generated_at"]
+        assert isinstance(done_event["insight"], str)
+        assert len(done_event["insight"].strip()) > 40
+        if chunks:
+            assert "".join(chunks) == done_event["insight"]
+
+
 def test_tasks_ai_parse_returns_editable_drafts_without_persistence() -> None:
     chat_repo = InMemoryChatRepository()
     app = create_app(

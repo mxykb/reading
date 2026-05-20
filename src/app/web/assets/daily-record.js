@@ -1,6 +1,7 @@
 const HELP_MANUAL_ENDPOINT = "/help/user-manual";
 const DAILY_RECORD_STATE_ENDPOINT = "/daily-record/state";
 const DAILY_RECORD_INSIGHT_ENDPOINT = "/daily-record/insight";
+const DAILY_RECORD_INSIGHT_WS_ENDPOINT = "/ws/daily-record/insight";
 const DEFAULT_TIMEOUT_MS = 30000;
 const STATUS_NOTICE_MS = 2200;
 const STATE_SAVE_DEBOUNCE_MS = 240;
@@ -32,6 +33,7 @@ const energyInput = document.getElementById("daily-record-status-energy");
 const focusInput = document.getElementById("daily-record-status-focus");
 const completionInput = document.getElementById("daily-record-status-completion");
 const summaryInput = document.getElementById("daily-record-status-summary");
+const statusSaveBtn = document.getElementById("daily-record-status-save-btn");
 
 const happenedInput = document.getElementById("daily-record-journal-happened");
 const thoughtsInput = document.getElementById("daily-record-journal-thoughts");
@@ -53,6 +55,7 @@ const state = {
   helpPromise: null,
   statusText: requestStatus?.textContent || "就绪",
   statusTimer: null,
+  isGeneratingInsight: false,
 };
 
 function safeText(value, fallback = "") {
@@ -106,6 +109,7 @@ function formatInsightTime(value) {
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
+    second: "2-digit",
   }).format(parsed);
 }
 
@@ -324,11 +328,11 @@ function applyPersistedState(rawState) {
   const payload = rawState && typeof rawState === "object" ? rawState : {};
   state.rawPersistedState = {...payload};
   const todayKey = dateKey(new Date());
-  const loadedDate = safeText(payload.dailyRecordDate, todayKey);
   state.dailyRecords = normalizeDailyRecordsMap(payload.dailyRecords);
-  state.dailyRecordDate = isValidDateKey(loadedDate) ? loadedDate : todayKey;
+  // 每次进入页面都默认回到“今天”，避免沿用旧缓存日期造成日历停留在历史时间。
+  state.dailyRecordDate = todayKey;
   ensureDailyRecord(state.dailyRecordDate);
-  const parsed = parseDateKey(state.dailyRecordDate);
+  const parsed = parseDateKey(todayKey);
   state.calendarYear = Number.isNaN(parsed.getTime()) ? new Date().getFullYear() : parsed.getFullYear();
   state.calendarMonth = Number.isNaN(parsed.getTime()) ? new Date().getMonth() : parsed.getMonth();
 }
@@ -353,6 +357,11 @@ async function fetchWithTimeout(path, options = {}, timeoutMs = DEFAULT_TIMEOUT_
   } finally {
     window.clearTimeout(timer);
   }
+}
+
+function buildWebSocketUrl(path) {
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  return `${protocol}//${window.location.host}${path}`;
 }
 
 async function loadState() {
@@ -395,7 +404,7 @@ async function persistState() {
 
 function saveState() {
   if (!state.isLoaded) {
-    return;
+    return Promise.resolve();
   }
   const run = async () => {
     try {
@@ -406,6 +415,7 @@ function saveState() {
     }
   };
   state.savePromise = (state.savePromise || Promise.resolve()).then(run, run);
+  return state.savePromise;
 }
 
 function queueStateSave() {
@@ -414,8 +424,16 @@ function queueStateSave() {
   }
   state.saveDebounceTimer = window.setTimeout(() => {
     state.saveDebounceTimer = null;
-    saveState();
+    void saveState();
   }, STATE_SAVE_DEBOUNCE_MS);
+}
+
+async function flushStateSaveQueue() {
+  if (state.saveDebounceTimer) {
+    window.clearTimeout(state.saveDebounceTimer);
+    state.saveDebounceTimer = null;
+  }
+  await saveState();
 }
 
 function syncStatusFields() {
@@ -429,6 +447,12 @@ function syncStatusFields() {
   renderCalendar();
 }
 
+async function saveStatusOverviewNow() {
+  syncStatusFields();
+  await flushStateSaveQueue();
+  flashStatus("状态总览已保存");
+}
+
 function syncJournalFields() {
   const record = ensureDailyRecord(state.dailyRecordDate);
   record.journal.happened = safeText(happenedInput?.value, "");
@@ -439,6 +463,7 @@ function syncJournalFields() {
 
 function collectInsightPayload(record) {
   return {
+    action: "generate",
     date: state.dailyRecordDate,
     status: {
       mood: safeText(record.status.mood, ""),
@@ -454,43 +479,123 @@ function collectInsightPayload(record) {
   };
 }
 
+function streamInsightChunk(chunkText) {
+  if (!aiInsightOutput) {
+    return;
+  }
+  const current = safeText(aiInsightOutput.textContent, "");
+  aiInsightOutput.textContent = current + chunkText;
+}
+
+function requestDailyRecordInsightByWebSocket(payload) {
+  return new Promise((resolve, reject) => {
+    const wsUrl = buildWebSocketUrl(DAILY_RECORD_INSIGHT_WS_ENDPOINT);
+    const socket = new WebSocket(wsUrl);
+    let settled = false;
+    let chunkBuffer = "";
+
+    const finalize = (callback) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      callback();
+      try {
+        socket.close(1000, "done");
+      } catch (error) {
+        // ignore close errors
+      }
+    };
+
+    socket.addEventListener("open", () => {
+      socket.send(JSON.stringify(payload));
+    });
+
+    socket.addEventListener("message", (event) => {
+      let message;
+      try {
+        message = JSON.parse(String(event.data || "{}"));
+      } catch (error) {
+        finalize(() => reject(new Error("见解流解析失败")));
+        return;
+      }
+      const type = safeText(message.type, "");
+      if (type === "accepted") {
+        if (aiInsightOutput) {
+          aiInsightOutput.textContent = "";
+        }
+        return;
+      }
+      if (type === "chunk") {
+        const chunk = safeText(message.content, "");
+        chunkBuffer += chunk;
+        streamInsightChunk(chunk);
+        return;
+      }
+      if (type === "done") {
+        finalize(() =>
+          resolve({
+            insight: safeText(message.insight, chunkBuffer),
+            generated_at: safeText(message.generated_at, new Date().toISOString()),
+            prompt_version: safeText(message.prompt_version, ""),
+          }),
+        );
+        return;
+      }
+      if (type === "error") {
+        if (Number(message.status) === 401) {
+          finalize(() => {
+            window.location.href = "/login";
+            reject(new Error("Unauthorized"));
+          });
+          return;
+        }
+        finalize(() => reject(new Error(safeText(message.detail, "生成失败，请稍后重试"))));
+      }
+    });
+
+    socket.addEventListener("error", () => {
+      finalize(() => reject(new Error("见解连接失败，请稍后重试")));
+    });
+
+    socket.addEventListener("close", () => {
+      if (!settled) {
+        finalize(() => reject(new Error("见解连接已断开，请重试")));
+      }
+    });
+  });
+}
+
 async function generateAiInsight() {
   const record = ensureDailyRecord(state.dailyRecordDate);
+  if (state.isGeneratingInsight) {
+    return;
+  }
+  state.isGeneratingInsight = true;
   if (aiGenerateBtn) {
     aiGenerateBtn.disabled = true;
   }
   setStatus("正在生成 AI 见解...", false);
+  if (aiInsightMeta) {
+    aiInsightMeta.textContent = "正在生成中...";
+  }
+  if (aiInsightOutput) {
+    aiInsightOutput.textContent = "正在生成中，请稍候...";
+  }
   try {
-    const response = await fetchWithTimeout(
-      DAILY_RECORD_INSIGHT_ENDPOINT,
-      {
-        method: "POST",
-        credentials: "same-origin",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify(collectInsightPayload(record)),
-      },
-      45000,
-    );
-    if (response.status === 401) {
-      window.location.href = "/login";
-      return;
-    }
-    if (!response.ok) {
-      const detail = await response.text();
-      throw new Error(detail || `insight failed: ${response.status}`);
-    }
-    const payload = await response.json();
+    const payload = await requestDailyRecordInsightByWebSocket(collectInsightPayload(record));
     record.insight.content = safeText(payload.insight, "");
     record.insight.updated_at = safeText(payload.generated_at, new Date().toISOString());
     record.insight.prompt_version = safeText(payload.prompt_version, "");
     renderInsight(record);
-    queueStateSave();
+    await flushStateSaveQueue();
     renderCalendar();
     flashStatus("已生成 AI 见解");
   } catch (error) {
     console.warn("Failed to generate daily insight:", error);
     flashStatus(error instanceof Error ? error.message : "生成失败，请稍后重试");
   } finally {
+    state.isGeneratingInsight = false;
     if (aiGenerateBtn) {
       aiGenerateBtn.disabled = false;
     }
@@ -646,6 +751,11 @@ function wireEvents() {
   });
   if (summaryInput) {
     summaryInput.addEventListener("input", syncStatusFields);
+  }
+  if (statusSaveBtn) {
+    statusSaveBtn.addEventListener("click", () => {
+      void saveStatusOverviewNow();
+    });
   }
 
   [happenedInput, thoughtsInput].forEach((node) => {

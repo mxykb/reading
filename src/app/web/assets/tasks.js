@@ -1025,19 +1025,19 @@ function toPersistedState() {
 
 function applyPersistedState(parsed) {
   const payload = parsed && typeof parsed === "object" ? parsed : {};
+  const todayKey = dateKey(new Date());
+  const todayDate = parseDateKey(todayKey);
   state.templates = Array.isArray(payload.templates) ? payload.templates.map((item) => normalizeTemplateRecord(item)) : [];
   state.plans = Array.isArray(payload.plans) ? payload.plans.map((item) => normalizePlanRecord(item)) : [];
-  state.selectedDate = safeText(payload.selectedDate, dateKey(new Date()));
-  state.calendarYear = Number(payload.calendarYear) || parseDateKey(state.selectedDate).getFullYear();
-  state.calendarMonth = Number(payload.calendarMonth);
+  // 日历默认回到当天，避免因历史缓存导致打开页面时停留在旧日期。
+  state.selectedDate = todayKey;
+  state.calendarYear = todayDate.getFullYear();
+  state.calendarMonth = todayDate.getMonth();
   state.view = safeText(payload.view, "today");
   state.todaySort = safeText(payload.todaySort, "time-asc");
   state.calendarDrawerSort = safeText(payload.calendarDrawerSort, "time-asc");
   state.planKindFilter = normalizePlanKind(payload.planKindFilter, "task");
   state.planSelectionMode = Boolean(payload.planSelectionMode);
-  if (!Number.isInteger(state.calendarMonth) || state.calendarMonth < 0 || state.calendarMonth > 11) {
-    state.calendarMonth = parseDateKey(state.selectedDate).getMonth();
-  }
   if (!["today", "calendar", "templates", "plans", "stats"].includes(state.view)) {
     state.view = "today";
   }

@@ -39,6 +39,7 @@ from app.api.schemas import (
     DailyRecordStateResponse,
     DailyRecordStateUpdateRequest,
     DailyRecordInsightRequest,
+    DailyRecordInsightWebsocketRequest,
     DailyRecordInsightResponse,
     DeleteLibraryBookResponse,
     DeleteLibraryBooksResponse,
@@ -367,6 +368,42 @@ def _build_daily_record_insight_fallback(payload: DailyRecordInsightRequest) -> 
     else:
         quote = "最后送你一句：\"道阻且长，行则将至。\"——《荀子》"
     return "\n\n".join([opening, clues, action, closing, quote])
+
+
+def _chunk_text_for_websocket(text: str, *, chunk_size: int = 120) -> list[str]:
+    normalized = str(text or "")
+    if not normalized:
+        return []
+    if chunk_size <= 0:
+        return [normalized]
+    return [normalized[index : index + chunk_size] for index in range(0, len(normalized), chunk_size)]
+
+
+def _generate_daily_record_insight_content(
+    *,
+    payload: DailyRecordInsightRequest,
+    request_id: str,
+    user_id: str,
+    service: ReadingService,
+) -> str:
+    prompt = _build_daily_record_insight_prompt(payload)
+    insight = ""
+    llm = (
+        service.user_settings_service.resolve_llm_for_user(user_id=user_id, fallback_llm=service.llm)
+        if service.user_settings_service
+        else service.llm
+    )
+    model = getattr(llm, "model", None)
+    invoke = getattr(model, "invoke", None) if model is not None else None
+    if callable(invoke):
+        try:
+            raw_result = invoke(prompt)
+            insight = str(getattr(raw_result, "content", raw_result)).strip()
+        except Exception as exc:  # pragma: no cover - fallback behavior tested by API contract assertions.
+            logger.warning("每日记录 AI 见解模型调用失败，回退本地生成：请求ID：%s 用户：%s 错误：%s", request_id, user_id, exc)
+    if not insight:
+        insight = _build_daily_record_insight_fallback(payload)
+    return insight
 
 
 def _normalize_ai_template_draft(raw: Any, *, fallback: dict[str, Any]) -> dict[str, Any]:
@@ -1094,23 +1131,12 @@ def generate_daily_record_insight(
     user: UserRecord = Depends(require_current_user),
 ) -> DailyRecordInsightResponse:
     """生成每日记录 AI 见解：鼓励式 + 心理学视角，避免医疗化判断。"""
-    prompt = _build_daily_record_insight_prompt(payload)
-    insight = ""
-    llm = (
-        service.user_settings_service.resolve_llm_for_user(user_id=user.id, fallback_llm=service.llm)
-        if service.user_settings_service
-        else service.llm
+    insight = _generate_daily_record_insight_content(
+        payload=payload,
+        request_id=_request_id(request),
+        user_id=user.id,
+        service=service,
     )
-    model = getattr(llm, "model", None)
-    invoke = getattr(model, "invoke", None) if model is not None else None
-    if callable(invoke):
-        try:
-            raw_result = invoke(prompt)
-            insight = str(getattr(raw_result, "content", raw_result)).strip()
-        except Exception as exc:  # pragma: no cover - fallback behavior tested by API contract assertions.
-            logger.warning("每日记录 AI 见解模型调用失败，回退本地生成：请求ID：%s 用户：%s 错误：%s", _request_id(request), user.id, exc)
-    if not insight:
-        insight = _build_daily_record_insight_fallback(payload)
     generated_at = datetime.now(timezone.utc)
     logger.info("每日记录 AI 见解生成完成：请求ID：%s 用户：%s", _request_id(request), user.id)
     return DailyRecordInsightResponse(
@@ -1118,6 +1144,90 @@ def generate_daily_record_insight(
         prompt_version="daily-record-insight-v1",
         generated_at=generated_at,
     )
+
+
+@router.websocket("/ws/daily-record/insight")
+async def daily_record_insight_websocket(websocket: WebSocket) -> None:
+    request_id = websocket.headers.get("x-request-id", "") or uuid4().hex[:12]
+    await websocket.accept()
+
+    auth: AuthSettings | None = getattr(websocket.app.state, "auth_settings", None)
+    if auth is None:
+        await _send_websocket_error(websocket, status_code=500, detail="Auth settings not initialized")
+        await websocket.close(code=1011)
+        return
+    if auth.enabled and not _session_is_authenticated(websocket.session):
+        await _send_websocket_error(websocket, status_code=401, detail="Unauthorized")
+        await websocket.close(code=1008)
+        return
+
+    service: ReadingService | None = getattr(websocket.app.state, "reading_service", None)
+    if service is None:
+        await _send_websocket_error(websocket, status_code=500, detail="ReadingService not initialized")
+        await websocket.close(code=1011)
+        return
+
+    auth_service: UserAuthService | None = getattr(websocket.app.state, "user_auth_service", None)
+    if auth_service is None:
+        await _send_websocket_error(websocket, status_code=500, detail="User auth service not initialized")
+        await websocket.close(code=1011)
+        return
+
+    current_user = _resolve_authenticated_user(
+        session=websocket.session,
+        auth=auth,
+        auth_service=auth_service,
+        fallback_user=service.get_current_user,
+    )
+    if current_user is None:
+        await _send_websocket_error(websocket, status_code=401, detail="Unauthorized")
+        await websocket.close(code=1008)
+        return
+
+    while True:
+        try:
+            raw_payload = await websocket.receive_json()
+        except WebSocketDisconnect:
+            logger.info("每日记录见解 WebSocket 客户端断开：请求ID：%s", request_id)
+            return
+        except Exception:
+            await _send_websocket_error(websocket, status_code=400, detail="Invalid JSON payload")
+            continue
+
+        try:
+            payload = DailyRecordInsightWebsocketRequest.model_validate(raw_payload)
+        except ValidationError:
+            await _send_websocket_error(websocket, status_code=422, detail="Invalid daily record payload")
+            continue
+
+        action = (payload.action or "").strip().lower()
+        if action != "generate":
+            await _send_websocket_error(websocket, status_code=400, detail="Unsupported action")
+            continue
+
+        await websocket.send_json({"type": "accepted", "action": action, "date": payload.date})
+        try:
+            request_payload = DailyRecordInsightRequest.model_validate(payload.model_dump())
+            insight = _generate_daily_record_insight_content(
+                payload=request_payload,
+                request_id=request_id,
+                user_id=current_user.id,
+                service=service,
+            )
+            for chunk in _chunk_text_for_websocket(insight):
+                await websocket.send_json({"type": "chunk", "content": chunk})
+            generated_at = datetime.now(timezone.utc)
+            await websocket.send_json(
+                {
+                    "type": "done",
+                    "insight": insight,
+                    "prompt_version": "daily-record-insight-v1",
+                    "generated_at": generated_at.isoformat().replace("+00:00", "Z"),
+                }
+            )
+        except Exception as exc:
+            logger.exception("每日记录见解 WebSocket 生成失败：请求ID：%s 用户：%s 错误：%s", request_id, current_user.id, exc)
+            await _send_websocket_error(websocket, status_code=500, detail=f"daily record insight failed: {exc}")
 
 
 @router.get("/storage/object/{object_name:path}", include_in_schema=False)

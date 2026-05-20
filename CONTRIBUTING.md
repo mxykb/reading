@@ -756,3 +756,36 @@
   - `uv run --no-sync pytest -q tests/test_api.py::test_tasks_state_roundtrip_keeps_contract_and_splits_plan_storage tests/test_api.py::test_daily_record_state_roundtrip_is_decoupled_from_tasks_state tests/test_api.py::test_daily_record_insight_endpoint_returns_text_and_metadata tests/test_frontend.py::test_frontend_login_page_and_assets`
   - 结果：`4 passed`（warnings 为仓库既有 LangGraph typing warning）。
 - 后续：`tasks.js` 中仍保留了历史每日记录渲染函数（当前无 UI 入口、也不再参与任务中心接口持久化）；后续可独立清理这批遗留函数以进一步减小前端体积。
+
+### 2026-05-20 - 每日记录见解改为 WebSocket并修复日历默认与手册截图
+
+- 分支：`main`
+- 请求：
+  - 每日记录“生成见解”第二次点击前端看不到变化，要求改为 WebSocket；
+  - 状态总览新增明确保存按钮；
+  - 日历默认不要停留缓存旧日期，进入时应默认当天；
+  - 用户手册每日记录截图不能再用 Stitch 图，要换真实页面截图。
+- 背景：每日记录此前通过 `POST /daily-record/insight` 单次 HTTP 返回；状态总览仅自动保存无显式按钮；`daily-record` 与 `tasks` 日历初始日期会受持久化状态影响；手册 `docs/images/user-manual/daily-record.png` 为 Stitch 输出。
+- 改动：
+  - 后端：
+    - `src/app/api/schemas.py` 新增 `DailyRecordInsightWebsocketRequest`。
+    - `src/app/api/routes.py` 新增 `GET/PUT /daily-record/state`（已存在保持）基础上，新增 `@router.websocket("/ws/daily-record/insight")`；抽取 `_generate_daily_record_insight_content` 与 `_chunk_text_for_websocket`，HTTP 与 WebSocket 共用同一见解生成逻辑。
+  - 前端：
+    - `src/app/web/assets/daily-record.js` 新增 `DAILY_RECORD_INSIGHT_WS_ENDPOINT`，`generateAiInsight()` 改为 WebSocket 流式接收（accepted/chunk/done/error）；
+    - 生成时增加可见中间态（“正在生成中”）并将见解更新时间显示精度提升到秒，避免短时间重复点击看不出变化；
+    - 新增 `flushStateSaveQueue` 与 `saveStatusOverviewNow`，支持显式保存状态总览；
+    - `applyPersistedState` 改为每次进入默认定位“今天”。
+    - `src/app/web/daily-record.html` 在状态总览卡片头部新增 `daily-record-status-save-btn`。
+    - `src/app/web/assets/tasks.js` 的 `applyPersistedState` 改为日历默认回到当天，避免旧缓存日期。
+  - 测试：
+    - `tests/test_api.py` 新增 `test_daily_record_insight_websocket_returns_stream_and_done`；
+    - `tests/test_frontend.py` 增加状态保存按钮与 WebSocket 常量断言。
+  - 文档截图：
+    - 用真实页面重拍并替换 `docs/images/user-manual/daily-record.png`（不再使用 Stitch 图）。
+- 验证：
+  - `python -m py_compile src/app/api/routes.py src/app/api/schemas.py tests/test_api.py tests/test_frontend.py`
+  - `node --check src/app/web/assets/daily-record.js`
+  - `node --check src/app/web/assets/tasks.js`
+  - `uv run --no-sync pytest -q tests/test_api.py::test_daily_record_insight_endpoint_returns_text_and_metadata tests/test_api.py::test_daily_record_insight_websocket_returns_stream_and_done tests/test_api.py::test_daily_record_state_roundtrip_is_decoupled_from_tasks_state tests/test_frontend.py::test_frontend_login_page_and_assets`
+  - 结果：`4 passed`（warnings 为仓库既有 LangGraph typing warning）。
+- 后续：若要进一步减少“重复生成内容很接近”的体感，可在 WebSocket 见解请求中增加“风格变化偏好/聚焦维度”入参用于控制重生成差异。

@@ -183,6 +183,10 @@ class DailyRecordInsightRequest(BaseModel):
     review: dict[str, str] = Field(default_factory=dict)
 
 
+class DailyRecordInsightWebsocketRequest(DailyRecordInsightRequest):
+    action: str = Field(default="generate", min_length=1, max_length=24)
+
+
 class DailyRecordInsightResponse(BaseModel):
     insight: str
     prompt_version: str
